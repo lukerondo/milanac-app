@@ -10,7 +10,8 @@ import 'home_test.dart' show startAppAt, weekdayInItalyAt;
 List<String> _reading(WidgetTester tester) => [
   for (final SemanticsNode n
       in tester.semantics.simulatedAccessibilityTraversal())
-    n.label.replaceAll('\n', ' '),
+    // Quello che riceve il telefono: con le parti riunite in una voce sola.
+    n.getSemanticsData().label.replaceAll('\n', ' '),
 ];
 
 void main() {
@@ -23,7 +24,14 @@ void main() {
     final question = spoken.indexWhere((s) => s.contains('Ci sei?'));
     expect(question, greaterThan(0), reason: '$spoken');
     expect(spoken[question], startsWith('STASERA'));
-    expect(spoken[question + 1], 'Presente');
+    expect(spoken.sublist(question + 1, question + 4), [
+      'Presente',
+      'In ritardo',
+      'Assente',
+    ]);
+    // Quanti siamo è una voce sua, da aprire: non sta dentro la domanda.
+    expect(spoken[question], isNot(contains('Apri le presenze')));
+    expect(spoken[question + 4], startsWith('Apri le presenze'));
     // Prima vengono il saluto e l'invito a caricare la foto.
     expect(
       spoken.indexWhere((s) => s.startsWith('CIAO')),

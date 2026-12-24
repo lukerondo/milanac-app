@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/auth/profile.dart';
+import '../../core/clock.dart';
 import '../../core/errors.dart';
+import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
@@ -15,24 +17,31 @@ import '../../shared/ui.dart';
 import '../auth/gate_ui.dart' show BackArrow;
 import '../calendario/breaks_page.dart';
 import '../calendario/club_break.dart';
+import '../calendario/club_event.dart';
 import '../calendario/event_editor.dart';
+import '../calendario/events_repository.dart';
 import '../chat/chat_repository.dart';
 import '../formazione/formazione_page.dart';
+import '../moderazione/moderation_repository.dart' show openReportsProvider;
 import '../moderazione/reports_page.dart';
 import '../presenze/attendance.dart';
 import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
 import '../presenze/tonight_attendance.dart';
+import '../risultati/event_results.dart' show hasResult;
+import '../risultati/match.dart';
 import '../risultati/match_editor.dart';
+import '../risultati/matches_repository.dart' show matchesProvider;
 import '../rosa/member.dart';
 import '../rosa/member_editor.dart';
 import '../rosa/rosa_repository.dart';
 import '../regolamento/rules_repository.dart';
 import '../voce/voice_repository.dart';
+import 'control_room.dart';
 import 'direttivo_todo.dart';
 
-/// Sala Direttivo: la stanza riservata dove si gestisce il club. In alto le cose da
-/// fare oggi, poi i minuti voce del mese e la gestione.
+/// Sala Direttivo: la stanza riservata dove si gestisce il club. In alto stasera e le cose
+/// da fare oggi, poi la gestione e i minuti voce del mese.
 /// Visibile solo al Direttivo (menu filtrato e redirect nel router).
 class DirettivoPage extends ConsumerWidget {
   const DirettivoPage({super.key});
@@ -41,6 +50,8 @@ class DirettivoPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final todo = ref.watch(direttivoTodoProvider);
     final voiceMinutes = ref.watch(voiceMinutesProvider).value ?? 0;
+    // Quasi finiti: si vedono prima della gestione.
+    final voiceLow = voiceMinutes >= voiceMinutesPerMonth * .8;
     final rules = ref.watch(latestRulesProvider);
     final noRules = rules.hasValue && rules.value == null;
 
@@ -49,6 +60,10 @@ class DirettivoPage extends ConsumerWidget {
       rootNavigator: true,
     ).push(MaterialPageRoute(builder: (_) => page));
 
+    // Prima quello che aspetta. Le voci a zero restano, in fondo e spente: da lì si
+    // correggono le presenze e si riapre la formazione.
+    final rows = _todoRows(context, todo, push);
+    final open = rows.where((r) => r.isOpen);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
@@ -61,143 +76,115 @@ class DirettivoPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
         ],
+        TonightCard(onTap: () => push(const TonightAttendancePage())),
+        const SizedBox(height: 24),
         const SectionLabel('Da fare oggi'),
         const SizedBox(height: 8),
         AppCard(
-          important: true,
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              if (todo.requests > 0) ...[
-                _TodoRow(
-                  value: todo.requests,
-                  title: todo.requests == 1
-                      ? 'Richiesta d\'ingresso'
-                      : 'Richieste d\'ingresso',
-                  subtitle: 'Accetta o rifiuta i nuovi iscritti',
-                  onTap: () => push(const RosaManagementPage()),
-                ),
-                const Divider(indent: 74),
-              ],
-              if (todo.reports > 0) ...[
-                _TodoRow(
-                  value: todo.reports,
-                  title: todo.reports == 1 ? 'Segnalazione' : 'Segnalazioni',
-                  subtitle: 'Leggi e decidi: elimina, sospendi o archivia',
-                  onTap: () => push(const ReportsPage()),
-                ),
-                const Divider(indent: 74),
-              ],
-              if (todo.results.isNotEmpty) ...[
-                _TodoRow(
-                  value: todo.results.length,
-                  title: todo.results.length == 1
-                      ? 'Risultato da inserire'
-                      : 'Risultati da inserire',
-                  subtitle: todo.results.join(', '),
-                  onTap: () => showMatchEditor(context),
-                ),
-                const Divider(indent: 74),
-              ],
-              if (todo.holiday case final h?) ...[
-                _TodoRow(
-                  icon: Icons.celebration_rounded,
-                  title: '${h.name}: si gioca?',
-                  subtitle:
-                      '${breakDays(h.from, h.to)}: senza una pausa chi non '
-                      'risponde risulta assente',
-                  onTap: () => push(const BreaksPage()),
-                ),
-                const Divider(indent: 74),
-              ],
-              _TodoRow(
-                value: todo.missing,
-                title: 'Senza risposta stasera',
-                subtitle: todo.noEvening
-                    ? todo.paused
-                          ? 'Club in pausa: niente serata'
-                          : 'Stasera niente serata (lunedì-venerdì)'
-                    : 'Correggi anche dopo le $attendanceDeadlineLabel',
-                onTap: () => push(const TonightAttendancePage()),
-              ),
-              const Divider(indent: 74),
-              _TodoRow(
-                value: todo.toPublish,
-                title: 'Formazioni da pubblicare',
-                subtitle: 'MILANAC e FUTURO',
-                onTap: () => push(const FormationEditorPage()),
-              ),
-              const Divider(indent: 74),
-              _TodoRow(
-                value: todo.proposals,
-                title: todo.proposals == 1
-                    ? 'Video proposto'
-                    : 'Video proposti',
-                subtitle: 'Pubblica o scarta',
-                onTap: () => context.go('/mondo'),
-              ),
+              for (final (i, row) in [
+                if (open.isEmpty) const _AllDone(),
+                ...open,
+                ...rows.where((r) => !r.isOpen),
+              ].indexed) ...[if (i > 0) const Divider(indent: 74), row],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        _VoiceMinutes(minutes: voiceMinutes),
+        if (voiceLow) ...[
+          const SizedBox(height: 12),
+          _VoiceMinutes(minutes: voiceMinutes),
+        ],
         const SizedBox(height: 24),
         const SectionLabel('Gestione'),
         const SizedBox(height: 8),
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              _ManageRow(
-                icon: Icons.edit_calendar_rounded,
-                title: 'Nuovo evento',
-                onTap: () => showEventEditor(context),
-              ),
-              const Divider(indent: 52),
-              _ManageRow(
-                icon: Icons.pause_circle_outline_rounded,
-                title: 'Pause del club',
-                onTap: () => push(const BreaksPage()),
-              ),
-              const Divider(indent: 52),
-              _ManageRow(
-                icon: Icons.campaign_rounded,
-                title: 'Avviso a tutti',
-                onTap: () => _sendAnnouncement(context, ref),
-              ),
-              const Divider(indent: 52),
-              _ManageRow(
-                icon: Icons.scoreboard_rounded,
-                title: 'Nuovo risultato',
-                onTap: () => showMatchEditor(context),
-              ),
-              const Divider(indent: 52),
-              _ManageRow(
-                icon: Icons.groups_rounded,
-                title: 'Rosa e squadre',
-                onTap: () => push(const RosaManagementPage()),
-              ),
-              const Divider(indent: 52),
-              _ManageRow(
-                icon: Icons.menu_book_rounded,
-                title: 'Regolamento e storia',
-                onTap: () => context.push('/regolamento'),
-              ),
-              const Divider(indent: 52),
-              _ManageRow(
-                icon: Icons.link_rounded,
-                title: 'Contatti social',
-                onTap: () => push(
-                  ClubLinksEditorPage(
-                    initial: ref.read(clubLinksProvider).value ?? const [],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        _Management(
+          push: push,
+          onAnnouncement: () => _sendAnnouncement(context, ref),
         ),
+        if (!voiceLow) ...[
+          const SizedBox(height: 24),
+          _VoiceMinutes(minutes: voiceMinutes),
+        ],
       ],
     );
+  }
+
+  List<_TodoRow> _todoRows(
+    BuildContext context,
+    DirettivoTodo todo,
+    void Function(Widget page) push,
+  ) {
+    final toPublish = todo.toPublish;
+    // Una sola da pubblicare: si dice quale, e l'editor si apre su quella.
+    final oneToPublish = toPublish?.length == 1 ? toPublish!.single : null;
+    return [
+      if (todo.requests > 0)
+        _TodoRow(
+          value: todo.requests,
+          title: todo.requests == 1
+              ? 'Richiesta d\'ingresso'
+              : 'Richieste d\'ingresso',
+          subtitle: 'Accetta o rifiuta i nuovi iscritti',
+          onTap: () => push(const RosaManagementPage()),
+        ),
+      if (todo.reports > 0)
+        _TodoRow(
+          value: todo.reports,
+          title: todo.reports == 1 ? 'Segnalazione' : 'Segnalazioni',
+          subtitle: 'Leggi e decidi: elimina, sospendi o archivia',
+          onTap: () => push(const ReportsPage()),
+        ),
+      if (todo.results.isNotEmpty)
+        _TodoRow(
+          value: todo.results.length,
+          title: todo.results.length == 1
+              ? 'Risultato da inserire'
+              : 'Risultati da inserire',
+          subtitle: todo.results.join(', '),
+          onTap: () => showMatchEditor(context),
+        ),
+      if (todo.holiday case final h?)
+        _TodoRow(
+          icon: Icons.celebration_rounded,
+          title: '${h.name}: si gioca?',
+          subtitle:
+              '${breakDays(h.from, h.to)}: senza una pausa chi non '
+              'risponde risulta assente',
+          onTap: () => push(const BreaksPage()),
+        ),
+      _TodoRow(
+        value: todo.missing,
+        title: 'Senza risposta stasera',
+        subtitle: todo.noEvening
+            ? todo.paused
+                  ? 'Club in pausa: niente serata'
+                  : 'Stasera niente serata (lunedì-venerdì)'
+            : 'Correggi anche dopo le $attendanceDeadlineLabel',
+        onTap: () => push(const TonightAttendancePage()),
+      ),
+      _TodoRow(
+        value: toPublish?.length,
+        title: oneToPublish == null
+            ? 'Formazioni da pubblicare'
+            : 'Formazione del ${oneToPublish.short} da pubblicare',
+        subtitle: oneToPublish != null
+            ? 'Chi gioca aspetta di saperlo'
+            : toPublish != null && toPublish.isEmpty
+            ? todo.noEvening
+                  ? 'Stasera non servono'
+                  : 'Già pubblicate: si possono ancora cambiare'
+            : 'MILANAC e FUTURO',
+        onTap: () => push(FormationEditorPage(team: oneToPublish)),
+      ),
+      _TodoRow(
+        value: todo.proposals,
+        title: todo.proposals == 1 ? 'Video proposto' : 'Video proposti',
+        subtitle: 'Pubblica o scarta',
+        onTap: () => context.go('/mondo'),
+      ),
+    ];
   }
 
   /// Avviso ufficiale: va in Comunicazioni, dove scrive solo il Direttivo,
@@ -294,6 +281,9 @@ class _TodoRow extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
 
+  /// C'è qualcosa da fare, o ancora non si sa.
+  bool get isOpen => icon != null || value != 0;
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -330,7 +320,7 @@ class _TodoRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: p.text,
+                        color: isOpen ? p.text : p.textSecondary,
                       ),
                     ),
                     Text(
@@ -345,6 +335,155 @@ class _TodoRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Oggi non aspetta niente e nessuno.
+class _AllDone extends StatelessWidget {
+  const _AllDone();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 44,
+            child: Icon(Icons.check_circle_rounded, size: 30, color: p.success),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'Tutto a posto per stasera',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: p.success,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La gestione del club, ogni voce con a che punto è.
+class _Management extends ConsumerWidget {
+  const _Management({required this.push, required this.onAnnouncement});
+  final void Function(Widget page) push;
+  final VoidCallback onAnnouncement;
+
+  /// "24 dic", "24-25 dic", "31 dic - 1 gen".
+  static String _days(ClubBreak b) {
+    final f = DateFormat('d MMM', 'it');
+    final (from, to) = (b.startsOn, b.endsOn);
+    if (b.oneDay) return f.format(from);
+    return from.month == to.month
+        ? '${from.day}-${f.format(to)}'
+        : '${f.format(from)} - ${f.format(to)}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = italianClock(ref.watch(clockProvider)());
+    final today = DateTime(now.year, now.month, now.day);
+    final next =
+        (ref.watch(eventsProvider).value ?? const <ClubEvent>[])
+            .where((e) => e.startsAt.isAfter(now))
+            .toList()
+          ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    final pause = (ref.watch(clubBreaksProvider) ?? const <ClubBreak>[])
+        .where((b) => !b.endsOn.isBefore(today))
+        .firstOrNull;
+    final played =
+        (ref.watch(matchesProvider).value ?? const <ClubMatch>[])
+            .where(hasResult)
+            .toList()
+          ..sort(newestMatchFirst);
+    final members = (ref.watch(rosaProvider).value ?? const <Member>[])
+        .where((m) => m.active && m.role != ClubRole.pending)
+        .length;
+    final reports = ref.watch(openReportsProvider);
+    final rules = ref.watch(latestRulesProvider);
+    final links = ref.watch(clubLinksProvider).value ?? const [];
+    return ManageGrid(
+      tiles: [
+        ManageTile(
+          icon: Icons.edit_calendar_rounded,
+          title: 'Nuovo evento',
+          detail: next.isEmpty
+              ? 'Partite, tornei, riunioni'
+              : 'Prossimo: '
+                    '${DateFormat('EEE d MMM', 'it').format(next.first.startsAt)}',
+          onTap: () => showEventEditor(context),
+        ),
+        ManageTile(
+          icon: Icons.scoreboard_rounded,
+          title: 'Nuovo risultato',
+          detail: switch (played.firstOrNull) {
+            null => 'Ancora nessuna partita',
+            final m =>
+              'Ultimo: ${m.goalsFor}-${m.goalsAgainst} con ${m.opponent}',
+          },
+          onTap: () => showMatchEditor(context),
+        ),
+        ManageTile(
+          icon: Icons.campaign_rounded,
+          title: 'Avviso a tutti',
+          detail: 'Arriva a tutto il club',
+          onTap: onAnnouncement,
+        ),
+        ManageTile(
+          icon: Icons.pause_circle_outline_rounded,
+          title: 'Pause del club',
+          detail: pause == null
+              ? 'Nessuna in programma'
+              : '${pause.reason.isEmpty ? 'Pausa' : pause.reason}: '
+                    '${_days(pause)}',
+          onTap: () => push(const BreaksPage()),
+        ),
+        ManageTile(
+          icon: Icons.groups_rounded,
+          title: 'Rosa e squadre',
+          detail: members == 1 ? '1 membro' : '$members membri',
+          onTap: () => push(const RosaManagementPage()),
+        ),
+        // Anche senza segnalazioni: qui si scrivono le parole non ammesse.
+        ManageTile(
+          icon: Icons.shield_rounded,
+          title: 'Moderazione',
+          detail: switch (reports) {
+            0 => 'Nessuna segnalazione',
+            1 => '1 segnalazione aperta',
+            _ => '$reports segnalazioni aperte',
+          },
+          onTap: () => push(const ReportsPage()),
+        ),
+        ManageTile(
+          icon: Icons.menu_book_rounded,
+          title: 'Regolamento e storia',
+          detail: switch (rules) {
+            AsyncValue(hasValue: true, value: null) => 'Da scrivere',
+            AsyncValue(value: final r?) => 'Versione ${r.number}',
+            _ => 'Regole e storia del club',
+          },
+          onTap: () => context.push('/regolamento'),
+        ),
+        ManageTile(
+          icon: Icons.link_rounded,
+          title: 'Contatti social',
+          detail: switch (links.length) {
+            0 => 'Ancora nessuno',
+            1 => '1 contatto',
+            final n => '$n contatti',
+          },
+          onTap: () => push(ClubLinksEditorPage(initial: links)),
+        ),
+      ],
     );
   }
 }
@@ -373,32 +512,41 @@ class _VoiceMinutes extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          // Con il testo grande il numero va sotto.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Expanded(
-                child: Text(
-                  'Minuti voce del mese',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: p.text,
-                  ),
-                ),
-              ),
               Text(
-                number.format(minutes),
+                'Minuti voce del mese',
                 style: TextStyle(
-                  fontFamily: sportFont,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: p.accentText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: p.text,
                 ),
               ),
-              Text(
-                ' su ${number.format(voiceMinutesPerMonth)}',
-                style: TextStyle(fontSize: 15, color: p.textMuted),
+              Text.rich(
+                TextSpan(
+                  text: number.format(minutes),
+                  style: TextStyle(
+                    fontFamily: sportFont,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: p.accentText,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: ' su ${number.format(voiceMinutesPerMonth)}',
+                      style: TextStyle(
+                        fontFamily: bodyFont,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
+                        color: p.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -421,45 +569,6 @@ class _VoiceMinutes extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Una voce della gestione: icona oro e nome.
-class _ManageRow extends StatelessWidget {
-  const _ManageRow({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Icon(icon, size: 22, color: p.accentText),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(fontSize: 16, color: p.text),
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 22, color: p.textMuted),
-            ],
-          ),
-        ),
       ),
     );
   }

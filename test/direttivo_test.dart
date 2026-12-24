@@ -18,7 +18,6 @@ void main() {
     expect(find.text('DA FARE OGGI'), findsOneWidget);
     expect(find.text('Senza risposta stasera'), findsOneWidget);
     expect(find.text('Video proposto'), findsOneWidget);
-    expect(find.text('Minuti voce del mese'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Avviso a tutti'),
@@ -34,6 +33,11 @@ void main() {
     expect(
       find.text('Avviso inviato in Comunicazioni a tutto il club.'),
       findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Minuti voce del mese'),
+      300,
+      scrollable: find.byType(Scrollable).first,
     );
 
     await goToSection(tester, 'Chat');

@@ -355,8 +355,7 @@ void main() {
       expect(container.read(direttivoTodoProvider).holiday?.name, 'Capodanno');
 
       // Tolta la pausa si torna a giocare.
-      await tester.tap(find.text('Pausa · Natale'));
-      await tester.pumpAndSettle();
+      await scrollAndTap(tester, find.text('Pausa · Natale'));
       expect(find.text('MODIFICA PAUSA'), findsOneWidget);
       await tester.tap(find.text('Togli la pausa: si gioca'));
       await tester.pumpAndSettle();

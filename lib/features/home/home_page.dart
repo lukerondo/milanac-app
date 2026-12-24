@@ -253,6 +253,7 @@ class _NoEvening extends StatelessWidget {
           const SizedBox(height: 14),
           Divider(color: p.border, height: 1),
           Semantics(
+            container: true,
             button: true,
             label: 'Apri la prossima serata',
             child: InkWell(
@@ -344,6 +345,7 @@ class _Tonight extends StatelessWidget {
         const SizedBox(height: 14),
         Divider(color: p.border, height: 1),
         Semantics(
+          container: true,
           button: true,
           label: 'Apri le presenze',
           child: InkWell(

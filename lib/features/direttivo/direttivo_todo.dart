@@ -53,8 +53,8 @@ class DirettivoTodo {
   /// Stasera il club è in pausa.
   final bool paused;
 
-  /// Formazioni di stasera da pubblicare (null = dati non arrivati).
-  final int? toPublish;
+  /// Le squadre con la formazione di stasera da pubblicare (null = dati non arrivati).
+  final List<Team>? toPublish;
 
   /// Video proposti dai giocatori.
   final int proposals;
@@ -68,7 +68,7 @@ class DirettivoTodo {
     reports,
     results.length,
     missing ?? 0,
-    toPublish ?? 0,
+    toPublish?.length ?? 0,
     proposals,
     holiday == null ? 0 : 1,
   ].where((n) => n > 0).length;
@@ -89,10 +89,10 @@ class DirettivoTodo {
             : '${results.length} risultati da inserire',
       if (holiday != null) '${holiday!.name}: si gioca?',
       if ((missing ?? 0) > 0) '$missing senza risposta',
-      if ((toPublish ?? 0) > 0)
-        toPublish == 1
-            ? '1 formazione da pubblicare'
-            : '$toPublish formazioni da pubblicare',
+      if (toPublish case final teams? when teams.isNotEmpty)
+        teams.length == 1
+            ? 'Formazione del ${teams.single.short} da pubblicare'
+            : '${teams.length} formazioni da pubblicare',
       if (proposals > 0)
         proposals == 1 ? '1 video proposto' : '$proposals video proposti',
     ];
@@ -110,7 +110,7 @@ class DirettivoTodo {
       other.missing == missing &&
       other.noEvening == noEvening &&
       other.paused == paused &&
-      other.toPublish == toPublish &&
+      listEquals(other.toPublish, toPublish) &&
       other.proposals == proposals &&
       other.holiday == holiday;
 
@@ -122,7 +122,7 @@ class DirettivoTodo {
     missing,
     noEvening,
     paused,
-    toPublish,
+    toPublish == null ? null : Object.hashAll(toPublish!),
     proposals,
     holiday,
   );
@@ -182,20 +182,15 @@ final direttivoTodoProvider = Provider<DirettivoTodo>((ref) {
     // Solo le squadre che stasera hanno la serata (nel fine settimana: una partita).
     toPublish: formations.containsValue(null)
         ? null
-        : formations.entries
-              .where(
-                (e) =>
-                    eveningEvent(
-                      events,
-                      today,
-                      breaks: breaks,
-                      teams: {e.key},
-                    ) !=
-                    null,
-              )
-              .map((e) => e.value!)
-              .where((f) => !f.isPublishedOn(today) || f.hasUnpublishedChanges)
-              .length,
+        : [
+            for (final MapEntry(key: team, value: formation)
+                in formations.entries)
+              if (eveningEvent(events, today, breaks: breaks, teams: {team}) !=
+                      null &&
+                  (!formation!.isPublishedOn(today) ||
+                      formation.hasUnpublishedChanges))
+                team,
+          ],
     proposals:
         (ref.watch(sharedLinksProvider(LinkCategory.video)).value ??
                 const <SharedLink>[])
