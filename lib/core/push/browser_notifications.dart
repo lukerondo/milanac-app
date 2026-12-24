@@ -156,8 +156,9 @@ class BrowserNotifications extends Notifier<BrowserPushStatus> {
       });
 
   /// Chiamato quando entra un membro approvato: se il permesso c'è già l'iscrizione si
-  /// rinnova da sola; a chi non l'ha mai dato si propone, una volta sola.
-  Future<void> sync() => _serial(() async {
+  /// rinnova da sola; a chi non l'ha mai dato si propone, una volta sola. Chi aspetta il
+  /// Direttivo ha il suo pulsante: con [propose] spento si legge solo la chiave.
+  Future<void> sync({bool propose = true}) => _serial(() async {
     if (!ref.mounted) return;
     final permission = _client.permission;
     if (permission == WebPushPermission.unsupported ||
@@ -185,7 +186,8 @@ class BrowserNotifications extends Notifier<BrowserPushStatus> {
       return;
     }
     state = _resting(permission);
-    if (permission == WebPushPermission.ask &&
+    if (propose &&
+        permission == WebPushPermission.ask &&
         await _flags.getString(askedKey) == null) {
       await _flags.setString(askedKey, 'si');
       _propose();

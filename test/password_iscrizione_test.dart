@@ -78,6 +78,7 @@ void main() {
         labeledField('Password (almeno 8 caratteri)'),
         'milanac-2026',
       );
+      await acceptTerms(tester);
       // Senza: avviso, nessuna richiesta.
       await tester.ensureVisible(find.text('Crea il mio account'));
       await tester.tap(find.text('Crea il mio account'));
@@ -141,6 +142,7 @@ void main() {
     await tester.enterText(labeledField('Nome'), 'Mario');
     await tester.enterText(labeledField('Cognome'), 'Rossi');
     await tester.enterText(labeledField('Anno di nascita'), '1995');
+    await acceptTerms(tester);
   }
 
   /// Dal passo 2 (la foto, saltata) al passo 3 (nome sulla carta e ruolo), fino a

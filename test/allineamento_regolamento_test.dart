@@ -365,6 +365,7 @@ void main() {
       await tester.enterText(labeledField('Nome'), 'Mario');
       await tester.enterText(labeledField('Cognome'), 'Rossi');
       await tester.enterText(labeledField('Anno di nascita'), '1995');
+      await acceptTerms(tester);
       await tester.tap(find.text('Avanti'));
       await tester.pumpAndSettle();
       expect(find.text('Passo 2 di 3'), findsOneWidget);

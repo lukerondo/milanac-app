@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -130,6 +131,20 @@ void main() {
     await tester.pumpAndSettle();
     expectLight(tester, find.text('Esci'));
   });
+
+  testWidgets(
+    'Tema chiaro: orologio e batteria si leggono anche con la copertina scorsa via',
+    (tester) async {
+      final c = await startLight(tester);
+      tester.view.physicalSize = const Size(1080, 1500);
+      await go(tester, c, '/login');
+      // Sopra allo stadio di notte sono chiari, sopra alla pagina chiara diventano scuri.
+      expect(SystemChrome.latestStyle, SystemUiOverlayStyle.light);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(SystemChrome.latestStyle, SystemUiOverlayStyle.dark);
+    },
+  );
 
   testWidgets('Tema chiaro: accettazione del regolamento', (tester) async {
     final c = await startLight(tester);

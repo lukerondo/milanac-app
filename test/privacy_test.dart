@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/push/push_service.dart';
-import 'package:milanac/features/impostazioni/impostazioni_page.dart';
+import 'package:milanac/features/auth/delete_account.dart';
 import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/privacy/privacy_page.dart';
 import 'package:milanac/main.dart';

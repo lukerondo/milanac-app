@@ -412,10 +412,11 @@ class Supabase:
 
     def in_attesa(self) -> list[tuple[str, str]]:
         """Profili attivi con una foto senza ritaglio e non già scartata: (id, percorso della
-        foto), a partire da quella caricata per prima."""
+        foto), a partire da quella caricata per prima. Chi non è ancora stato accettato nel club
+        no: la sua foto non esce da Supabase."""
         profili = self._righe(
             "profiles",
-            "select=id,avatar_path&active=is.true&avatar_path=not.is.null"
+            "select=id,avatar_path&active=is.true&club_role=neq.pending&avatar_path=not.is.null"
             "&avatar_cutout_path=is.null&order=id",
             "elenco dei profili")
         coppie = [(str(p.get("id")), p.get("avatar_path")) for p in profili]

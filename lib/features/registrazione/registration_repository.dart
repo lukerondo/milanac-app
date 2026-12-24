@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
+import '../../core/auth/terms.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/teams.dart';
@@ -73,12 +74,15 @@ class RegistrationData {
     'p_club_password': clubPassword,
     'p_overall': overall,
     'p_play_style': playStyle,
+    // Senza la casella spuntata qui non si arriva: il server la scrive con la data.
+    'p_terms_version': termsVersion,
   };
 }
 
 /// I parametri che le versioni precedenti di `complete_registration` non conoscono,
 /// dal più recente: se il database non è ancora aggiornato si riprova togliendoli.
 const _newerParams = [
+  ['p_terms_version'],
   ['p_overall', 'p_play_style'],
   ['p_club_password'],
 ];
@@ -110,8 +114,8 @@ class _SupabaseRegistrationRepository implements RegistrationRepository {
         result = await client.rpc('complete_registration', params: params);
         break;
       } catch (e) {
-        // Database non ancora aggiornato (senza overall e stile, o ancora prima senza
-        // la password del club): come prima, senza quei parametri.
+        // Database non ancora aggiornato (senza i Termini, prima ancora senza overall e
+        // stile o senza la password del club): come prima, senza quei parametri.
         if (!isMissingFunction(e) || older >= _newerParams.length) rethrow;
         _newerParams[older].forEach(params.remove);
       }

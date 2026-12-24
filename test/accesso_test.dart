@@ -12,6 +12,7 @@ import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/main.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'helpers.dart';
 import 'labeled_field.dart';
 
 void main() {
@@ -82,6 +83,8 @@ void main() {
       labeledField('Password (almeno 8 caratteri)'),
       'milanac-2026',
     );
+    await acceptTerms(tester);
+    await tester.ensureVisible(find.text('Crea il mio account'));
     await tester.tap(find.text('Crea il mio account'));
     await tester.pumpAndSettle();
     expect(find.text('Controlla la tua email'), findsOneWidget);

@@ -40,7 +40,8 @@ con un unico codice.
 
 Dopo il primo accesso il percorso d'ingresso è: i dati essenziali, la foto, il proprio giocatore,
 il regolamento e, appena dentro, il **walkout** con la propria carta. I tre passi li salva la
-funzione `complete_registration`:
+funzione `complete_registration`; la carta che si compone resta in vista a tutti e tre (sopra ai
+campi, una fascia stretta con la tastiera aperta, ferma a sinistra sugli schermi larghi):
 
 1. **I tuoi dati**: solo l'essenziale. Nome, cognome e anno di nascita (li vedono solo
    l'interessato e il Direttivo: stanno nella tabella riservata `profile_private`) e, per chi
@@ -51,8 +52,7 @@ funzione `complete_registration`:
    della registrazione. È l'unica immagine del membro nell'app: carta, rosa, chat, walkout e
    PDF; senza foto l'**omino del club**. Il volto disegnato non c'è più (la colonna `face` e il
    parametro `p_face`, sempre null, restano per le app vecchie).
-3. **Il tuo giocatore**: la carta si compone mentre si sceglie (sul telefono in testa al passo,
-   sugli schermi larghi ferma accanto ai campi). **Nome sulla carta** (è il nome mostrato in
+3. **Il tuo giocatore**: **nome sulla carta** (è il nome mostrato in
    tutta l'app: `display_name`), **overall**, ruolo in campo, numero, **stile di gioco** (un
    archetipo, facoltativo: `play_style`), squadra (MILANAC o MILANAC FUTURO, entrambe solo per
    il Direttivo), piattaforma e motto. "Direttivo" richiede la **password del club** (solo
@@ -68,16 +68,32 @@ finché il profilo è `pending`, poi lo cambia soltanto il Direttivo (trigger
 carta. I parametri `p_overall` e `p_play_style` sono facoltativi: le app già installate non li
 mandano e per loro resta tutto com'era (overall 60, nessuno stile).
 
-Il profilo resta `pending` finché non si **accetta il regolamento** (`accept_rules`) e, per i
-giocatori, finché **il Direttivo non lo accetta** (migrazione `0044`). Accettando il regolamento
-il giocatore chiede di entrare (`entry_requested_at`): nella Sala Direttivo arriva il messaggio
-"Richiesta d'ingresso" (con la notifica, che apre `/direttivo/rosa`), la riga "Richieste
-d'ingresso" tra le cose da fare e, in Rosa e squadre, i pulsanti **Accetta** (`approve_member`,
-con la notifica `member_approved` a chi aspettava) e **Rifiuta** (elimina l'account con
-`delete_member_account`). Intanto lui vede la pagina d'attesa (`/attesa`, `PendingPage`), che si
-sblocca da sola in tempo reale e fa partire il walkout. Entra subito, come prima, chi chiede il
-Direttivo (ha già dato la password del Direttivo) e chiunque quando nel club non c'è nessun
-Direttivo attivo. Il Direttivo spegne e riaccende l'approvazione da Impostazioni → Account
+**Termini, privacy e età** (migrazione `0052`): prima di iscriversi si spunta "Ho almeno 14 anni,
+accetto i Termini d'uso e ho letto la Privacy" (al passo 1 per chi entra con Google, Apple, …).
+Versione e data restano in `terms_consents`: quando cambia `assets/legal/termini.md` si alza
+`termsVersion` (`lib/core/auth/terms.dart`). Le app vecchie non la mandano (`p_terms_version` è
+facoltativo). Il server rifiuta chi non ha 14 anni, senza toccare chi è già dentro. `/termini` e
+`/privacy` si aprono anche senza essere entrati.
+
+Il profilo resta `pending` finché non si **accetta il regolamento** (`accept_rules`) e finché
+**il Direttivo non lo accetta** (migrazioni `0044` e `0052`: anche chi chiede il Direttivo).
+Accettando il regolamento si chiede di entrare (`entry_requested_at`): nella Sala Direttivo
+arriva il messaggio "Richiesta d'ingresso" (con la notifica, che apre `/direttivo/rosa`), la riga
+"Richieste d'ingresso" tra le cose da fare e, in Rosa e squadre, i pulsanti **Accetta**
+(`approve_member`, con la notifica `member_approved` a chi aspettava) e **Rifiuta** (elimina
+l'account con `delete_member_account`). Chi chiede il Direttivo si può anche **accettare come
+giocatore** (`approve_as_player`: via i ruoli, una squadra sola). Entra subito solo chi arriva
+quando nel club non c'è nessun Direttivo attivo.
+
+Intanto chi aspetta vede `/attesa` (`PendingPage`), che si sblocca da sola in tempo reale e fa
+partire il walkout. Può farsi avvisare: nel browser con le notifiche, sul telefono con un
+promemoria per il giorno dopo alle 19. Il rifiuto elimina l'account e il tempo reale non lo dice:
+l'app si ricorda la richiesta sul telefono (`richiesta_ingresso`) e scrive "La tua richiesta non è
+stata accettata" solo se il server conferma che l'account non c'è più (`account_exists`).
+"Elimina il mio account" (`lib/features/auth/delete_account.dart`) si raggiunge da Impostazioni,
+iscrizione, regolamento e attesa.
+
+Il Direttivo spegne e riaccende l'approvazione da Impostazioni → Account
 (`set_signup_approval`; accesa di serie). Ogni nuovo ingresso compare nella Sala Direttivo
 (messaggio con nome, ruolo, squadra, overall dichiarato e chi l'ha accettato) e il Direttivo può
 sempre togliere dalla Rosa chi non conosce (`active = false`).

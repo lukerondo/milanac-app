@@ -7,7 +7,7 @@ L'app MILANAC Pro Club serve a organizzare "MILANAC Pro Club", un club amatorial
 Il Direttivo del MILANAC Pro Club. Contatto: {{EMAIL}}
 
 ## Quali dati raccogliamo
-- Accesso: il tuo indirizzo email e la password (il server ne conserva solo una versione cifrata), oppure l'account Google, Microsoft, Yahoo o Apple con cui entri, che ci passa email, nome e foto.
+- Accesso: il tuo indirizzo email e la password (il server ne conserva solo una versione cifrata), oppure l'account Google, Microsoft, Yahoo o Apple con cui entri, che ci passa email, nome e foto. Quando ti iscrivi segniamo quale versione dei Termini d'uso hai accettato e quando.
 - Dati anagrafici: nome, cognome e anno di nascita. Oltre a te li vede solo il Direttivo.
 - Profilo nel club, visibile ai membri: nome sulla carta, foto del profilo (quella che carichi tu dalla galleria, inquadrata sulla carta), motto, gamertag, squadra, ruolo nel club e in campo, numero di maglia, piattaforma di gioco e carta del giocatore (overall, statistiche e stile di gioco). Se li indichi nelle Impostazioni, anche città, nazionalità e piede preferito.
 - Presenze: le risposte per le serate (presente, in ritardo con la nota, assente) e il loro storico.
@@ -46,7 +46,7 @@ Eliminando l'account cancelliamo:
 Eventi, risultati, formazioni e gli altri contenuti del club restano, senza dire che li hai creati tu. Il nome che avevi sulla carta può restare scritto dentro un risultato, per esempio tra i marcatori, o nel testo di un messaggio su altri.
 
 ## Minori
-L'app è destinata ai membri del club. I minori di 14 anni possono usarla solo con il consenso dei genitori.
+Per iscriversi bisogna avere almeno 14 anni.
 
 ## Modifiche
 Eventuali modifiche a questa informativa saranno pubblicate in questa pagina.

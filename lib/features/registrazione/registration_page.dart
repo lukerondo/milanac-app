@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
+import '../../core/auth/terms.dart';
+import '../../core/clock.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
@@ -14,14 +16,17 @@ import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
 import '../../shared/gold_loader.dart';
-import '../../shared/member_photo.dart';
-import '../../shared/silhouette.dart';
+import '../../shared/scene.dart';
 import '../../shared/ui.dart';
 import '../../shared/wide_layout.dart';
+import '../auth/delete_account.dart';
+import '../auth/entry_request.dart';
 import '../auth/gate_ui.dart';
+import '../auth/terms_checkbox.dart';
 import '../carta/card_colors.dart';
 import '../carta/card_stats.dart';
 import '../carta/fut_card.dart';
+import '../carta/live_card.dart';
 import '../carta/playstyle_ui.dart';
 import '../foto/photo_frame.dart';
 import '../rosa/member.dart';
@@ -47,6 +52,9 @@ class RegistrationPage extends ConsumerStatefulWidget {
 
 class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   late final _pages = PageController(initialPage: _step);
+
+  /// I passi restano gli stessi quando la finestra passa da stretta a larga.
+  final _pagesKey = GlobalKey();
   late int _step = AppConfig.isDemo ? (widget.initialStep - 1).clamp(0, 2) : 0;
   bool _saving = false;
   bool _prefilled = false;
@@ -59,6 +67,12 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _birthYear = TextEditingController();
+
+  bool _terms = false;
+  final _termsKey = GlobalKey();
+
+  /// Si è provato ad andare avanti senza la casella dei Termini.
+  bool _termsMissing = false;
 
   // Passo 2: la foto caricata (facoltativa: si può mettere anche dopo).
   String? _photoPath;
@@ -139,8 +153,13 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         if (_lastName.text.trim().isEmpty) return 'Scrivi il tuo cognome.';
         final year = int.tryParse(_birthYear.text.trim());
         if (year == null) return 'Scrivi il tuo anno di nascita.';
-        if (year < 1940 || year > DateTime.now().year - 8) {
+        final thisYear = ref.read(clockProvider)().year;
+        if (year < 1940 || year > thisYear) {
           return 'Anno di nascita non valido.';
+        }
+        if (year > thisYear - minimumAge) return tooYoungText;
+        if (!_terms && !ref.read(termsAcceptedProvider)) {
+          return termsMissingText;
         }
       case 1:
         // La foto è facoltativa; se sta salendo si aspetta che finisca.
@@ -171,13 +190,26 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     return null;
   }
 
+  /// Dice che cosa manca; la casella dei Termini si vede anche in rosso, scorrendo fino a
+  /// lei se è sotto i campi.
+  void _refuse(String error) {
+    if (error == termsMissingText) {
+      setState(() => _termsMissing = true);
+      if (_termsKey.currentContext case final box?) {
+        Scrollable.ensureVisible(box, alignment: .5);
+      }
+    }
+    _toast(error);
+  }
+
   void _next() {
     final error = _validateStep(_step);
     if (error != null) {
-      _toast(error);
+      _refuse(error);
       return;
     }
     FocusScope.of(context).unfocus();
+    Haptics.light();
     setState(() => _step++);
     _pages.animateToPage(
       _step,
@@ -222,7 +254,7 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     for (final s in [0, 1, 2]) {
       final error = _validateStep(s);
       if (error != null) {
-        _toast(error);
+        _refuse(error);
         setState(() => _step = s);
         _pages.jumpToPage(s);
         return;
@@ -262,7 +294,10 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     if (AppConfig.isDemo) context.go('/regolamento/accetta');
   }
 
-  void _retryProfile() => ref.invalidate(profileProvider);
+  void _retryProfile() {
+    ref.invalidate(profileProvider);
+    ref.invalidate(entryRefusedProvider);
+  }
 
   /// Profilo non ancora caricato: spinner, oppure l'errore con Riprova (anche mentre si
   /// riprova da soli) invece di uno spinner senza fine.
@@ -276,9 +311,12 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         onRetry: _retryProfile,
       );
     }
-    if (state.isLoading) {
+    final refused = ref.watch(entryRefusedProvider);
+    if (state.isLoading || refused.isLoading) {
       return const Center(child: GoldLoader());
     }
+    // Il profilo manca perché il Direttivo ha detto di no.
+    if (refused.value ?? false) return const EntryRefused();
     return ErrorRetry(
       message: 'Profilo non trovato: riprova, oppure esci e rientra.',
       onRetry: _retryProfile,
@@ -291,7 +329,8 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     final profile = profileState.value;
     if (profile != null) _prefill(profile);
     final waiting =
-        profile == null && (!AppConfig.isDemo || profileState.hasError);
+        profile == null &&
+        (ref.watch(hasAccountProvider) || profileState.hasError);
 
     // Indietro di Android: al passo precedente (dal primo esce come sempre).
     return PopScope(
@@ -331,58 +370,144 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         ),
         body: waiting
             ? _profileState(profileState)
-            : Column(
-                children: [
-                  _StepHeader(step: _step),
-                  Expanded(
-                    child: PageView(
-                      controller: _pages,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [_stepWho(), _stepPhoto(), _stepPlayer()],
-                    ),
-                  ),
-                  BottomActionBar(
-                    child: Row(
-                      children: [
-                        if (_step > 0) ...[
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _saving ? null : _back,
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(52),
-                              ),
-                              child: const Text('Indietro'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          flex: 2,
-                          child: PrimaryButton(
-                            label: _step < 2
-                                ? 'Avanti'
-                                : 'Completa la registrazione',
-                            fontSize: 16,
-                            busy: _saving,
-                            onPressed: _step < 2 ? _next : _complete,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            // Lo spazio rimasto, che la tastiera riduce: decide quanto è grande la carta.
+            : LayoutBuilder(
+                builder: (context, box) => _form(profile, box.maxHeight),
               ),
       ),
     );
   }
 
-  Widget _frame(int step, List<Widget> children) => Center(
+  Widget _form(Profile? profile, double height) {
+    final wide = isWideLayout(context);
+    // Sola al centro finché è lei la protagonista; al passo 3 accanto ai dati che cambiano;
+    // con la tastiera aperta (o su uno schermo basso) una fascia stretta.
+    final cardWidth = height < 530
+        ? 34.0
+        : _step == 2 || height < 640
+        ? 96.0
+        : 132.0;
+    final member = _previewMember(profile);
+    // Nella fascia stretta la carta è troppo piccola da toccare: c'è il pulsante sotto.
+    final card = _card(
+      member,
+      tappable: _step == 1 && (wide || cardWidth > 34),
+    );
+    final pages = PageView(
+      key: _pagesKey,
+      controller: _pages,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [_stepWho(), _stepPhoto(), _stepPlayer()],
+    );
+    return Column(
+      children: [
+        _StepHeader(step: _step),
+        if (!wide) _CardStrip(member: member, card: card, width: cardWidth),
+        Expanded(
+          child: !wide
+              ? pages
+              // Schermo largo: la carta sta ferma a sinistra, i campi scorrono accanto.
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 840),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 28, 8, 0),
+                          // Si stringe da sola se la tastiera lascia poca altezza.
+                          child: SizedBox(
+                            width: 248,
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: card,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: pages),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+        BottomActionBar(
+          child: Row(
+            children: [
+              if (_step > 0) ...[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _saving ? null : _back,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    // Testo grande su un telefono stretto: non va a capo a metà parola.
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Indietro'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                flex: 2,
+                child: PrimaryButton(
+                  label: _step < 2 ? 'Avanti' : 'Completa la registrazione',
+                  fontSize: 16,
+                  busy: _saving,
+                  onPressed: _step < 2 ? _next : _complete,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// La carta come sarà. A ogni passo un riflesso le passa sopra; a quello della foto basta
+  /// toccarla per sceglierla.
+  Widget _card(Member member, {required bool tappable}) {
+    final card = LiveCard(
+      key: ValueKey(_step),
+      child: FutCard(member: member),
+    );
+    if (!tappable) return card;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        label: 'Scegli la foto',
+        child: GestureDetector(
+          onTap: _uploading || _saving ? null : _pickPhoto,
+          child: Stack(
+            children: [
+              card,
+              Positioned(
+                right: 0,
+                bottom: 12,
+                child: _PhotoBadge(uploading: _uploading),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _frame(int step, List<Widget> children) => Align(
+    alignment: Alignment.topCenter,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
-      child: ListView(
+      // Tutti i campi costruiti, anche quelli sotto: con la carta fissa se ne vedono meno, e
+      // "Avanti" della tastiera deve trovare il prossimo.
+      child: SingleChildScrollView(
         key: ValueKey('step-$step'),
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-        children: children,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
       ),
     ),
   );
@@ -467,10 +592,20 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
           decoration: const InputDecoration(hintText: 'Es. 1998'),
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
+      // Chi ha creato l'account con l'email l'ha già spuntata.
+      if (!ref.watch(termsAcceptedProvider))
+        TermsCheckbox(
+          key: _termsKey,
+          value: _terms,
+          error: _termsMissing && !_terms,
+          onChanged: (on) => setState(() => _terms = on),
+        ),
+      const SizedBox(height: 8),
       const _Help(
-        'Poi la tua foto e il tuo giocatore: in fondo ti aspetta la tua carta.',
+        'Poi la tua foto e il tuo giocatore: la carta si riempie passo dopo passo.',
       ),
+      const DeleteAccountButton(),
     ]);
   }
 
@@ -504,19 +639,6 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
           'Impostazioni.',
     ),
     Center(
-      child: SizedBox(
-        width: 168,
-        child: AspectRatio(
-          aspectRatio: cardPhotoAspect,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: _PhotoPreview(path: _photoPath),
-          ),
-        ),
-      ),
-    ),
-    const SizedBox(height: 14),
-    Center(
       child: FilledButton.icon(
         key: const ValueKey('scegli-foto'),
         onPressed: _uploading || _saving ? null : _pickPhoto,
@@ -536,7 +658,12 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
       _photoPath == null
           ? 'Se ora non ce l\'hai vai avanti: la carichi dopo, e intanto sulla '
                 'carta c\'è l\'omino del club.'
-          : 'Al prossimo passo la vedi sulla tua carta.',
+          : 'Eccola sulla tua carta.',
+    ),
+    const SizedBox(height: 8),
+    const _Help(
+      'Quando entri nel club, per togliere lo sfondo la foto passa per qualche secondo da un '
+      'server esterno, che non la conserva.',
     ),
   ]);
 
@@ -563,22 +690,13 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   }
 
   Widget _stepPlayer() {
-    final wide = isWideLayout(context);
-    // La carta come sarà, mentre la si compone: foto, nome, overall e ruolo.
-    final preview = FutCard(
-      member: _previewMember(ref.watch(profileProvider).value),
-    );
-    final fields = <Widget>[
+    return _frame(3, [
       const _Legend(
         'Il tuo giocatore',
         text:
-            'È la tua carta nel club: si compone qui mentre scegli nome, overall '
-            'e ruolo.',
+            'È la tua carta nel club: si compone mentre scegli nome, overall e '
+            'ruolo.',
       ),
-      if (!wide) ...[
-        Center(child: SizedBox(width: 176, child: preview)),
-        const SizedBox(height: 18),
-      ],
       LabeledField(
         label: 'Nome sulla maglia e sulla carta',
         help: 'È il nome con cui compari nella rosa e in chat.',
@@ -689,7 +807,9 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         }),
       ),
       const SizedBox(height: 8),
-      const _Help('Per il Direttivo serve la password del club.'),
+      const _Help(
+        'Per il Direttivo serve la sua password. Poi ti deve accettare chi c\'è già.',
+      ),
       if (_direttivo) ...[
         const SizedBox(height: 14),
         LabeledField(
@@ -758,50 +878,131 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
           textCapitalization: TextCapitalization.sentences,
         ),
       ),
-    ];
-    if (!wide) return _frame(3, fields);
-    // Schermo largo: la carta resta ferma a sinistra, i campi scorrono accanto.
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 840),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 28, 8, 0),
-              child: SizedBox(width: 248, child: preview),
+    ]);
+  }
+}
+
+/// La carta che si compone, sempre in vista sopra ai campi, davanti allo stadio come nella
+/// pagina di accesso. Quando non è sola accanto si leggono nome, ruolo e overall.
+class _CardStrip extends StatelessWidget {
+  const _CardStrip({
+    required this.member,
+    required this.card,
+    required this.width,
+  });
+  final Member member;
+  final Widget card;
+
+  /// Quanto è larga la carta.
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final alone = width > 96;
+    final small = width < 96;
+    final position = member.fieldPosition;
+    final role = position == null
+        ? 'Ruolo da scegliere'
+        : _positionNames[position] ?? position;
+    const shadows = [Shadow(blurRadius: 12, color: Colors.black)];
+    return Stack(
+      children: [
+        Positioned.fill(child: StadiumBackdrop(centered: alone)),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: small ? 4 : 10,
             ),
-            Expanded(
-              child: ListView(
-                key: const ValueKey('step-3'),
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-                children: fields,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(width: width, child: card),
+                if (!alone) ...[
+                  SizedBox(width: small ? 10 : 16),
+                  Expanded(
+                    // La carta si legge già da sola: qui sarebbe detto due volte.
+                    child: ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Il nome si legge sempre intero: è quello che si sta scrivendo.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              member.displayName.toUpperCase(),
+                              style: TextStyle(
+                                fontFamily: sportFont,
+                                fontSize: small ? 16 : 22,
+                                fontWeight: FontWeight.w600,
+                                color: HeroText.accent,
+                                shadows: shadows,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            small ? '${member.overall} · $role' : role,
+                            maxLines: small ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: small ? 13 : 15,
+                              color: HeroText.primary,
+                              shadows: shadows,
+                            ),
+                          ),
+                          if (!small)
+                            Text(
+                              'Overall ${member.overall}',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                color: HeroText.primary,
+                                shadows: shadows,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
 
-/// La foto appena caricata, o l'omino del club.
-class _PhotoPreview extends ConsumerWidget {
-  const _PhotoPreview({required this.path});
-  final String? path;
+/// Il segno sulla carta: toccala per mettere la foto.
+class _PhotoBadge extends StatelessWidget {
+  const _PhotoBadge({required this.uploading});
+  final bool uploading;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final photo = photoOf(ref, path);
-    const shape = PlayerOmino(background: MilanacColors.surfaceHigh);
-    return photo == null
-        ? shape
-        : Image(
-            image: photo,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => shape,
-          );
-  }
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: MilanacColors.gold,
+      shape: BoxShape.circle,
+      border: Border.all(color: Scene.fondo, width: 3),
+    ),
+    child: SizedBox.square(
+      dimension: 44,
+      child: uploading
+          ? const Center(
+              child: GoldLoader(size: 20, color: MilanacColors.black),
+            )
+          : const Icon(
+              Icons.add_a_photo_rounded,
+              size: 20,
+              color: MilanacColors.black,
+            ),
+    ),
+  );
 }
 
 /// Ruolo in campo per esteso, come nel menu ("ATT · Attaccante").

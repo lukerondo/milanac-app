@@ -16,6 +16,7 @@ import 'core/push/push_service.dart';
 import 'core/push/reminders_invite.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/auth/entry_request.dart';
 import 'features/chat/chat_alerts.dart';
 import 'features/musica/soundtrack.dart';
 import 'shared/rotation.dart';
@@ -66,7 +67,11 @@ class MilanacApp extends ConsumerWidget {
       if (profile?.isApproved ?? false) {
         PushService.instance.subscribe(onToken: tokens.save);
         // Nel browser: una volta per ingresso, non a ogni aggiornamento del profilo.
-        if (!(previous?.value?.isApproved ?? false)) browser.sync();
+        if (!(previous?.value?.isApproved ?? false)) {
+          browser.sync();
+          // Accettato: la richiesta d'ingresso non è più in sospeso.
+          ref.read(entryRequestProvider).forget();
+        }
       } else if (next.hasValue && profile == null) {
         PushService.instance.unsubscribe(onRemoveToken: tokens.remove);
         browser.release();

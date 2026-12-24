@@ -66,10 +66,12 @@ Prove manuali: Actions → *Notizie* o *Promemoria presenze* → Run workflow co
 
 1. In `env/prod.json` c'è `CONTACT_EMAIL` (milanacproclub@gmail.com): è il contatto
    dell'informativa nell'app e nella pagina pubblica.
-2. **URL dell'informativa privacy** da mettere negli store: <https://milanacproclub.vercel.app/privacy>.
-   La pagina (`sito/privacy.html`) si genera da `assets/legal/privacy.md` con
-   `python3 tools/web/privacy_page.py`; la CI controlla che sia aggiornata. La stessa
-   informativa è nell'app: foto in alto a destra → Impostazioni → **Privacy**.
+2. **URL dell'informativa privacy** da mettere negli store: <https://milanacproclub.vercel.app/privacy>;
+   **Termini d'uso**: <https://milanacproclub.vercel.app/termini>. Le pagine (`sito/privacy.html`,
+   `sito/termini.html`) si generano da `assets/legal/` con `python3 tools/web/privacy_page.py`; la CI
+   controlla che siano aggiornate. Gli stessi testi sono nell'app: nella schermata di accesso e in
+   Impostazioni → **Privacy** e **Termini d'uso**. Se cambiano i Termini si cambia anche
+   `termsVersion` (`lib/core/auth/terms.dart`): il server la segna con la data a chi si iscrive.
 3. Nell'app è presente **Elimina il mio account** (richiesto da Apple) – Impostazioni → Account.
    Google Play chiede anche una pagina web per chi non ha più l'app:
    https://milanacproclub.vercel.app/elimina-account (`sito/elimina-account.html`). Chi scrive da lì

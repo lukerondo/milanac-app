@@ -10,7 +10,8 @@ import '../../core/auth/auth_repository.dart';
 import '../../core/auth/notify_prefs.dart';
 import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
-import '../../core/config.dart';
+import '../../core/auth/terms.dart';
+import '../../core/clock.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/push/alerts.dart';
@@ -24,6 +25,7 @@ import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../../shared/update_card.dart';
+import '../auth/delete_account.dart';
 import '../auth/gate_ui.dart';
 import '../carta/carta_page.dart';
 import '../chat/chat_repository.dart' show blockedMembersProvider;
@@ -53,7 +55,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
 
   /// Preferenze appena toccate, mostrate subito mentre si salvano.
   NotifyPrefs? _pendingPrefs;
-  bool _deleting = false;
 
   /// L'interruttore delle notifiche nel browser è appena stato toccato.
   bool _browserBusy = false;
@@ -182,14 +183,17 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     }
   }
 
-  /// Approvazione dei nuovi iscritti: spegnendola si entra con la sola password.
+  /// Approvazione dei nuovi iscritti: spegnendola si entra con le sole password, anche nel
+  /// Direttivo.
   Future<void> _setApproval(bool on) async {
     try {
       await ref.read(signupGateRepositoryProvider).setApproval(on);
       ref.invalidate(signupApprovalProvider);
       if (mounted) {
         _toast(
-          on ? 'I nuovi giocatori entrano dopo che il Direttivo li accetta.' : 'I nuovi giocatori entrano subito con la password di iscrizione.',
+          on
+              ? 'Chi si iscrive entra dopo che il Direttivo lo accetta.'
+              : 'Chi si iscrive entra subito con le password.',
         );
       }
     } catch (e) {
@@ -218,44 +222,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
       }
     } catch (e) {
       if (mounted) _toast(friendlyRegistrationError(e));
-    }
-  }
-
-  Future<void> _deleteAccount() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        // Testo lungo: sui telefoni piccoli scorre.
-        scrollable: true,
-        title: const Text('Eliminare il tuo account?'),
-        content: const Text(deleteAccountText),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Annulla'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-              foregroundColor: Theme.of(c).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Elimina'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _deleting = true);
-    try {
-      // Dopo l'eliminazione la sessione si chiude e il router porta al login.
-      await ref.read(authRepositoryProvider).deleteAccount();
-    } catch (e) {
-      if (mounted) {
-        _toast(friendlyError(e, action: 'Eliminazione non riuscita'));
-      }
-    } finally {
-      if (mounted) setState(() => _deleting = false);
     }
   }
 
@@ -468,10 +434,12 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           title: const Text('Approvazione dei nuovi iscritti'),
                           subtitle: Text(
                             approval
-                                ? 'Chi si iscrive come giocatore entra solo dopo '
-                                      'che un membro del Direttivo lo accetta.'
-                                : 'Chi ha la password di iscrizione entra subito, '
-                                      'senza aspettare il Direttivo.',
+                                ? 'Chi si iscrive entra solo dopo che un membro del '
+                                      'Direttivo lo accetta. Vale anche per chi '
+                                      'chiede il Direttivo.'
+                                : 'Chi si iscrive entra subito. Chi conosce la '
+                                      'password del Direttivo entra nel Direttivo '
+                                      'senza che nessuno lo accetti.',
                           ),
                           value: approval,
                           onChanged: _setApproval,
@@ -503,26 +471,21 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                         ),
                       ),
                     ),
+                    _Row(
+                      title: 'Termini d\'uso',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TermsPage(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-                // In demo non c'è un account da cui uscire.
-                if (!AppConfig.isDemo) ...[
+                if (ref.watch(hasAccountProvider)) ...[
                   const SizedBox(height: 16),
                   const LogoutTile(),
                   const SizedBox(height: 6),
-                  Center(
-                    child: TextButton(
-                      onPressed: _deleting ? null : _deleteAccount,
-                      style: TextButton.styleFrom(foregroundColor: p.danger),
-                      child: _deleting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: GoldLoader(size: 18),
-                            )
-                          : const Text('Elimina il mio account'),
-                    ),
-                  ),
+                  const DeleteAccountButton(),
                 ],
                 const UpdateCard(padding: EdgeInsets.only(top: 16)),
                 if (ref.watch(appVersionProvider) case final version?)
@@ -551,15 +514,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     );
   }
 }
-
-/// Che cosa succede eliminando il proprio account: le stesse cose scritte nella privacy e in
-/// `sito/elimina-account.html`, e quelle che fa davvero `erase_account` nel database.
-const deleteAccountText =
-    'Cancelliamo per sempre l\'account, il profilo con la foto e la carta, le presenze e tutto '
-    'quello che hai scritto in chat, foto e vocali compresi. Spariscono anche i messaggi '
-    'automatici su di te.\n\n'
-    'Eventi, risultati e formazioni del club restano, senza dire che li hai creati tu.\n\n'
-    'Per rientrare dovrai iscriverti di nuovo.';
 
 /// Riassunto della carta: "CC · n. 10 · PS5".
 String cardSummary(Member m) => [
@@ -834,10 +788,17 @@ class _PersonalDataPageState extends ConsumerState<_PersonalDataPage> {
     }
     final yearText = _text(_birthYear);
     final year = yearText == null ? null : int.tryParse(yearText);
-    if (yearText != null &&
-        (year == null || year < 1940 || year > DateTime.now().year - 8)) {
-      _toast('Anno di nascita non valido.');
-      return;
+    // Chi è già nel club con un anno più recente salva gli altri dati senza toccarlo.
+    if (yearText != null && year != widget.member.birthYear) {
+      final thisYear = ref.read(clockProvider)().year;
+      if (year == null || year < 1940 || year > thisYear) {
+        _toast('Anno di nascita non valido.');
+        return;
+      }
+      if (year > thisYear - minimumAge) {
+        _toast('Per stare nel club servono almeno $minimumAge anni.');
+        return;
+      }
     }
     setState(() => _saving = true);
     // La versione più recente del membro (la foto potrebbe essere appena cambiata).

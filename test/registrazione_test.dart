@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -6,6 +7,7 @@ import 'package:milanac/core/auth/profile.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/router.dart';
 import 'package:milanac/core/teams.dart';
+import 'package:milanac/features/auth/terms_checkbox.dart';
 import 'package:milanac/features/carta/card_stats.dart';
 import 'package:milanac/features/carta/fut_card.dart';
 import 'package:milanac/features/intro/intro_state.dart';
@@ -16,6 +18,7 @@ import 'package:milanac/features/rosa/member.dart';
 import 'package:milanac/main.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'helpers.dart';
 import 'labeled_field.dart';
 
 void main() {
@@ -77,13 +80,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Passo 1 (i dati essenziali) compilato, poi la foto saltata: si arriva al passo 3.
-  Future<void> toPlayer(WidgetTester tester) async {
+  /// Passo 1 (i dati essenziali) compilato: si arriva alla foto.
+  Future<void> toPhoto(WidgetTester tester) async {
     await tester.enterText(labeledField('Nome'), 'Mario');
     await tester.enterText(labeledField('Cognome'), 'Rossi');
     await tester.enterText(labeledField('Anno di nascita'), '1995');
+    await acceptTerms(tester);
     await next(tester);
     expect(find.text('Passo 2 di 3'), findsOneWidget);
+  }
+
+  /// Anche la foto saltata: si arriva al passo 3.
+  Future<void> toPlayer(WidgetTester tester) async {
+    await toPhoto(tester);
     await next(tester);
     expect(find.text('Passo 3 di 3'), findsOneWidget);
   }
@@ -108,13 +117,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// La carta dell'anteprima del passo 3 (sul telefono sta in testa all'elenco: si
-  /// torna su per leggerla).
-  Future<Member> preview(WidgetTester tester) async {
-    tester.state<ScrollableState>(listOf(3)).position.jumpTo(0);
-    await tester.pump();
-    return tester.widget<FutCard>(find.byType(FutCard)).member;
-  }
+  /// La carta che si compone: una sola, ferma sopra ai campi.
+  Future<Member> preview(WidgetTester tester) async =>
+      tester.widget<FutCard>(find.byType(FutCard)).member;
 
   /// L'overall scritto accanto ai pulsanti meno e più, e il livello della carta a parole.
   Future<(String?, String?)> overallShown(WidgetTester tester) async {
@@ -156,6 +161,7 @@ void main() {
       await tester.enterText(labeledField('Nome'), 'Mario');
       await tester.enterText(labeledField('Cognome'), 'Rossi');
       await tester.enterText(labeledField('Anno di nascita'), '1995');
+      await acceptTerms(tester);
       await next(tester);
 
       // Passo 2: la foto, niente volto disegnato. Si può caricare anche dopo.
@@ -348,6 +354,7 @@ void main() {
     await tester.enterText(labeledField('Nome'), 'Luca');
     await tester.enterText(labeledField('Cognome'), 'Bianchi');
     await tester.enterText(labeledField('Anno di nascita'), '2000');
+    await acceptTerms(tester);
     await next(tester);
     await next(tester);
     expect(find.text('Password del Direttivo'), findsNothing);
@@ -459,6 +466,7 @@ void main() {
     expect(find.text('Paolo'), findsOneWidget);
     expect(find.text('Verdi'), findsOneWidget);
     expect(find.text('1993'), findsOneWidget);
+    await acceptTerms(tester);
     await next(tester);
     await next(tester);
     expect((await preview(tester)).displayName, 'IL BOMBER');
@@ -477,7 +485,7 @@ void main() {
 
   testWidgets('Passo 3 su telefono stretto e su schermo largo: niente fuori '
       'misura, la carta accanto ai campi sul PC', (tester) async {
-    // Telefono stretto (360 punti): la carta sta in testa all'elenco.
+    // Telefono stretto (360 punti): la carta resta ferma sopra all'elenco.
     await startAt(
       tester,
       '/registrazione',
@@ -487,8 +495,8 @@ void main() {
     await toPlayer(tester);
     final list = find.byKey(const ValueKey('step-3'));
     expect(
-      find.descendant(of: list, matching: find.byType(FutCard)),
-      findsOneWidget,
+      tester.getRect(find.byType(FutCard)).bottom,
+      lessThanOrEqualTo(tester.getRect(list).top),
     );
     await cardName(tester, 'IL DIAVOLO 10');
     await reveal(tester, 3, find.text('Direttivo'));
@@ -514,6 +522,102 @@ void main() {
     await reveal(tester, 3, find.text('Il tuo motto (facoltativo)'));
     expect(find.byType(FutCard), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la carta è in vista a tutti i passi, anche in fondo ai campi', (
+    tester,
+  ) async {
+    await startAt(
+      tester,
+      '/registrazione',
+      size: const Size(390, 844),
+      ratio: 1,
+    );
+    final card = find.byType(FutCard);
+    final top = tester.getRect(card).top;
+    for (final step in [1, 2, 3]) {
+      final position = tester.state<ScrollableState>(listOf(step)).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(card.hitTestable(), findsOneWidget, reason: 'passo $step');
+      expect(tester.getRect(card).top, top, reason: 'passo $step');
+      if (step == 1) await toPhoto(tester);
+      if (step == 2) await next(tester);
+    }
+  });
+
+  testWidgets(
+    'senza la casella dei Termini: su un telefono basso si scorre fino a lei',
+    (tester) async {
+      await startAt(
+        tester,
+        '/registrazione',
+        size: const Size(320, 568),
+        ratio: 1,
+      );
+      await tester.enterText(labeledField('Nome'), 'Mario');
+      await tester.enterText(labeledField('Cognome'), 'Rossi');
+      await tester.enterText(labeledField('Anno di nascita'), '1995');
+      tester.state<ScrollableState>(listOf(1)).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      final box = find.byType(TermsCheckbox);
+      expect(box.hitTestable(), findsNothing);
+      await next(tester);
+      expect(find.text('Passo 1 di 3'), findsOneWidget);
+      expect(box.hitTestable(), findsOneWidget);
+      await clearToast(tester);
+    },
+  );
+
+  testWidgets('con la tastiera aperta la carta diventa una fascia stretta', (
+    tester,
+  ) async {
+    await startAt(
+      tester,
+      '/registrazione',
+      size: const Size(390, 844),
+      ratio: 1,
+    );
+    await toPlayer(tester);
+    final field = labeledField('Nome sulla maglia e sulla carta');
+    final before = tester.getSize(find.byType(FutCard));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await tester.enterText(field, 'ROSSI');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(FutCard)).height, lessThan(60));
+    expect(before.height, greaterThan(120));
+    // Il nome si scrive e si legge nella fascia, e il campo resta visibile.
+    expect(find.text('ROSSI'), findsWidgets);
+    expect(field.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('passo 2: anche toccando la carta si sceglie la foto', (
+    tester,
+  ) async {
+    var opened = 0;
+    const channel = MethodChannel('plugins.flutter.io/image_picker');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      opened++;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await startAt(tester, '/registrazione');
+    // Al primo passo la carta si guarda soltanto.
+    await tester.tap(find.byType(FutCard));
+    await tester.pumpAndSettle();
+    expect(opened, 0);
+
+    await toPhoto(tester);
+    await tester.tap(find.byType(FutCard));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.bySemanticsLabel(RegExp('Scegli la foto')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('scegli-foto')));
+    await tester.pumpAndSettle();
+    expect(opened, 2);
   });
 
   test('i parametri per il server: overall e stile in più, facoltativi', () {

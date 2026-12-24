@@ -25,6 +25,7 @@ import '../features/partite/partite_page.dart';
 import '../features/musica/musica_page.dart';
 import '../features/novita/startup_sheets.dart';
 import '../features/presenze/presenze_page.dart';
+import '../features/privacy/privacy_page.dart';
 import '../features/profilo/profilo_page.dart';
 import '../features/regolamento/regolamento_page.dart';
 import '../features/regolamento/rules_accept_page.dart';
@@ -57,6 +58,10 @@ const gatePaths = {
   '/regolamento/scrivi',
   '/nuova-password',
 };
+
+/// Pagine che si leggono anche senza account (gli store chiedono di poterle aprire da un
+/// indirizzo): nessuna porta, nemmeno l'intro.
+const publicPaths = {'/privacy', '/termini'};
 
 /// Vecchi indirizzi (notifiche già inviate, link salvati) → dove stanno adesso.
 const _movedPaths = {
@@ -148,7 +153,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return loc == '/aggiorna' ? null : '/aggiorna';
       }
       if (loc == '/aggiorna') return '/';
-      if (!ref.read(introDoneProvider)) {
+      if (!ref.read(introDoneProvider) && !publicPaths.contains(loc)) {
         // Una notifica aperta ad app chiusa: ricordiamo dove andare dopo l'intro.
         if (loc != '/intro' && !gatePaths.contains(loc)) {
           pending.set(state.uri.toString());
@@ -198,6 +203,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const NewPasswordPage(),
       ),
       GoRoute(path: '/offline', builder: (_, _) => const OfflinePage()),
+      GoRoute(path: '/privacy', builder: (_, _) => const PrivacyPage()),
+      GoRoute(path: '/termini', builder: (_, _) => const TermsPage()),
       // Profilo e impostazioni: a tutto schermo, sopra le schede.
       GoRoute(path: '/profilo', builder: (_, _) => const ProfiloPage()),
       GoRoute(
@@ -388,6 +395,8 @@ String? gateRedirect({
   required bool rulesWriteLater,
 }) {
   String? goTo(String target) => loc == target ? null : target;
+
+  if (publicPaths.contains(loc)) return null;
 
   if (session.isLoading && !session.hasError) return null;
   if (!(session.value ?? false)) return goTo('/login');
