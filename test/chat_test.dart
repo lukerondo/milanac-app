@@ -140,8 +140,10 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   @override
   bool get playing => _playing;
 
+  final _positions = StreamController<Duration>.broadcast();
+
   @override
-  Stream<Duration> get positionStream => const Stream.empty();
+  Stream<Duration> get positionStream => _positions.stream;
 
   @override
   Stream<Duration?> get durationStream => const Stream.empty();
@@ -202,6 +204,8 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   Future<void> seek(Duration? position, {int? index}) async {
     sought = position;
     _finished = false;
+    // Come in just_audio, anche il punto a cui si è saltati arriva dal lettore.
+    _positions.add(position ?? Duration.zero);
   }
 
   @override
