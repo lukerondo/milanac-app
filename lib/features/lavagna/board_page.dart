@@ -19,7 +19,6 @@ import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
-import '../../shared/wide_layout.dart';
 import '../chat/chat_repository.dart' show maxReplaySeconds;
 import '../chat/voice_player.dart' show formatSeconds;
 import '../chat/voice_file_io.dart'
@@ -1232,7 +1231,6 @@ class _BoardPageState extends ConsumerState<BoardPage>
         ? _crossHint
         : _tool.hint;
     final p = context.pal;
-    final wide = isWideLayout(context);
     return PopScope(
       canPop: !_recording && !_micBusy,
       onPopInvokedWithResult: (didPop, _) {
@@ -1293,8 +1291,7 @@ class _BoardPageState extends ConsumerState<BoardPage>
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: _centered(
-              wide: wide,
-              child: Column(
+              Column(
                 children: [
                   Flexible(
                     child: AspectRatio(
@@ -1380,7 +1377,6 @@ class _BoardPageState extends ConsumerState<BoardPage>
         bottomNavigationBar: readOnly
             ? null
             : _ToolBar(
-                wide: wide,
                 tool: _tool,
                 dashed: _dashed,
                 canUndo: shown.canUndo,
@@ -1400,19 +1396,17 @@ class _BoardPageState extends ConsumerState<BoardPage>
   }
 }
 
-/// Sugli schermi larghi il campo (con il suggerimento e le zone) e gli strumenti
-/// stanno in una colonna al centro, non attaccati a sinistra o larghi quanto lo
-/// schermo.
-Widget _centered({required bool wide, required Widget child}) => wide
-    ? Align(
-        alignment: Alignment.topCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: ContentWidth.maxWidth),
-          child: child,
-        ),
-      )
-    : child;
+/// Il campo (con il suggerimento e le zone) e gli strumenti stanno al centro, in una colonna
+/// non più larga del contenuto delle altre pagine: su un tablet o un PC il campo è più
+/// stretto dello schermo e resterebbe attaccato a sinistra.
+Widget _centered(Widget child) => Align(
+  alignment: Alignment.topCenter,
+  heightFactor: 1,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: ContentWidth.maxWidth),
+    child: child,
+  ),
+);
 
 /// I pulsanti della barra in alto: alti 40, angoli da 10, testo 14 in grassetto.
 ButtonStyle _headerButtonStyle(ButtonStyle base) => base.copyWith(
@@ -1778,7 +1772,6 @@ class _InfoPill extends StatelessWidget {
 /// dall'icona (l'etichetta resta corta: sei pulsanti stanno anche a 320 dp).
 class _ToolBar extends StatelessWidget {
   const _ToolBar({
-    required this.wide,
     required this.tool,
     required this.dashed,
     required this.canUndo,
@@ -1787,8 +1780,6 @@ class _ToolBar extends StatelessWidget {
     required this.onClear,
   });
 
-  /// Schermo largo: i pulsanti stanno al centro, non larghi quanto lo schermo.
-  final bool wide;
   final BoardTool tool;
   final bool dashed;
   final bool canUndo;
@@ -1838,8 +1829,7 @@ class _ToolBar extends StatelessWidget {
               // Sei pulsanti: a 320 dp ognuno è largo 48, quanto basta per
               // "Gettoni" in grassetto.
               child: _centered(
-                wide: wide,
-                child: Padding(
+                Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6,
                     vertical: 8,
