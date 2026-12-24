@@ -595,7 +595,8 @@ class _Row extends StatelessWidget {
               ),
               if (detail != null && detail!.isNotEmpty) ...[
                 const SizedBox(width: 12),
-                Flexible(
+                // Prende tutto il suo spazio: le frecce restano in colonna.
+                Expanded(
                   child: Text(
                     detail!,
                     maxLines: 2,
