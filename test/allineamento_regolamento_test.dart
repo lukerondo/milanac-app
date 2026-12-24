@@ -63,9 +63,12 @@ void main() {
       expect(isClubWeekday(sabato), isFalse);
       expect(isClubWeekday(domenica), isFalse);
 
-      expect(eveningEvent(const [], venerdi)!.type, EventType.allenamento);
-      expect(eveningEvent(const [], sabato), isNull);
-      expect(eveningEvent(const [], domenica), isNull);
+      expect(
+        eveningEvent(const [], venerdi, breaks: const [])!.type,
+        EventType.allenamento,
+      );
+      expect(eveningEvent(const [], sabato, breaks: const []), isNull);
+      expect(eveningEvent(const [], domenica, breaks: const []), isNull);
 
       final riunione = event(
         'r',
@@ -79,27 +82,43 @@ void main() {
         team: Team.futuro,
       );
       expect(
-        eveningEvent([riunione], sabato),
+        eveningEvent([riunione], sabato, breaks: const []),
         isNull,
         reason: 'le riunioni non chiedono presenze',
       );
-      expect(eveningEvent([torneoFuturo], domenica)!.id, 't');
+      expect(eveningEvent([torneoFuturo], domenica, breaks: const [])!.id, 't');
       expect(
-        eveningEvent([torneoFuturo], domenica, teams: {Team.milanac}),
+        eveningEvent(
+          [torneoFuturo],
+          domenica,
+          teams: {Team.milanac},
+          breaks: const [],
+        ),
         isNull,
         reason: 'la partita del Futuro non è una serata del MILANAC',
       );
 
       // La prossima serata: dal sabato il lunedì, o prima se c'è una partita.
-      final lunedi = nextEvening(const [], sabato);
+      final lunedi = nextEvening(const [], sabato, breaks: const []);
       expect(lunedi.day, DateTime(2026, 11, 9));
       expect(lunedi.event.type, EventType.allenamento);
-      expect(nextEvening([torneoFuturo], sabato).day, domenica);
       expect(
-        nextEvening([torneoFuturo], sabato, teams: {Team.milanac}).day,
+        nextEvening([torneoFuturo], sabato, breaks: const []).day,
+        domenica,
+      );
+      expect(
+        nextEvening(
+          [torneoFuturo],
+          sabato,
+          teams: {Team.milanac},
+          breaks: const [],
+        ).day,
         DateTime(2026, 11, 9),
       );
-      expect(nextEvening(const [], venerdi).day, DateTime(2026, 11, 9));
+      expect(
+        nextEvening(const [], venerdi, breaks: const []).day,
+        DateTime(2026, 11, 9),
+      );
 
       // Chi ha la serata: nel fine settimana solo chi gioca nella squadra dell'evento.
       final milan = Member(
@@ -115,10 +134,21 @@ void main() {
         teams: const {Team.futuro},
         joinedAt: DateTime(2026),
       );
-      expect(playingTonight([milan, futuro], const [], venerdi), hasLength(2));
-      expect(playingTonight([milan, futuro], const [], sabato), isEmpty);
       expect(
-        playingTonight([milan, futuro], [torneoFuturo], domenica).single.id,
+        playingTonight([milan, futuro], const [], venerdi, breaks: const []),
+        hasLength(2),
+      );
+      expect(
+        playingTonight([milan, futuro], const [], sabato, breaks: const []),
+        isEmpty,
+      );
+      expect(
+        playingTonight(
+          [milan, futuro],
+          [torneoFuturo],
+          domenica,
+          breaks: const [],
+        ).single.id,
         'f',
       );
     },

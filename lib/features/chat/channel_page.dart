@@ -1601,6 +1601,7 @@ class _SystemMessage extends StatelessWidget {
       'new_member' => Icons.person_add_alt_1_rounded,
       'results_reminder' => Icons.scoreboard_rounded,
       'join_request' => Icons.how_to_reg_rounded,
+      'club_break' => Icons.pause_circle_outline_rounded,
       _ => Icons.info_rounded,
     };
     // Pagine dentro le schede, mentre la conversazione sta sopra: ci si va con go
@@ -1614,6 +1615,8 @@ class _SystemMessage extends StatelessWidget {
       'results_reminder' => '/partite?scheda=risultati',
       // Richiesta d'ingresso: dove si accetta o si rifiuta.
       'join_request' => '/direttivo/rosa',
+      // Pausa del club: il calendario con i giorni.
+      'club_break' => '/partite',
       _ => null,
     };
     return Padding(

@@ -3395,3 +3395,155 @@ do $$ begin
      and has_function_privilege('authenticated', 'public.approve_member(uuid)', 'execute'),
     'accettare: solo per chi è collegato (e poi solo il Direttivo)';
 end $$;
+
+-- ================================================================ pause del club (0045)
+-- Marzo 2030: lunedì 4, martedì 5, mercoledì 6, giovedì 7, venerdì 8, lunedì 11, mercoledì 13.
+reset role;
+select pg_temp.as_user(null);
+delete from net.calls;
+create function pg_temp.avvisi_pausa() returns int language sql as $$
+  select count(*)::int from messages where meta->>'type' = 'club_break'
+$$;
+do $$ begin
+  assert extract(isodow from date '2030-03-04') = 1 and extract(isodow from date '2030-03-13') = 3, 'date delle prove';
+  assert italian_day('2030-03-01') = 'venerdì 1° marzo' and italian_day('2026-12-24') = 'giovedì 24 dicembre',
+    'giorni in italiano';
+end $$;
+-- Un giocatore vede le pause ma non le scrive.
+select set_config('milanac.now', '2030-03-03 12:00 Europe/Rome', false);
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+select pg_temp.expect_error($q$insert into club_breaks (starts_on, ends_on) values ('2030-03-04', '2030-03-04')$q$,
+  'row-level security');
+-- Il Direttivo mette in pausa tutto il club lunedì e martedì, e il Futuro mercoledì.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+insert into club_breaks (id, starts_on, ends_on, reason) values
+  ('00000000-0000-0000-0000-0000000045a1', '2030-03-04', '2030-03-05', '  Carnevale ');
+insert into club_breaks (id, starts_on, ends_on, team) values
+  ('00000000-0000-0000-0000-0000000045a2', '2030-03-06', '2030-03-06', 'futuro');
+select pg_temp.expect_error($q$insert into club_breaks (starts_on, ends_on) values ('2030-03-08', '2030-03-07')$q$,
+  'club_breaks_giorni');
+select pg_temp.expect_error($q$insert into club_breaks (starts_on, ends_on) values ('2030-02-01', '2030-03-07')$q$,
+  'due settimane fa');
+do $$ begin
+  assert (select reason = 'Carnevale' and created_by = '00000000-0000-0000-0000-00000000000d' from club_breaks
+          where id = '00000000-0000-0000-0000-0000000045a1'), 'motivo senza spazi e chi l''ha scritta';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+do $$ begin
+  assert (select count(*) from club_breaks) = 2, 'un giocatore vede le pause';
+  assert not club_evening('2030-03-04', array['milanac']) and not club_evening('2030-03-05', array['milanac', 'futuro']),
+    'tutto il club in pausa';
+  assert not club_evening('2030-03-06', array['futuro']) and club_evening('2030-03-06', array['milanac'])
+     and club_evening('2030-03-06', array['milanac', 'futuro']),
+    'pausa del Futuro: ferma solo chi gioca solo lì';
+  assert club_evening('2030-03-07', array['milanac']), 'finita la pausa si torna a giocare';
+end $$;
+reset role;
+select pg_temp.as_user(null);
+do $$ begin
+  assert (select body from messages m join channels c on c.id = m.channel_id
+          where m.meta->>'type' = 'club_break' and c.slug = 'comunicazioni')
+         = 'Pausa da lunedì 4 marzo a martedì 5 marzo (Carnevale): niente allenamento né presenze da segnare. '
+           'Le partite in calendario restano.', 'avviso a tutto il club';
+  assert (select body from messages m join channels c on c.id = m.channel_id
+          where m.meta->>'type' = 'club_break' and c.slug = 'futuro')
+         = 'Niente serata mercoledì 6 marzo per ' || team_name('futuro')
+           || ': niente allenamento né presenze da segnare. Le partite in calendario restano.',
+    'avviso solo nel canale del Futuro';
+end $$;
+-- Lunedì in pausa: niente promemoria, ultima chiamata, assenze né promemoria dei risultati.
+select set_config('milanac.now', '2030-03-04 18:05 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-03-04 18:21 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-03-04 18:31 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-03-04 23:41 Europe/Rome', false);
+select results_reminder_tick();
+do $$ begin
+  assert (select count(*) from net.calls where body->>'kind' like 'attendance%') = 0, 'in pausa: nessun avviso';
+  assert (select count(*) from attendance where date = '2030-03-04') = 0, 'in pausa: nessuna assenza';
+  assert (select count(*) from daily_jobs where day = '2030-03-04') = 0, 'in pausa: il giorno non si segna';
+  assert pg_temp.promemoria_risultati('2030-03-04') = 0, 'in pausa: niente promemoria dei risultati';
+end $$;
+-- Martedì, sempre in pausa, ma con una partita del MILANAC in calendario: vale per loro.
+insert into events (type, title, starts_at, team, created_at) values
+  ('torneo', 'Coppa vs Lince', '2030-03-05 21:30 Europe/Rome', 'milanac', '2030-03-01 12:00 Europe/Rome');
+select set_config('milanac.now', '2030-03-05 18:31 Europe/Rome', false);
+select attendance_tick();
+do $$ begin
+  assert (select count(*) from attendance where date = '2030-03-05' and auto) = pg_temp.membri('milanac'),
+    'partita durante la pausa: assenze solo per chi gioca';
+end $$;
+-- Mercoledì: pausa del solo Futuro. Chi gioca (anche) nel MILANAC ha la serata.
+select set_config('milanac.now', '2030-03-06 18:05 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-03-06 18:31 Europe/Rome', false);
+select attendance_tick();
+do $$ begin
+  assert pg_temp.avvisi('attendance_reminder', '2030-03-06') = pg_temp.membri('milanac'), 'promemoria al MILANAC';
+  assert (select count(*) from attendance where date = '2030-03-06') = pg_temp.membri('milanac'), 'assenze solo del MILANAC';
+end $$;
+-- Pausa decisa in ritardo: giovedì sera le assenze automatiche ci sono già. Mettendo in
+-- pausa giovedì e venerdì spariscono; resta chi aveva risposto e l'assenza scritta a mano.
+insert into attendance (player_id, date, status, auto) values
+  ('00000000-0000-0000-0000-0000000044a4', '2030-03-07', 'presente', false),
+  ('00000000-0000-0000-0000-00000000000d', '2030-03-07', 'assente', false);
+select set_config('milanac.now', '2030-03-07 18:31 Europe/Rome', false);
+select attendance_tick();
+do $$ begin
+  assert (select count(*) from attendance where date = '2030-03-07' and auto) = pg_temp.membri(null) - 2,
+    'senza pausa: assenze automatiche per chi non ha risposto';
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select set_config('milanac.now', '2030-03-07 22:00 Europe/Rome', false);
+insert into club_breaks (id, starts_on, ends_on) values
+  ('00000000-0000-0000-0000-0000000045a3', '2030-03-07', '2030-03-07');
+reset role;
+select pg_temp.as_user(null);
+do $$ begin
+  assert (select count(*) from attendance where date = '2030-03-07' and auto) = 0, 'assenze automatiche tolte';
+  assert (select count(*) from attendance where date = '2030-03-07') = 2, 'le risposte vere restano';
+  assert (select count(*) from attendance where date = '2030-03-06') = pg_temp.membri('milanac'),
+    'gli altri giorni non si toccano';
+end $$;
+select attendance_tick();
+do $$ begin
+  assert (select count(*) from attendance where date = '2030-03-07' and auto) = 0, 'e non tornano';
+end $$;
+-- Cambiata, tolta: il club lo sa. Una pausa ormai passata si toglie in silenzio.
+delete from messages where meta->>'type' = 'club_break';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+update club_breaks set ends_on = '2030-03-08', reason = 'Ponte' where id = '00000000-0000-0000-0000-0000000045a3';
+update club_breaks set reason = 'Ponte ' where id = '00000000-0000-0000-0000-0000000045a3';
+reset role;
+do $$ begin
+  assert pg_temp.avvisi_pausa() = 1, 'un solo avviso: la seconda modifica non cambia niente';
+  assert (select body from messages where meta->>'type' = 'club_break')
+         like 'Pausa da giovedì 7 marzo a venerdì 8 marzo (Ponte): %', 'avviso con i giorni nuovi';
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+delete from club_breaks where id = '00000000-0000-0000-0000-0000000045a3';
+delete from club_breaks where id in ('00000000-0000-0000-0000-0000000045a1', '00000000-0000-0000-0000-0000000045a2');
+reset role;
+select pg_temp.as_user(null);
+do $$ begin
+  assert pg_temp.avvisi_pausa() = 2, 'pausa annullata: un avviso, quelle passate niente';
+  assert exists (select 1 from messages where meta->>'type' = 'club_break' and (meta->>'removed')::boolean
+                 and body = 'Pausa annullata: pausa da giovedì 7 marzo a venerdì 8 marzo (Ponte) non vale più, '
+                            'si gioca come sempre.'), 'testo della pausa annullata';
+  assert club_evening('2030-03-08', array['milanac']), 'senza pausa la serata torna';
+end $$;
+-- Un account in attesa non vede le pause.
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a5');
+do $$ begin
+  assert (select count(*) from club_breaks) = 0, 'chi non è membro non legge le pause';
+end $$;
+reset role;
+select pg_temp.as_user(null);
+select set_config('milanac.now', '', false);

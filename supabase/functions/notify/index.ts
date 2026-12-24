@@ -429,7 +429,8 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
   const official = msg.meta?.type === "announcement" || msg.meta?.type === "new_member" ||
-    msg.meta?.type === "results_reminder" || msg.meta?.type === "join_request";
+    msg.meta?.type === "results_reminder" || msg.meta?.type === "join_request" ||
+    msg.meta?.type === "club_break";
   const text = msg.meta?.type === "replay"
     ? `🎬 Nuovo schema con audio${msg.meta?.title ? `: ${msg.meta.title}` : ""}`
     : msg.meta?.type === "poll"
@@ -446,6 +447,8 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
         ? "🏁 Risultati di stasera"
         : msg.meta?.type === "join_request"
         ? "🙋 Richiesta d'ingresso"
+        : msg.meta?.type === "club_break"
+        ? "⏸️ Serate del club"
         : msg.kind === "system" ? `#${channel?.name ?? "chat"}` : `#${channel?.name ?? "chat"} · ${author}`,
       body: text.length > 140 ? text.slice(0, 137) + "…" : text,
       // Il promemoria dei risultati porta dritto dove si inseriscono, la richiesta
@@ -454,6 +457,8 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
         ? "/partite?scheda=risultati"
         : msg.meta?.type === "join_request"
         ? "/direttivo/rosa"
+        : msg.meta?.type === "club_break"
+        ? "/partite"
         : `/chat/${channel?.slug ?? ""}`,
       // L'id serve all'app aperta per non avvisare due volte (ha già il tempo reale).
       data: { channel: channel?.slug ?? "", message: msg.id },

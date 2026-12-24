@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../features/calendario/club_break.dart';
 import '../../features/calendario/club_event.dart';
 import '../../features/calendario/events_repository.dart';
 import '../../features/presenze/attendance.dart';
@@ -89,10 +90,12 @@ const reminderDaysAhead = 7;
 ///    alle 17:45 e alle 18:10 (si spengono con "Presenze e promemoria");
 ///  - risultati, solo per il Direttivo: il lunedì e il mercoledì alle 23:40, tranne la sera
 ///    in cui i risultati sono già stati inseriti (stessa regola del server, 0043).
+/// Durante una pausa del club ([breaks]) non suona niente, a meno di un evento in calendario.
 List<LocalReminder> plannedReminders({
   required DateTime now,
   required Profile profile,
   required List<ClubEvent> events,
+  required List<ClubBreak> breaks,
   required List<AttendanceEntry> attendance,
   required List<ClubMatch> matches,
 }) {
@@ -110,7 +113,8 @@ List<LocalReminder> plannedReminders({
 
     if (profile.notifyPrefs.isOn(NotifyCategory.presenze) &&
         !answered.contains(day) &&
-        eveningEvent(events, day, teams: profile.teams) != null) {
+        eveningEvent(events, day, breaks: breaks, teams: profile.teams) !=
+            null) {
       for (final (i, (h, m)) in attendanceReminderTimes.indexed) {
         final at = DateTime.utc(day.year, day.month, day.day, h, m);
         if (!at.isAfter(clock)) continue;
@@ -131,6 +135,7 @@ List<LocalReminder> plannedReminders({
 
     if (profile.isDirettivo &&
         resultsReminderDays.contains(day.weekday) &&
+        eveningEvent(events, day, breaks: breaks) != null &&
         !_resultsDone(day, events, matches)) {
       final (h, m) = resultsReminderTime;
       final at = DateTime.utc(day.year, day.month, day.day, h, m);
@@ -325,10 +330,15 @@ final localRemindersProvider = Provider<void>((ref) {
   }
   final me = profile.value;
   final events = ref.watch(eventsProvider).value;
+  final breaks = ref.watch(clubBreaksProvider);
   final attendance = ref.watch(attendanceProvider).value;
   final matches = ref.watch(matchesProvider).value;
   // Dati non ancora arrivati: si lascia quello che c'è.
-  if (me == null || events == null || attendance == null || matches == null) {
+  if (me == null ||
+      events == null ||
+      breaks == null ||
+      attendance == null ||
+      matches == null) {
     return;
   }
   void update() => unawaited(
@@ -340,6 +350,7 @@ final localRemindersProvider = Provider<void>((ref) {
               now: ref.read(clockProvider)(),
               profile: me,
               events: events,
+              breaks: breaks,
               attendance: attendance,
               matches: matches,
             ),

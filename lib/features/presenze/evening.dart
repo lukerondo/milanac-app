@@ -1,5 +1,6 @@
 import '../../core/config.dart';
 import '../../core/teams.dart';
+import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../rosa/member.dart';
 
@@ -8,9 +9,9 @@ import '../rosa/member.dart';
 const eveningHours =
     '${AppConfig.defaultArrivalTime}–${AppConfig.eveningEndTime}';
 
-/// Dal lunedì al venerdì c'è sempre la serata (l'allenamento, se non c'è altro); sabato e
-/// domenica solo se il Direttivo mette un evento in calendario. Come `club_evening` sul
-/// server.
+/// Dal lunedì al venerdì c'è la serata (l'allenamento, se non c'è altro), tranne durante
+/// una pausa del club; sabato e domenica solo se il Direttivo mette un evento in
+/// calendario. Come `club_evening` sul server.
 bool isClubWeekday(DateTime day) => day.weekday <= DateTime.friday;
 
 /// L'allenamento di una sera dal lunedì al venerdì (21:30 italiane), quando il Direttivo non
@@ -36,11 +37,12 @@ ClubEvent trainingOn(DateTime day, {Team? team}) {
 /// L'appuntamento della serata di [day] (giorno italiano) per chi gioca in [teams]: il primo
 /// evento del giorno che li riguarda (partita, amichevole o allenamento a un altro orario),
 /// altrimenti, dal lunedì al venerdì, l'allenamento delle 21:30. Sabato e domenica senza
-/// eventi non c'è serata (null): niente risposte, promemoria né assenze. Le riunioni non
-/// chiedono presenze.
+/// eventi, e nei giorni di una pausa ([breaks]), non c'è serata (null): niente risposte,
+/// promemoria né assenze. Le riunioni non chiedono presenze.
 ClubEvent? eveningEvent(
   List<ClubEvent> events,
   DateTime day, {
+  required List<ClubBreak> breaks,
   Set<Team> teams = const {Team.milanac, Team.futuro},
 }) {
   final today =
@@ -56,32 +58,36 @@ ClubEvent? eveningEvent(
           .toList()
         ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
   if (today.isNotEmpty) return today.first;
-  if (!isClubWeekday(day)) return null;
+  if (!isClubWeekday(day) || breakOn(breaks, day, teams) != null) return null;
   return trainingOn(day, team: teams.length == 1 ? teams.first : null);
 }
 
-/// La prima serata dopo [day] per chi gioca in [teams] (al più tardi il lunedì dopo).
+/// La prima serata dopo [day] per chi gioca in [teams]: al più tardi il lunedì dopo, o
+/// quando finisce la pausa.
 ({DateTime day, ClubEvent event}) nextEvening(
   List<ClubEvent> events,
   DateTime day, {
+  required List<ClubBreak> breaks,
   Set<Team> teams = const {Team.milanac, Team.futuro},
 }) {
   for (var i = 1; ; i++) {
     final next = DateTime(day.year, day.month, day.day + i);
-    final event = eveningEvent(events, next, teams: teams);
+    final event = eveningEvent(events, next, breaks: breaks, teams: teams);
     if (event != null) return (day: next, event: event);
   }
 }
 
-/// I membri che hanno la serata di [day]: tutti dal lunedì al venerdì; sabato e domenica
-/// solo chi gioca nella squadra di un evento (come le assenze automatiche sul server).
+/// I membri che hanno la serata di [day]: tutti dal lunedì al venerdì (tranne chi è in
+/// pausa); sabato e domenica solo chi gioca nella squadra di un evento, come le assenze
+/// automatiche sul server.
 List<Member> playingTonight(
   Iterable<Member> members,
   List<ClubEvent> events,
-  DateTime day,
-) => [
+  DateTime day, {
+  required List<ClubBreak> breaks,
+}) => [
   for (final m in members)
-    if (eveningEvent(events, day, teams: m.teams) != null) m,
+    if (eveningEvent(events, day, breaks: breaks, teams: m.teams) != null) m,
 ];
 
 /// Squadra "principale" di un membro: MILANAC se ci gioca (anche con il Futuro).

@@ -15,6 +15,8 @@ import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
+import '../calendario/breaks_page.dart';
+import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/event_editor.dart';
 import '../calendario/events_repository.dart';
@@ -82,11 +84,24 @@ class DirettivoPage extends ConsumerWidget {
                 ),
                 const Divider(indent: 74),
               ],
+              if (todo.holiday case final h?) ...[
+                _TodoRow(
+                  icon: Icons.celebration_rounded,
+                  title: '${h.name}: si gioca?',
+                  subtitle:
+                      '${breakDays(h.from, h.to)}: senza una pausa chi non '
+                      'risponde risulta assente',
+                  onTap: () => push(const BreaksPage()),
+                ),
+                const Divider(indent: 74),
+              ],
               _TodoRow(
                 value: todo.missing,
                 title: 'Senza risposta stasera',
                 subtitle: todo.noEvening
-                    ? 'Stasera niente serata (lunedì-venerdì)'
+                    ? todo.paused
+                          ? 'Club in pausa: niente serata'
+                          : 'Stasera niente serata (lunedì-venerdì)'
                     : 'Correggi anche dopo le $attendanceDeadlineLabel',
                 onTap: () => push(const TonightAttendancePage()),
               ),
@@ -122,6 +137,12 @@ class DirettivoPage extends ConsumerWidget {
                 icon: Icons.edit_calendar_rounded,
                 title: 'Nuovo evento',
                 onTap: () => showEventEditor(context),
+              ),
+              const Divider(indent: 52),
+              _ManageRow(
+                icon: Icons.pause_circle_outline_rounded,
+                title: 'Pause del club',
+                onTap: () => push(const BreaksPage()),
               ),
               const Divider(indent: 52),
               _ManageRow(
@@ -242,7 +263,8 @@ class _RulesReminder extends StatelessWidget {
 /// cosa e dove.
 class _TodoRow extends StatelessWidget {
   const _TodoRow({
-    required this.value,
+    this.value,
+    this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -250,6 +272,9 @@ class _TodoRow extends StatelessWidget {
 
   /// null = dati non ancora arrivati.
   final int? value;
+
+  /// Al posto del numero, per una cosa da decidere.
+  final IconData? icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -266,17 +291,19 @@ class _TodoRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 44,
-                child: Text(
-                  '${value ?? '–'}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: sportFont,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
-                    color: (value ?? 0) > 0 ? p.accentText : p.textMuted,
-                  ),
-                ),
+                child: icon != null
+                    ? Icon(icon, size: 30, color: p.accentText)
+                    : Text(
+                        '${value ?? '–'}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: sportFont,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                          color: (value ?? 0) > 0 ? p.accentText : p.textMuted,
+                        ),
+                      ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -840,6 +867,7 @@ class TonightAttendancePage extends ConsumerWidget {
     // Stasera in Italia, come sul server.
     final today = italianDay(now);
     final events = ref.watch(eventsProvider).value ?? const <ClubEvent>[];
+    final breaks = ref.watch(clubBreaksProvider) ?? const <ClubBreak>[];
 
     void retry() {
       ref.invalidate(rosaProvider);
@@ -861,6 +889,7 @@ class TonightAttendancePage extends ConsumerWidget {
               all: all,
               entries: entries,
               events: events,
+              breaks: breaks,
               today: today,
               now: now,
             ),
@@ -876,6 +905,7 @@ class TonightAttendancePage extends ConsumerWidget {
     required List<Member> all,
     required List<AttendanceEntry> entries,
     required List<ClubEvent> events,
+    required List<ClubBreak> breaks,
     required DateTime today,
     required DateTime now,
   }) {
@@ -885,6 +915,7 @@ class TonightAttendancePage extends ConsumerWidget {
       all.where((m) => m.active && m.role != ClubRole.pending),
       events,
       today,
+      breaks: breaks,
     )..sort((a, b) => a.displayName.compareTo(b.displayName));
     final tonight = {
       for (final e in entries)
@@ -915,8 +946,13 @@ class TonightAttendancePage extends ConsumerWidget {
         current: entry,
         // La serata della sua squadra principale; nel fine settimana quella dell'evento.
         event:
-            eveningEvent(events, today, teams: {mainTeam(m.teams)}) ??
-            eveningEvent(events, today, teams: m.teams),
+            eveningEvent(
+              events,
+              today,
+              breaks: breaks,
+              teams: {mainTeam(m.teams)},
+            ) ??
+            eveningEvent(events, today, breaks: breaks, teams: m.teams),
       );
     }
 
@@ -977,9 +1013,9 @@ class TonightAttendancePage extends ConsumerWidget {
         children: [
           Text(
             '${day[0].toUpperCase()}${day.substring(1)} · stasera niente serata. '
-            'Le serate del club sono dal lunedì al venerdì, $eveningHours: '
-            'nel fine settimana le presenze si chiedono solo per gli eventi in '
-            'calendario.',
+            '${breakOn(breaks, today, {...Team.values}) != null ? 'Il club è in pausa: nessuna presenza da segnare.' : 'Le serate del club sono dal lunedì al venerdì, $eveningHours: '
+                      'nel fine settimana le presenze si chiedono solo per gli '
+                      'eventi in calendario.'}',
             style: TextStyle(fontSize: 15, color: p.textSecondary),
           ),
         ],

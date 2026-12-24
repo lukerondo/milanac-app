@@ -15,6 +15,8 @@ import '../presenze/evening.dart';
 import '../risultati/match.dart';
 import '../risultati/match_detail_page.dart';
 import '../risultati/matches_repository.dart';
+import 'breaks_page.dart';
+import 'club_break.dart';
 import 'club_event.dart';
 import 'event_editor.dart';
 import 'events_repository.dart';
@@ -57,6 +59,7 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
     final isDirettivo = ref.watch(profileProvider).value?.isDirettivo ?? false;
     final events = ref.watch(eventsProvider);
     final matches = ref.watch(matchesProvider).value ?? const <ClubMatch>[];
+    final breaks = ref.watch(clubBreaksProvider) ?? const <ClubBreak>[];
     final now = ref.watch(clockProvider)();
     // Oggi in Italia: gli eventi sono già in ora italiana.
     final today = italianDay(now);
@@ -118,6 +121,28 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                   mine.where((e) => !_dayOf(e).isBefore(nextMonday)),
                   now,
                 );
+                // Le pause in corso e quelle che iniziano entro un mese.
+                final soon = DateTime(today.year, today.month + 1, today.day);
+                final pauses = [
+                  for (final b in breaks)
+                    if (shows(b.team) &&
+                        !b.endsOn.isBefore(today) &&
+                        !b.startsOn.isAfter(soon))
+                      b,
+                ];
+                // Fino a venerdì nessun allenamento: la settimana è tutta in pausa.
+                final weekOff = [
+                  for (
+                    var d = today;
+                    d.isBefore(nextMonday) && isClubWeekday(d);
+                    d = DateTime(d.year, d.month, d.day + 1)
+                  )
+                    breakOn(
+                      breaks,
+                      d,
+                      _team == null ? {...Team.values} : {_team!},
+                    ),
+                ];
                 final results =
                     matches
                         .where(
@@ -136,6 +161,26 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                       'Qui trovi solo ciò che cambia.',
                       style: TextStyle(color: p.textSecondary, fontSize: 15),
                     ),
+                    if (pauses.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      AppCard(
+                        important: true,
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            for (final (i, b) in pauses.indexed) ...[
+                              if (i > 0) Divider(indent: 66, color: p.divider),
+                              BreakRow(
+                                pause: b,
+                                onTap: isDirettivo
+                                    ? () => showBreakEditor(context, pause: b)
+                                    : null,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     const SectionLabel('Questa settimana'),
                     const SizedBox(height: 10),
@@ -143,7 +188,9 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                       events: thisWeek,
                       showTeam: _team == null,
                       editable: isDirettivo,
-                      empty: 'Questa settimana solo gli allenamenti.',
+                      empty: weekOff.isNotEmpty && !weekOff.contains(null)
+                          ? 'Questa settimana niente allenamenti: il club è in pausa.'
+                          : 'Questa settimana solo gli allenamenti.',
                     ),
                     if (later.isNotEmpty) ...[
                       const SizedBox(height: 18),

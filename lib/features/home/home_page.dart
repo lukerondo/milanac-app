@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../shared/async_view.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
+import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../carte/special_cards_repository.dart';
@@ -84,18 +85,20 @@ class TonightCard extends ConsumerWidget {
     final p = context.pal;
     final me = ref.watch(profileProvider).value;
     final events = ref.watch(eventsProvider).value ?? const <ClubEvent>[];
+    final breaks = ref.watch(clubBreaksProvider) ?? const <ClubBreak>[];
     final attendance = ref.watch(attendanceProvider);
     final rosa = ref.watch(rosaProvider);
     final now = ref.watch(clockProvider)();
     // Stasera in Italia, come sul server (anche la scadenza delle 18:30).
     final today = italianDay(now);
     final myTeams = me?.teams ?? const {Team.milanac};
-    final event = eveningEvent(events, today, teams: myTeams);
-    // Sabato e domenica senza eventi: niente serata (regolamento).
+    final event = eveningEvent(events, today, breaks: breaks, teams: myTeams);
+    // Sabato e domenica senza eventi, o club in pausa: niente serata.
     if (event == null) {
       return _NoEvening(
         team: mainTeam(myTeams),
-        next: nextEvening(events, today, teams: myTeams),
+        next: nextEvening(events, today, breaks: breaks, teams: myTeams),
+        pause: breakOn(breaks, today, myTeams),
       );
     }
     final team = event.team ?? mainTeam(myTeams);
@@ -192,9 +195,12 @@ class TonightCard extends ConsumerWidget {
 /// Sabato o domenica senza eventi: la serata non c'è (le serate del club sono dal lunedì
 /// al venerdì) e si vede la prossima, dove si può già rispondere.
 class _NoEvening extends StatelessWidget {
-  const _NoEvening({required this.team, required this.next});
+  const _NoEvening({required this.team, required this.next, this.pause});
   final Team team;
   final ({DateTime day, ClubEvent event}) next;
+
+  /// La pausa del club che ferma stasera (null = fine settimana senza eventi).
+  final ClubBreak? pause;
 
   @override
   Widget build(BuildContext context) {
@@ -208,12 +214,19 @@ class _NoEvening extends StatelessWidget {
         children: [
           SectionLabel('Stasera · ${team.label}', gold: true),
           const SizedBox(height: 2),
-          Text('RIPOSO', style: _cardTitle(p, size: 24)),
           Text(
-            'Le serate del club sono dal lunedì al venerdì, $eveningHours. '
-            'Nel fine settimana si gioca solo con un evento in calendario.',
-            style: TextStyle(color: p.textSecondary, fontSize: 15),
+            pause == null ? 'RIPOSO' : 'CLUB IN PAUSA',
+            style: _cardTitle(p, size: 24),
           ),
+          Text(switch (pause) {
+            null =>
+              'Le serate del club sono dal lunedì al venerdì, $eveningHours. '
+                  'Nel fine settimana si gioca solo con un evento in calendario.',
+            final b => [
+              if (b.reason.isNotEmpty) '${b.reason}.',
+              'Niente allenamento e nessuna presenza da segnare.',
+            ].join(' '),
+          }, style: TextStyle(color: p.textSecondary, fontSize: 15)),
           const SizedBox(height: 14),
           Divider(color: p.border, height: 1),
           Semantics(
@@ -236,7 +249,8 @@ class _NoEvening extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          'Prossima serata: ${day[0].toUpperCase()}'
+                          '${pause == null ? 'Prossima serata' : 'Si riprende'}: '
+                          '${day[0].toUpperCase()}'
                           '${day.substring(1)} · ${event.type.label} '
                           '${DateFormat('HH:mm').format(event.startsAt)}',
                           style: TextStyle(
@@ -383,6 +397,7 @@ class NextMatchCard extends ConsumerWidget {
     final tonight = eveningEvent(
       events,
       DateTime(now.year, now.month, now.day),
+      breaks: ref.watch(clubBreaksProvider) ?? const [],
       teams: myTeams,
     );
     final next =
