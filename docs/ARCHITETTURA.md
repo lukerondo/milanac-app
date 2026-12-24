@@ -369,8 +369,13 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     pubblicata, correggibile nell'editor). Durano 7 giorni; la blu batte la nero/oro.
     Ogni assegnazione aggiorna l'annuncio in *Comunicazioni* ("Carte speciali della Nª
     giornata…"), avvisa la squadra e manda al premiato la notifica che apre la sua carta
-    con il walkout dedicato. La sezione *Carte speciali* mostra la settimana in corso e lo
-    storico per giornata.
+    con il walkout dedicato. La sezione *Carte speciali* mette le carte della settimana su un
+    **palco** (`card_stage.dart`): stadio in penombra e riflettori disegnati in codice
+    (`shared/stage.dart`, usati anche dal profilo), una carta alla volta al centro da
+    scorrere di lato, la blu in mezzo, un riflesso solo quando una carta arriva al centro.
+    Le vecchie stanno in **bacheca** (`card_showcase.dart`), un ripiano per giornata: un
+    tocco le rimette sul palco. Le carte della bacheca hanno l'overall di oggi più il bonus
+    di allora (l'overall di quel giorno non è salvato).
 19. **Traguardi** – 11 badge (bronzo, argento, oro, leggenda): presenze, gol, un mese senza
     ritardi, un anno nel club, overall 85+, carta della settimana, blu elettrico.
 20. **Walkout** – apertura del pacchetto come in FUT: la bustina nero oro si apre con un

@@ -261,7 +261,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 actions: const [RosaViewButton()],
                 maxWidth: RosaPage.cardsWidth,
               ),
-              _section('/carte-speciali', (_) => const CarteSpecialiPage()),
+              _section(
+                '/carte-speciali',
+                (_) => const CarteSpecialiPage(),
+                maxWidth: double.infinity,
+              ),
               _section('/tattiche', (_) => const TattichePage()),
               _section(
                 '/mondo',

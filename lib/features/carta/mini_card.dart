@@ -46,6 +46,8 @@ class MiniCard extends ConsumerWidget {
     required this.member,
     this.onTap,
     this.flies = true,
+    this.card,
+    this.shownWidth = width,
   });
   final Member member;
   final VoidCallback? onTap;
@@ -54,11 +56,19 @@ class MiniCard extends ConsumerWidget {
   /// (le tessere del Club): due voli con la stessa etichetta in una pagina non si può.
   final bool flies;
 
+  /// La carta speciale da disegnare al posto di quella valida adesso: nella stessa
+  /// settimana se ne possono avere due (blu e nero/oro), e in bacheca ci sono le vecchie.
+  final SpecialCard? card;
+
+  /// Quanto è larga sullo schermo quando è più grande che nella Rosa (sul palco): la
+  /// cornice si decodifica a quella misura, altrimenti si vede sgranata.
+  final double shownWidth;
+
   static const width = 140.0, height = 200.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final special = ref.watch(activeSpecialCardProvider(member.id));
+    final special = card ?? ref.watch(activeSpecialCardProvider(member.id));
     final overall = overallWith(member.overall, special);
     final kind = special?.kind;
     final skin = CardSkin.of(kind, member.overall);
@@ -74,7 +84,7 @@ class MiniCard extends ConsumerWidget {
       if (kind == CardSpecial.blu) 'carta blu elettrico',
     ].join(', ');
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
-    final card = GestureDetector(
+    final drawing = GestureDetector(
       onTap: onTap,
       // Oggetto disegnato a misura fissa e scalato: il testo grande del telefono non
       // deve spostare overall, ruolo e statistiche sulla foto.
@@ -88,10 +98,10 @@ class MiniCard extends ConsumerWidget {
               child: CardFrame(
                 skin: skin,
                 rimWidth: 1.8,
-                decodeWidth: (width * dpr).ceil(),
+                decodeWidth: (shownWidth * dpr).ceil(),
                 figure: CardPhoto(
                   member: member,
-                  cacheWidth: (100 * dpr * 1.5).ceil(),
+                  cacheWidth: (100 * dpr * 1.5 * shownWidth / width).ceil(),
                   shadow: false,
                 ),
                 child: DefaultTextStyle(
@@ -210,9 +220,9 @@ class MiniCard extends ConsumerWidget {
           // Rosa lasciata aperta in un'altra scheda non fa partire carte da fuori schermo.
           ? HeroMode(
               enabled: TickerMode.valuesOf(context).enabled,
-              child: Hero(tag: cardHeroTag(member.id), child: card),
+              child: Hero(tag: cardHeroTag(member.id), child: drawing),
             )
-          : card,
+          : drawing,
     );
   }
 }
