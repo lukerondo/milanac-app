@@ -412,7 +412,8 @@ class _BreakEditorState extends ConsumerState<_BreakEditor> {
         const SectionLabel('Giorni'),
         const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: _pickDays,
+          // Aperto durante il salvataggio, il calendario si chiuderebbe al posto del foglio.
+          onPressed: _saving ? null : _pickDays,
           icon: const Icon(Icons.date_range_rounded),
           label: Text(_capitalized(breakDays(_days.start, _days.end))),
         ),
