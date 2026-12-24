@@ -299,7 +299,7 @@ class AttendanceAnswer {
   );
 
   /// La propria risposta si festeggia; di quella data per un altro si dice il nome, con
-  /// "Annulla" se prima ne aveva una.
+  /// "Annulla": in un elenco è facile toccare quello accanto.
   void _saved(AttendanceEntry entry, {AttendanceEntry? before, String? name}) {
     Haptics.confirm();
     if (entry.playerId != _myId) {
@@ -309,16 +309,16 @@ class AttendanceAnswer {
           content: Text('$name: ${entry.status.label.toLowerCase()}'),
           persist: false,
           duration: const Duration(seconds: 6),
-          action: before == null
-              ? null
-              : SnackBarAction(
-                  label: 'Annulla',
-                  onPressed: () => _tap(
-                    before,
-                    () => _repository.save(before),
-                    Haptics.confirm,
-                  ).ignore(),
-                ),
+          action: SnackBarAction(
+            label: 'Annulla',
+            onPressed: () => _tap(
+              before ?? entry,
+              () => before == null
+                  ? _repository.remove(entry)
+                  : _repository.save(before),
+              Haptics.confirm,
+            ).ignore(),
+          ),
         ),
       );
       return;

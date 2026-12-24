@@ -4,29 +4,23 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/auth/profile.dart';
-import '../../core/clock.dart';
 import '../../core/errors.dart';
-import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
 import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
-import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../calendario/breaks_page.dart';
 import '../calendario/club_break.dart';
-import '../calendario/club_event.dart';
 import '../calendario/event_editor.dart';
-import '../calendario/events_repository.dart';
 import '../chat/chat_repository.dart';
 import '../formazione/formazione_page.dart';
 import '../presenze/attendance.dart';
-import '../presenze/attendance_repository.dart';
 import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
-import '../presenze/answer.dart';
+import '../presenze/tonight_attendance.dart';
 import '../risultati/match_editor.dart';
 import '../rosa/member.dart';
 import '../rosa/member_editor.dart';
@@ -500,12 +494,6 @@ AppBar _fullScreenBar(String title) => AppBar(
   flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
 );
 
-/// Le squadre di un giocatore ("MILANAC · FUTURO").
-String _teamsLabel(Set<Team> teams) => [
-  for (final t in Team.values)
-    if (teams.contains(t)) teamTabLabel(t),
-].join(' · ');
-
 /// Rosa e squadre: il Direttivo sposta i giocatori tra MILANAC e Futuro e modifica i dati.
 class RosaManagementPage extends ConsumerStatefulWidget {
   const RosaManagementPage({super.key});
@@ -853,268 +841,13 @@ class _MemberCard extends StatelessWidget {
   }
 }
 
-/// Presenze di stasera viste dal Direttivo: chi non ha risposto, ritardi, assenze e
-/// presenti; toccando un giocatore si corregge la sua risposta, anche dopo le 18:30.
-class TonightAttendancePage extends ConsumerWidget {
+/// Presenze di stasera per il Direttivo (il contenuto è in presenze/tonight_attendance.dart).
+class TonightAttendancePage extends StatelessWidget {
   const TonightAttendancePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rosa = ref.watch(rosaProvider);
-    final attendance = ref.watch(attendanceProvider);
-    final now = ref.watch(clockProvider)();
-    // Stasera in Italia, come sul server.
-    final today = italianDay(now);
-    final events = ref.watch(eventsProvider).value ?? const <ClubEvent>[];
-    final breaks = ref.watch(clubBreaksProvider) ?? const <ClubBreak>[];
-
-    void retry() {
-      ref.invalidate(rosaProvider);
-      ref.invalidate(attendanceProvider);
-    }
-
-    return Scaffold(
-      appBar: _fullScreenBar('PRESENZE DI STASERA'),
-      body: ContentWidth(
-        child: AsyncView(
-          value: rosa,
-          onRetry: retry,
-          data: (all) => AsyncView(
-            value: attendance,
-            onRetry: retry,
-            data: (entries) => _list(
-              context,
-              ref,
-              all: all,
-              entries: entries,
-              events: events,
-              breaks: breaks,
-              today: today,
-              now: now,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _list(
-    BuildContext context,
-    WidgetRef ref, {
-    required List<Member> all,
-    required List<AttendanceEntry> entries,
-    required List<ClubEvent> events,
-    required List<ClubBreak> breaks,
-    required DateTime today,
-    required DateTime now,
-  }) {
-    final p = context.pal;
-    // Solo chi ha la serata stasera (nel fine settimana chi gioca in una partita).
-    final members = playingTonight(
-      all.where((m) => m.active && m.role != ClubRole.pending),
-      events,
-      today,
-      breaks: breaks,
-    )..sort((a, b) => a.displayName.compareTo(b.displayName));
-    final tonight = {
-      for (final e in entries)
-        if (e.date == today) e.playerId: e,
-    };
-    List<Member> withStatus(AttendanceStatus? s) => members
-        .where(
-          (m) => s == null
-              ? !tonight.containsKey(m.id)
-              : tonight[m.id]?.status == s,
-        )
-        .toList();
-
-    Future<void> edit(Member m) async {
-      final entry = tonight[m.id];
-      final status = await showModalBottomSheet<AttendanceStatus>(
-        context: context,
-        showDragHandle: true,
-        builder: (_) => _EditSheet(member: m, entry: entry),
-      );
-      if (status == null || !context.mounted) return;
-      await answerAttendance(
-        context,
-        ref,
-        playerId: m.id,
-        day: today,
-        status: status,
-        current: entry,
-        // La serata della sua squadra principale; nel fine settimana quella dell'evento.
-        event:
-            eveningEvent(
-              events,
-              today,
-              breaks: breaks,
-              teams: {mainTeam(m.teams)},
-            ) ??
-            eveningEvent(events, today, breaks: breaks, teams: m.teams),
-      );
-    }
-
-    String detail(Member m) {
-      final entry = tonight[m.id];
-      if (entry == null) return 'Non ha ancora risposto';
-      return describeAttendance(entry) +
-          (entry.setBy != null ? ' · segnata dal Direttivo' : '');
-    }
-
-    List<Widget> group(
-      String title,
-      AttendanceStatus? status,
-      List<Member> list, {
-      Color? color,
-    }) => [
-      const SizedBox(height: 20),
-      AttendanceGroupLabel(
-        title: title,
-        count: list.length,
-        status: status,
-        color: color,
-      ),
-      const SizedBox(height: 8),
-      if (list.isEmpty)
-        Text('Nessuno.', style: TextStyle(fontSize: 14, color: p.textMuted))
-      else
-        AppCard(
-          radius: 16,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Column(
-            children: [
-              for (final (i, m) in list.indexed) ...[
-                if (i > 0) const Divider(),
-                AttendanceMemberRow(
-                  member: m,
-                  detail: detail(m),
-                  detailColor: tonight[m.id] == null
-                      ? null
-                      : p.status(
-                          tonight[m.id]!.status,
-                          auto: tonight[m.id]!.auto,
-                        ),
-                  trailing: RowTrailingText(_teamsLabel(m.teams)),
-                  onTap: () => edit(m),
-                ),
-              ],
-            ],
-          ),
-        ),
-    ];
-
-    final closed = !answersOpen(today, now);
-    final day = DateFormat('EEEE d MMMM', 'it').format(today);
-    if (members.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          Text(
-            '${day[0].toUpperCase()}${day.substring(1)} · stasera niente serata. '
-            '${breakOn(breaks, today, {...Team.values}) != null ? 'Il club è in pausa: nessuna presenza da segnare.' : 'Le serate del club sono dal lunedì al venerdì, $eveningHours: '
-                      'nel fine settimana le presenze si chiedono solo per gli '
-                      'eventi in calendario.'}',
-            style: TextStyle(fontSize: 15, color: p.textSecondary),
-          ),
-        ],
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        Text(
-          '${day[0].toUpperCase()}${day.substring(1)} · '
-          '${closed ? 'risposte chiuse alle $attendanceDeadlineLabel' : 'risposte aperte fino alle $attendanceDeadlineLabel'}. '
-          'Tocca un giocatore per correggere la sua risposta: resta registrato chi l\'ha fatto.',
-          style: TextStyle(fontSize: 15, color: p.textSecondary),
-        ),
-        // Prima chi manca: è quello che il Direttivo deve sistemare.
-        ...group('Senza risposta', null, withStatus(null), color: p.accentText),
-        ...group(
-          'In ritardo',
-          AttendanceStatus.ritardo,
-          withStatus(AttendanceStatus.ritardo),
-        ),
-        ...group(
-          'Assenti',
-          AttendanceStatus.assente,
-          withStatus(AttendanceStatus.assente),
-        ),
-        ...group(
-          'Presenti',
-          AttendanceStatus.presente,
-          withStatus(AttendanceStatus.presente),
-        ),
-      ],
-    );
-  }
-}
-
-/// Foglio per correggere la risposta di un giocatore: restituisce lo stato scelto.
-class _EditSheet extends StatelessWidget {
-  const _EditSheet({required this.member, required this.entry});
-  final Member member;
-  final AttendanceEntry? entry;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                MemberAvatar(member: member, radius: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        member.displayName.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: sportFont,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: .5,
-                          color: p.text,
-                        ),
-                      ),
-                      Text(
-                        entry == null
-                            ? 'Non ha ancora risposto per stasera.'
-                            : 'Ora: ${describeAttendance(entry!)}',
-                        style: TextStyle(fontSize: 15, color: p.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Segna per lui (Direttivo):',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: p.textMuted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            AttendanceButtons(
-              selected: entry?.status,
-              onAnswer: (s) => Navigator.pop(context, s),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+    appBar: _fullScreenBar('PRESENZE DI STASERA'),
+    body: const ContentWidth(child: TonightAttendance()),
+  );
 }

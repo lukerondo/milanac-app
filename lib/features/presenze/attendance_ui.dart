@@ -332,7 +332,7 @@ class AttendanceMemberRow extends StatelessWidget {
   }
 }
 
-/// Testo piccolo grigio a destra di una riga (ruolo e numero).
+/// Testo piccolo grigio a destra di una riga (ruolo e numero, o le squadre una per riga).
 class RowTrailingText extends StatelessWidget {
   const RowTrailingText(this.text, {super.key});
   final String text;
@@ -340,7 +340,7 @@ class RowTrailingText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    maxLines: 1,
+    maxLines: 2,
     overflow: TextOverflow.ellipsis,
     textAlign: TextAlign.end,
     style: TextStyle(fontSize: 14, color: context.pal.textMuted),
