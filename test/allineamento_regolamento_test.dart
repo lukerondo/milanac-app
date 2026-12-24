@@ -198,10 +198,10 @@ void main() {
     expect(find.text('MATCH DAY · MILANAC'), findsOneWidget);
     expect(find.text('RIPOSO'), findsNothing);
     await tester.ensureVisible(
-      find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+      find.text('In party alle 21:00, in lobby alle 21:20'),
     );
     expect(
-      find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+      find.text('In party alle 21:00, in lobby alle 21:20'),
       findsOneWidget,
     );
   });

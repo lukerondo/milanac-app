@@ -13,9 +13,10 @@ import '../../core/auth/signup_gate.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
+import '../../core/push/alerts.dart';
 import '../../core/push/browser_notifications.dart';
 import '../../core/push/device_tokens.dart';
-import '../../core/push/local_reminders.dart';
+import '../../core/push/phone_notifications.dart';
 import '../../core/push/push_service.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
@@ -274,6 +275,8 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     final me = ref.watch(profileProvider).value;
     final rosa = ref.watch(rosaProvider);
     final browserPush = ref.watch(browserNotificationsProvider);
+    final phonePush = ref.watch(phoneNotificationsProvider);
+    final alerts = ref.watch(alertsProvider);
     final member = me == null
         ? null
         : rosa.value?.where((m) => m.id == me.id).firstOrNull;
@@ -361,6 +364,11 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           style: TextStyle(fontSize: 14, color: p.textMuted),
                         ),
                       ),
+                    if (phonePush == PhoneNotificationStatus.ask ||
+                        phonePush == PhoneNotificationStatus.off)
+                      _PhoneRemindersOff(
+                        canAsk: phonePush == PhoneNotificationStatus.ask,
+                      ),
                     for (final c in NotifyCategory.values)
                       SwitchListTile(
                         value: prefs.isOn(c),
@@ -374,15 +382,17 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           c.label,
                           style: const TextStyle(fontSize: 16),
                         ),
-                        subtitle: c == NotifyCategory.presenze
-                            ? Text(
-                                attendanceReminderHint(),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: p.textMuted,
-                                ),
-                              )
-                            : null,
+                        subtitle: switch (c) {
+                          NotifyCategory.presenze => Text(
+                            attendanceReminderHint(alerts),
+                            style: TextStyle(fontSize: 14, color: p.textMuted),
+                          ),
+                          NotifyCategory.partite => Text(
+                            matchReminderHint(alerts),
+                            style: TextStyle(fontSize: 14, color: p.textMuted),
+                          ),
+                          _ => null,
+                        },
                       ),
                   ],
                 ),
@@ -390,7 +400,7 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    alwaysOnHint(),
+                    alwaysOnHint(alerts, direttivo: me?.isDirettivo ?? false),
                     style: TextStyle(color: p.textMuted, fontSize: 14),
                   ),
                 ),
@@ -615,6 +625,60 @@ class _Row extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Notifiche spente su questo telefono, con il pulsante per riaccenderle: con la domanda del
+/// sistema se non è mai stata fatta, altrimenti dalle impostazioni del telefono.
+class _PhoneRemindersOff extends ConsumerWidget {
+  const _PhoneRemindersOff({required this.canAsk});
+  final bool canAsk;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.pal;
+    final phone = ref.read(phoneNotificationsProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.notifications_off_rounded, color: p.warning),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Promemoria spenti su questo telefono',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: p.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  canAsk
+                      ? 'Attivali: ti avvisano di rispondere entro le 18:30 e di '
+                            'entrare in party.'
+                      : 'Le notifiche di MILANAC sono spente: accendile nelle '
+                            'impostazioni del telefono.',
+                  style: TextStyle(fontSize: 14, color: p.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: canAsk
+                      ? () async => showAppMessage(await phone.turnOn())
+                      : phone.openSettings,
+                  child: Text(canAsk ? 'Attiva' : 'Apri impostazioni'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

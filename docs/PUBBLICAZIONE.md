@@ -27,9 +27,10 @@ Nome: **MILANAC** · Versione: in `pubspec.yaml` (`version: 1.0.0+1`)
    di GitHub chiamato **`FIREBASE_SERVICE_ACCOUNT`**. (È una chiave segreta: non metterla nel repository.)
 6. **iPhone**: su developer.apple.com → *Keys* → nuova chiave con **Apple Push Notifications service (APNs)** →
    scarica il `.p8` → Firebase → Impostazioni → **Cloud Messaging** → *Configurazione app Apple* → carica la chiave
-   (Key ID e Team ID). L'IPA ad hoc del workflow *iPhone* per ora non riceve le push: l'archivio
-   non firmato non porta il permesso `aps-environment`, che va rimesso nella firma prima
-   dell'esportazione quando si attivano.
+   (Key ID e Team ID). Le app dei workflow *iPhone* e *TestFlight* per ora non ricevono le push:
+   l'archivio non firmato non porta il permesso `aps-environment`, che va rimesso nella firma
+   prima dell'esportazione quando si attivano. Fino ad allora su quegli iPhone il token non
+   arriva e restano i promemoria del telefono.
 
 7. **Notifiche personali** (formazione, chat): dopo aver creato il secret `FIREBASE_SERVICE_ACCOUNT`
    vai su GitHub → **Actions → Funzioni → Run workflow**. Il workflow passa la chiave alla funzione
@@ -40,7 +41,7 @@ Notifiche a tutto il club (argomento `milanac`, solo ai membri approvati):
 - **Nuovo evento in calendario** – entro 3 ore dalla creazione
 - **Promemoria presenze** – alle 18:00 e alle 18:20 a chi non ha ancora risposto (serate dal
   lunedì al venerdì; sabato e domenica solo con un evento). Finché Firebase non è configurato
-  li fa suonare il telefono stesso (alle 17:45 e alle 18:10, vedi `local_reminders.dart`)
+  li fa suonare il telefono stesso, con quelli delle partite (orari in `local_reminders.dart`)
 - **Risultati da inserire** – il lunedì e il mercoledì alle 23:40, al Direttivo, se manca il
   risultato della serata (messaggio nella Sala Direttivo; senza Firebase, dal telefono)
 

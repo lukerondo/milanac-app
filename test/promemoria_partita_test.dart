@@ -9,6 +9,9 @@ import 'package:milanac/core/auth/profile.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/errors.dart';
 import 'package:milanac/core/italian_time.dart';
+import 'package:milanac/core/push/alerts.dart';
+import 'package:milanac/core/push/lobby_call.dart';
+import 'package:milanac/core/teams.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
 import 'package:milanac/features/presenze/attendance.dart';
@@ -101,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+      find.text('In party alle 21:00, in lobby alle 21:20'),
       findsOneWidget,
     );
     // Prima delle 19:30 non si chiama ancora nessuno.
@@ -111,10 +114,7 @@ void main() {
     now = todayInItalyAt(21, 5);
     await tester.pump(const Duration(seconds: 30));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Tutti in party! Promemoria per la lobby alle 21:20'),
-      findsOneWidget,
-    );
+    expect(find.text('Tutti in party! In lobby alle 21:20'), findsOneWidget);
     await tester.ensureVisible(find.text('Chiama'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chiama'));
@@ -126,10 +126,13 @@ void main() {
     final repo =
         container.read(eventsRepositoryProvider) as DemoEventsRepository;
     expect(repo.lobbyCalls.values.single, hasLength(1));
+    // Chi ha l'app chiusa si raggiunge dal gruppo, con il messaggio già pronto.
+    expect(find.text('Manda nel gruppo'), findsOneWidget);
 
     // Subito dopo: la chiamata non riparte.
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 11));
     await tester.pumpAndSettle();
+    expect(find.text('Manda nel gruppo'), findsNothing);
     await tester.tap(find.text('Chiama'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Chiama'));
@@ -154,6 +157,42 @@ void main() {
     );
     expect(find.text('Manca qualcuno? Chiamalo in lobby'), findsOneWidget);
     expect(find.text('Chiama'), findsOneWidget);
+  });
+
+  testWidgets('dove qualcosa suona davvero il Match Day parla di promemoria', (
+    tester,
+  ) async {
+    final now = todayInItalyAt(18, 54);
+    final container = await startAppAt(
+      tester,
+      now,
+      overrides: [alertsProvider.overrideWithValue(Alerts.phone)],
+    );
+    await _matchToday(container, now);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+      findsOneWidget,
+    );
+  });
+
+  test('il messaggio per il gruppo: avversario, ora e codice del party', () {
+    ClubEvent match(String title, {String? code}) => ClubEvent(
+      id: 'e1',
+      type: EventType.torneo,
+      title: title,
+      startsAt: DateTime.utc(2027, 1, 4, 21, 30),
+      team: Team.milanac,
+      partyCode: code,
+    );
+    expect(
+      lobbyCallText(match('FVPA – 3ª giornata vs Lupi', code: 'MILANAC21')),
+      'Tutti in lobby!\nContro Lupi, ore 21:30.\nParty: MILANAC21',
+    );
+    expect(
+      lobbyCallText(match('Finale di coppa')),
+      'Tutti in lobby!\nFinale di coppa, ore 21:30.',
+    );
   });
 
   testWidgets('Giocatore con i promemoria spenti: lo dice e porta alle '
@@ -208,7 +247,7 @@ void main() {
           );
       await tester.pumpAndSettle();
       expect(
-        find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+        find.text('In party alle 21:00, in lobby alle 21:20'),
         findsOneWidget,
       );
       expect(
@@ -253,7 +292,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sei assente: niente promemoria'), findsOneWidget);
       expect(
-        find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+        find.text('In party alle 21:00, in lobby alle 21:20'),
         findsNothing,
       );
       expect(find.text('Chiama'), findsNothing);

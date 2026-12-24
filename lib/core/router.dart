@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -37,6 +39,8 @@ import '../shared/wide_layout.dart';
 import 'auth/profile.dart';
 import 'auth/providers.dart';
 import 'config.dart';
+import 'push/open_route.dart';
+import 'push/push_service.dart';
 
 /// Pagine "di servizio" fuori dall'app: da lì, chi ha finito torna alla Home.
 const gatePaths = {
@@ -58,17 +62,38 @@ const _movedPaths = {
   '/carta': '/profilo',
 };
 
-/// Sezione chiesta (es. da una notifica) mentre l'intro era ancora in corso:
-/// viene aperta appena l'intro finisce.
+/// Sezione chiesta (da una notifica o da un link) mentre davanti c'era ancora una porta
+/// ([gatePaths]: l'intro, l'accesso, il regolamento): si apre appena è passata. Se l'app si è
+/// aperta toccando una notifica c'è già dal primo momento.
 final pendingRouteProvider = NotifierProvider<PendingRoute, String?>(
   PendingRoute.new,
 );
 
 class PendingRoute extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() => PushService.instance.takeLaunchRoute();
   void set(String? route) => state = route;
+
+  /// La sezione in sospeso, una volta sola.
+  String? take() {
+    final route = state;
+    if (route != null) state = null;
+    return route;
+  }
 }
+
+/// Apre la sezione di una notifica toccata ad app aperta; davanti a una porta aspetta.
+final notificationOpenerProvider = Provider<void Function(String route)>((ref) {
+  final router = ref.watch(routerProvider);
+  return (route) {
+    final here = router.routerDelegate.currentConfiguration;
+    if (here.isEmpty || gatePaths.contains(here.uri.path)) {
+      ref.read(pendingRouteProvider.notifier).set(route);
+    } else {
+      unawaited(openFromNotification(router, route));
+    }
+  };
+});
 
 /// Fa ricalcolare i redirect al router quando cambiano intro, sessione, profilo,
 /// recupero password o versione del regolamento.
@@ -86,6 +111,8 @@ class _RouterRefresh extends ChangeNotifier {
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefresh(ref);
   ref.onDispose(refresh.dispose);
+  // La notifica che ha aperto l'app si legge qui, prima che parta l'intro.
+  final pending = ref.read(pendingRouteProvider.notifier);
 
   return GoRouter(
     initialLocation: '/intro',
@@ -98,38 +125,29 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (moved != null) return moved;
       final loc = state.matchedLocation;
       if (!ref.read(introDoneProvider)) {
-        // Una notifica aperta ad app chiusa: ricordiamo dove andare dopo l'intro.
+        // Un link aperto ad app chiusa: ricordiamo dove andare dopo l'intro.
         if (loc != '/intro' && !gatePaths.contains(loc)) {
-          ref.read(pendingRouteProvider.notifier).set(state.uri.toString());
+          pending.set(state.uri.toString());
         }
         return loc == '/intro' ? null : '/intro';
       }
 
-      /// Dopo l'intro (o le porte) si torna alla Home, o alla sezione in sospeso.
-      String? home() {
-        final pending = ref.read(pendingRouteProvider);
-        if (pending != null) {
-          ref.read(pendingRouteProvider.notifier).set(null);
-          return pending;
-        }
-        return '/';
-      }
-
       // In demo non c'è login: intro e pagina di blocco rimandano alla Home;
       // accesso e registrazione restano visitabili per provarli.
-      if (AppConfig.isDemo) {
-        return loc == '/intro' || loc == '/attesa' ? home() : null;
-      }
-
-      final target = gateRedirect(
-        loc: loc,
-        session: ref.read(sessionProvider).whenData((s) => s != null),
-        passwordRecovery: ref.read(passwordRecoveryProvider),
-        profile: ref.read(profileProvider),
-        rules: ref.read(latestRulesProvider).whenData((r) => r?.number),
-        rulesWriteLater: ref.read(rulesWriteLaterProvider),
-      );
-      return target == goHome ? home() : target;
+      final target = AppConfig.isDemo
+          ? (loc == '/intro' || loc == '/attesa' ? goHome : null)
+          : gateRedirect(
+              loc: loc,
+              session: ref.read(sessionProvider).whenData((s) => s != null),
+              passwordRecovery: ref.read(passwordRecoveryProvider),
+              profile: ref.read(profileProvider),
+              rules: ref.read(latestRulesProvider).whenData((r) => r?.number),
+              rulesWriteLater: ref.read(rulesWriteLaterProvider),
+            );
+      // Passate le porte: alla sezione in sospeso, o alla Home.
+      if (target == goHome) return pending.take() ?? '/';
+      if (target == null && !gatePaths.contains(loc)) return pending.take();
+      return target;
     },
     routes: [
       GoRoute(path: '/intro', builder: (_, _) => const IntroPage()),

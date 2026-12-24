@@ -43,6 +43,8 @@ class MemoryFlags implements LocalFlags {
       values[key] = List.of(value);
 }
 
-final localFlagsProvider = Provider<LocalFlags>(
-  (ref) => AppConfig.isDemo ? MemoryFlags() : _DeviceFlags(),
-);
+/// I dati di questo telefono, anche per chi parte prima dei provider (le notifiche).
+LocalFlags openLocalFlags() =>
+    AppConfig.isDemo ? MemoryFlags() : _DeviceFlags();
+
+final localFlagsProvider = Provider<LocalFlags>((ref) => openLocalFlags());

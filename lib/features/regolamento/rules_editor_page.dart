@@ -89,8 +89,8 @@ class _RulesEditorPageState extends ConsumerState<RulesEditorPage> {
       builder: (c) => AlertDialog(
         title: const Text('Pubblicare la nuova versione?'),
         content: const Text(
-          'Tutti i membri riceveranno la notifica e dovranno leggere e accettare '
-          'di nuovo il regolamento: chi ha l\'app aperta lo vede subito.',
+          'Tutti i membri dovranno leggere e accettare di nuovo il regolamento: '
+          'chi ha l\'app aperta lo vede subito, gli altri appena la aprono.',
         ),
         actions: [
           TextButton(
