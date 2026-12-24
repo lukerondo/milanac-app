@@ -716,7 +716,9 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         }),
       ),
       const SizedBox(height: 8),
-      const _Help('Per il Direttivo serve la password del club.'),
+      const _Help(
+        'Per il Direttivo serve la sua password. Poi ti deve accettare chi c\'è già.',
+      ),
       if (_direttivo) ...[
         const SizedBox(height: 14),
         LabeledField(

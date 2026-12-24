@@ -44,6 +44,9 @@ abstract class RosaRepository {
   /// Accetta nel club chi ha chiesto di entrare (solo Direttivo, migrazione 0044).
   Future<void> approve(String id);
 
+  /// Accetta come giocatore di [team] chi ha chiesto di entrare nel Direttivo (0052).
+  Future<void> approveAsPlayer(String id, Team team);
+
   /// Toglie la foto del profilo di un membro (moderazione del Direttivo).
   Future<void> removePhoto(Member member);
 }
@@ -255,6 +258,21 @@ class _SupabaseRosaRepository implements RosaRepository {
       await _ref
           .read(supabaseProvider)
           .rpc('approve_member', params: {'p_member': id});
+    } catch (e) {
+      if (isMissingFunction(e)) throw const AppError(serverNotUpdated);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> approveAsPlayer(String id, Team team) async {
+    try {
+      await _ref
+          .read(supabaseProvider)
+          .rpc(
+            'approve_as_player',
+            params: {'p_member': id, 'p_team': team.name},
+          );
     } catch (e) {
       if (isMissingFunction(e)) throw const AppError(serverNotUpdated);
       rethrow;
@@ -492,6 +510,23 @@ class DemoRosaRepository implements RosaRepository {
       );
     }
     _members[i] = m.copyWith(role: m.requestedRole);
+    _emit();
+  }
+
+  @override
+  Future<void> approveAsPlayer(String id, Team team) async {
+    if (_members.any((m) => m.id == id && m.role == ClubRole.direttivo)) {
+      throw const AppError(
+        'È già stato accettato nel Direttivo: il ruolo si cambia da Rosa e squadre',
+      );
+    }
+    await approve(id);
+    final i = _members.indexWhere((m) => m.id == id);
+    _members[i] = _members[i].copyWith(
+      role: ClubRole.giocatore,
+      teams: {team},
+      direttivoRoles: const [],
+    );
     _emit();
   }
 

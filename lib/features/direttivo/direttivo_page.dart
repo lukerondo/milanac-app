@@ -35,6 +35,7 @@ import '../rosa/rosa_repository.dart';
 import '../regolamento/rules_repository.dart';
 import '../voce/voice_repository.dart';
 import 'direttivo_todo.dart';
+import 'entry_requests.dart';
 
 /// Sala Direttivo: la stanza riservata dove si gestisce il club. In alto le cose da
 /// fare oggi, poi i minuti voce del mese e la gestione.
@@ -554,42 +555,6 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
     await deleteMemberAccount(context, ref, m);
   }
 
-  /// Accetta nel club chi ha chiesto di entrare, dopo una conferma con i suoi dati.
-  Future<void> _approve(Member m) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Accettare ${m.displayName}?'),
-        content: Text(
-          '${joinRequestDetail(m)}\n\nEntra nel club e vede tutta l\'app. '
-          'Se non lo conosci, rifiuta: il suo account viene eliminato.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Annulla'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Accetta'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      await ref.read(rosaRepositoryProvider).approve(m.id);
-      messenger.showSnackBar(
-        SnackBar(content: Text('${m.displayName} è entrato nel club.')),
-      );
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(friendlyError(e, action: 'Non accettato'))),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -701,6 +666,15 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
                                   onPressed: () => _deleteAccount(m),
                                 ),
                         ),
+                        if (m.entryRequested &&
+                            m.requestedRole == ClubRole.direttivo)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Chiede il Direttivo: se lo accetti lì potrà $direttivoPowers.',
+                              style: TextStyle(fontSize: 14, color: p.warning),
+                            ),
+                          ),
                         // Chi ha chiesto di entrare: le due risposte sotto il nome,
                         // larghe e facili da toccare.
                         if (m.entryRequested)
@@ -713,7 +687,10 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
                                     onPressed: () => _deleteAccount(m),
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: p.danger,
-                                      minimumSize: const Size(0, 44),
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
                                     ),
                                     icon: const Icon(
                                       Icons.person_remove_rounded,
@@ -725,9 +702,13 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: FilledButton.icon(
-                                    onPressed: () => _approve(m),
+                                    onPressed: () =>
+                                        acceptEntryRequest(context, ref, m),
                                     style: FilledButton.styleFrom(
-                                      minimumSize: const Size(0, 44),
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
                                     ),
                                     icon: const Icon(
                                       Icons.how_to_reg_rounded,
@@ -805,15 +786,6 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
     );
   }
 }
-
-/// Chi chiede di entrare, per il Direttivo: nome vero, squadre e ruolo in campo.
-@visibleForTesting
-String joinRequestDetail(Member m) => [
-  if (m.fullName != m.displayName) m.fullName,
-  m.teams.map((t) => t.label).join(' e '),
-  ?m.fieldPosition,
-  if (m.requestedRole == ClubRole.direttivo) 'chiede il Direttivo',
-].join(' · ');
 
 /// Un giocatore in Rosa e squadre: dati (tocca per modificarli) e le sue squadre.
 class _MemberCard extends StatelessWidget {

@@ -179,14 +179,17 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     }
   }
 
-  /// Approvazione dei nuovi iscritti: spegnendola si entra con la sola password.
+  /// Approvazione dei nuovi iscritti: spegnendola si entra con le sole password, anche nel
+  /// Direttivo.
   Future<void> _setApproval(bool on) async {
     try {
       await ref.read(signupGateRepositoryProvider).setApproval(on);
       ref.invalidate(signupApprovalProvider);
       if (mounted) {
         _toast(
-          on ? 'I nuovi giocatori entrano dopo che il Direttivo li accetta.' : 'I nuovi giocatori entrano subito con la password di iscrizione.',
+          on
+              ? 'Chi si iscrive entra dopo che il Direttivo lo accetta.'
+              : 'Chi si iscrive entra subito con le password.',
         );
       }
     } catch (e) {
@@ -452,10 +455,12 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           title: const Text('Approvazione dei nuovi iscritti'),
                           subtitle: Text(
                             approval
-                                ? 'Chi si iscrive come giocatore entra solo dopo '
-                                      'che un membro del Direttivo lo accetta.'
-                                : 'Chi ha la password di iscrizione entra subito, '
-                                      'senza aspettare il Direttivo.',
+                                ? 'Chi si iscrive entra solo dopo che un membro del '
+                                      'Direttivo lo accetta. Vale anche per chi '
+                                      'chiede il Direttivo.'
+                                : 'Chi si iscrive entra subito. Chi conosce la '
+                                      'password del Direttivo entra nel Direttivo '
+                                      'senza che nessuno lo accetti.',
                           ),
                           value: approval,
                           onChanged: _setApproval,

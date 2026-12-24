@@ -50,7 +50,7 @@ abstract class SignupGateRepository {
   /// Imposta o cambia la password di iscrizione (solo Direttivo). Vuota = iscrizioni chiuse.
   Future<void> setPassword(String next);
 
-  /// Se i nuovi giocatori aspettano che il Direttivo li accetti (solo Direttivo);
+  /// Se chi si iscrive aspetta che il Direttivo lo accetti (solo Direttivo);
   /// null con un database prima della migrazione 0044.
   Future<bool?> approvalOn();
 
