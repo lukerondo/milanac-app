@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Pagina pubblica dell'informativa privacy dell'app, per gli store (Google Play e App Store
-chiedono un indirizzo web): https://milanacproclub.vercel.app/privacy
+"""Pagine pubbliche con la privacy e i termini d'uso dell'app, per gli store (Google Play e App
+Store chiedono un indirizzo web): https://milanacproclub.vercel.app/privacy e /termini
 
-Il testo è lo stesso dell'app (assets/legal/privacy.md), con l'email del club al posto di
+I testi sono gli stessi dell'app (assets/legal/), con l'email del club al posto di
 {{EMAIL}}. Uso:
-  python3 tools/web/privacy_page.py          # riscrive sito/privacy.html
-  python3 tools/web/privacy_page.py --check  # errore se sito/privacy.html non è aggiornata (CI)
+  python3 tools/web/privacy_page.py          # riscrive le pagine in sito/
+  python3 tools/web/privacy_page.py --check  # errore se una non è aggiornata (CI)
 """
 import html
 import json
@@ -13,19 +13,19 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "assets" / "legal" / "privacy.md"
-TARGET = ROOT / "sito" / "privacy.html"
+# Nome del testo in assets/legal/ (e della pagina in sito/) → titolo della pagina.
+PAGES = {"privacy": "Informativa sulla privacy", "termini": "Termini d'uso"}
 
 
 def contact_email() -> str:
     email = json.loads((ROOT / "env" / "prod.json").read_text(encoding="utf-8")).get("CONTACT_EMAIL", "")
     if not email.strip():
-        sys.exit("env/prod.json: CONTACT_EMAIL vuoto, la pagina privacy non ha un contatto.")
+        sys.exit("env/prod.json: CONTACT_EMAIL vuoto, le pagine non hanno un contatto.")
     return email.strip()
 
 
 def body_html(markdown: str, email: str) -> str:
-    """Il poco Markdown dell'informativa: titoli (#, ##), elenchi (- ) e paragrafi."""
+    """Il poco Markdown dei testi: titoli (#, ##), elenchi (- ) e paragrafi."""
     out, items = [], []
 
     def close_list():
@@ -53,15 +53,16 @@ def body_html(markdown: str, email: str) -> str:
     return "\n".join(out)
 
 
-def page() -> str:
-    body = body_html(SOURCE.read_text(encoding="utf-8"), contact_email())
+def page(name: str) -> str:
+    source = ROOT / "assets" / "legal" / f"{name}.md"
+    body = body_html(source.read_text(encoding="utf-8"), contact_email())
     return f"""<!doctype html>
-<!-- Generata da tools/web/privacy_page.py da assets/legal/privacy.md: non modificarla a mano. -->
+<!-- Generata da tools/web/privacy_page.py da assets/legal/{name}.md: non modificarla a mano. -->
 <html lang="it">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Informativa sulla privacy · App MILANAC Pro Club</title>
+<title>{PAGES[name]} · App MILANAC Pro Club</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="img/stemma.png">
 <style>
@@ -89,14 +90,15 @@ def page() -> str:
 
 
 def main() -> None:
-    text = page()
-    if "--check" in sys.argv:
-        if not TARGET.exists() or TARGET.read_text(encoding="utf-8") != text:
-            sys.exit("sito/privacy.html non è aggiornata: lancia python3 tools/web/privacy_page.py")
-        print("sito/privacy.html aggiornata")
-        return
-    TARGET.write_text(text, encoding="utf-8")
-    print(f"Scritta {TARGET.relative_to(ROOT)}")
+    for name in PAGES:
+        text, target = page(name), ROOT / "sito" / f"{name}.html"
+        if "--check" in sys.argv:
+            if not target.exists() or target.read_text(encoding="utf-8") != text:
+                sys.exit(f"sito/{name}.html non è aggiornata: lancia python3 tools/web/privacy_page.py")
+            print(f"sito/{name}.html aggiornata")
+        else:
+            target.write_text(text, encoding="utf-8")
+            print(f"Scritta sito/{name}.html")
 
 
 if __name__ == "__main__":

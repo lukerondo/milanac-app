@@ -6,6 +6,8 @@ import '../../core/auth/providers.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
+import '../../shared/faces.dart' show namesInBrief;
 import '../../shared/ui.dart';
 import 'match.dart';
 import 'match_detail_page.dart';
@@ -13,9 +15,13 @@ import 'match_editor.dart';
 import 'matches_repository.dart';
 import 'opponent_crest.dart';
 import 'result_ui.dart';
+import 'season_page.dart';
 
-/// Risultati (scheda di Partite): filtri per squadra e tipo, bilancio e l'elenco
-/// delle partite con l'esito V / N / P, come la tavola delle Partite.
+/// Quante partite contano come "ultime": nella forma e in cima all'elenco.
+const _latest = 5;
+
+/// Risultati (scheda di Partite): filtri per squadra e tipo, bilancio con la forma e
+/// l'elenco delle partite con l'esito V / N / P, come la tavola delle Partite.
 class RisultatiPage extends ConsumerStatefulWidget {
   const RisultatiPage({super.key});
 
@@ -36,10 +42,12 @@ class _RisultatiPageState extends ConsumerState<RisultatiPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isDirettivo
-          ? FloatingActionButton.extended(
-              onPressed: () => showMatchEditor(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuova partita'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                onPressed: () => showMatchEditor(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuova partita'),
+              ),
             )
           : null,
       body: AsyncView(
@@ -57,45 +65,17 @@ class _RisultatiPageState extends ConsumerState<RisultatiPage> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final t in Team.values)
-                    FilterPill(
-                      label: teamPillLabel(t),
-                      selected: _team == t,
-                      onTap: () => setState(() => _team = t),
-                    ),
-                  FilterPill(
-                    label: 'Tutte',
-                    selected: _team == null,
-                    onTap: () => setState(() => _team = null),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              // Tipo: si tocca di nuovo per tornare a tutte le partite.
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final (label, kind) in [
-                    ('Ufficiali', MatchKind.torneo),
-                    ('Amichevoli', MatchKind.amichevole),
-                  ])
-                    FilterPill(
-                      label: label,
-                      square: true,
-                      selected: _kind == kind,
-                      onTap: () =>
-                          setState(() => _kind = _kind == kind ? null : kind),
-                    ),
-                ],
+              MatchFilters(
+                team: _team,
+                kind: _kind,
+                onChanged: (team, kind) => setState(() {
+                  _team = team;
+                  _kind = kind;
+                }),
               ),
               const SizedBox(height: 16),
               if (record.played > 0) ...[
-                _RecordCard(record: record),
+                _RecordCard(record: record, matches: list),
                 const SizedBox(height: 20),
               ],
               const SectionLabel('Ultimi risultati'),
@@ -111,8 +91,19 @@ class _RisultatiPageState extends ConsumerState<RisultatiPage> {
                     ),
                   ),
                 )
-              else
-                MatchList(matches: list),
+              else ...[
+                MatchList(matches: list.take(_latest).toList()),
+                // Dopo le ultime partite, che sono quello che si cerca, ma prima di
+                // tutte le altre: in fondo all'elenco non la troverebbe nessuno.
+                const SizedBox(height: 12),
+                _SeasonTile(team: _team, kind: _kind),
+                if (list.length > _latest) ...[
+                  const SizedBox(height: 20),
+                  const SectionLabel('Partite precedenti'),
+                  const SizedBox(height: 10),
+                  MatchList(matches: list.skip(_latest).toList()),
+                ],
+              ],
             ],
           );
         },
@@ -121,10 +112,12 @@ class _RisultatiPageState extends ConsumerState<RisultatiPage> {
   }
 }
 
-/// Bilancio delle partite mostrate: giocate, vinte, pari, perse e gol.
+/// Bilancio delle partite mostrate (giocate, vinte, pari, perse e gol) e la forma: le ultime
+/// cinque, con l'esito sopra lo scudetto dell'avversario.
 class _RecordCard extends StatelessWidget {
-  const _RecordCard({required this.record});
+  const _RecordCard({required this.record, required this.matches});
   final MatchRecord record;
+  final List<ClubMatch> matches;
 
   @override
   Widget build(BuildContext context) {
@@ -136,36 +129,197 @@ class _RecordCard extends StatelessWidget {
       ('${record.losses}', 'Perse', p.danger),
       ('${record.goalsFor}:${record.goalsAgainst}', 'Gol', p.accentText),
     ];
+    final played = [
+      for (final m in matches)
+        if (m.outcome != MatchOutcome.daGiocare) m,
+    ]..sort(newestMatchFirst);
+    // Dalla meno recente: l'ultima giocata è a destra.
+    final last = played.take(_latest).toList().reversed.toList();
     return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (value, label, color) in cells)
-            Expanded(
-              child: Column(
-                children: [
-                  FittedBox(
-                    child: Text(
-                      value,
-                      style: TextStyle(
-                        fontFamily: sportFont,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: color,
-                      ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                for (final (value, label, color) in cells)
+                  Expanded(
+                    child: Column(
+                      children: [
+                        FittedBox(
+                          child: Text(
+                            value,
+                            style: TextStyle(
+                              fontFamily: sportFont,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                        FittedBox(
+                          child: Text(
+                            label,
+                            style: TextStyle(fontSize: 13, color: p.textMuted),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  FittedBox(
-                    child: Text(
-                      label,
-                      style: TextStyle(fontSize: 13, color: p.textMuted),
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            child: _RecordBar(record: record),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SectionLabel(
+              last.length == 1
+                  ? 'Ultima partita'
+                  : 'Ultime ${last.length} partite',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                for (var i = 0; i < _latest; i++)
+                  Expanded(
+                    child: i < last.length
+                        ? _FormCell(
+                            match: last[i],
+                            latest: i == last.length - 1,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Vinte, pareggiate e perse in proporzione. I numeri sono già scritti sopra.
+class _RecordBar extends StatelessWidget {
+  const _RecordBar({required this.record});
+  final MatchRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final parts = [
+      (record.wins, p.success),
+      (record.draws, p.textMuted),
+      (record.losses, p.danger),
+    ].where((part) => part.$1 > 0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(5),
+      child: SizedBox(
+        height: 10,
+        child: Row(
+          spacing: 2,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (n, color) in parts)
+              Expanded(
+                flex: n,
+                child: ColoredBox(color: color),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Una delle ultime partite: esito e scudetto dell'avversario. L'ultima è cerchiata d'oro.
+class _FormCell extends StatelessWidget {
+  const _FormCell({required this.match, required this.latest});
+  final ClubMatch match;
+  final bool latest;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final m = match;
+    final (fg, bg) = outcomeColors(p, m.outcome);
+    void open() => openMatch(context, m.id);
+    return Semantics(
+      container: true,
+      button: true,
+      label:
+          '${latest ? 'Ultima: ' : ''}${outcomeLabel(m.outcome)} '
+          '${m.goalsFor} a ${m.goalsAgainst} contro ${m.opponent}',
+      excludeSemantics: true,
+      onTap: open,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            children: [
+              Container(
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: latest
+                      ? Border.all(color: MilanacColors.gold, width: 2)
+                      : null,
+                ),
+                child: Text(
+                  outcomeLetter(m.outcome),
+                  textScaler: MediaQuery.textScalerOf(context)
+                      .clamp(maxScaleFactor: 1.4),
+                  style: TextStyle(
+                    fontFamily: sportFont,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                    height: 1,
+                    color: fg,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              OpponentCrest(m.opponent, size: 26),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Porta alle classifiche della stagione; sotto il titolo, chi guida i marcatori.
+class _SeasonTile extends ConsumerWidget {
+  const _SeasonTile({required this.team, required this.kind});
+  final Team? team;
+  final MatchKind? kind;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final goals = ref.watch(seasonTableProvider((team, kind))).goals;
+    final leaders = [
+      for (final r in goals)
+        if (r.rank == 1) r.member,
+    ];
+    return LinkTile(
+      icon: Icons.leaderboard_rounded,
+      title: 'I numeri della stagione',
+      subtitle: leaders.isEmpty
+          ? 'Gol, porte inviolate e carte speciali'
+          : '${leaders.length == 1 ? 'Capocannoniere' : 'Capocannonieri'}: '
+                '${namesInBrief(leaders)}, ${goals.first.value} gol',
+      onTap: () => openSeason(context, team: team, kind: kind),
     );
   }
 }
@@ -245,7 +399,7 @@ class MatchRow extends ConsumerWidget {
                 children: [
                   Text(
                     match.opponent,
-                    maxLines: 1,
+                    maxLines: hasBigText(context) ? 4 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 16,
@@ -254,7 +408,7 @@ class MatchRow extends ConsumerWidget {
                   ),
                   Text(
                     matchSubtitle(match),
-                    maxLines: 1,
+                    maxLines: hasBigText(context) ? 4 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, color: p.textMuted),
                   ),
@@ -275,24 +429,27 @@ class MatchRow extends ConsumerWidget {
               ),
             ],
             const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  scoreText(match),
-                  style: const TextStyle(
-                    fontFamily: sportFont,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: .6,
-                    height: 1.15,
+            // Ingrandito meno del resto: il nome dell'avversario ha bisogno di spazio.
+            LimitedText(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    scoreText(match),
+                    style: const TextStyle(
+                      fontFamily: sportFont,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: .6,
+                      height: 1.15,
+                    ),
                   ),
-                ),
-                Text(
-                  DateFormat('d MMM', 'it').format(match.playedAt),
-                  style: TextStyle(fontSize: 12, color: p.textMuted),
-                ),
-              ],
+                  Text(
+                    DateFormat('d MMM', 'it').format(match.playedAt),
+                    style: TextStyle(fontSize: 12, color: p.textMuted),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

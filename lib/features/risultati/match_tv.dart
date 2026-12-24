@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/auth/profile.dart';
 import '../../core/clock.dart';
 import '../../core/italian_time.dart';
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../carta/card_colors.dart';
@@ -22,24 +22,18 @@ import 'versus.dart';
 /// La partita come in una diretta TV: il tabellone in testa e la cronaca minuto per
 /// minuto. Sempre scuri (come la grafica delle dirette), anche nel tema chiaro.
 
-/// I giocatori della squadra della partita (attivi, non in attesa): tra loro si
-/// riconoscono i marcatori, come per i gol della carta.
-List<Member> matchPlayers(Iterable<Member> roster, ClubMatch match) => [
-  for (final m in roster)
-    if (m.active && m.role != ClubRole.pending && m.teams.contains(match.team))
-      m,
-];
-
 /// Sotto la squadra nel tabellone: i marcatori per cognome con i minuti ("Rossi 52'
 /// 67'"); i gol senza minuto si aggiungono ("Neri 20' +1") o restano col nome ("Gialli",
 /// "Gialli ×2").
-List<String> scorerTicker(ClubMatch match, Iterable<Member> players) {
+List<String> scorerTicker(ClubMatch match, Iterable<Member> roster) {
   final minutes = <String, List<int>>{};
   final names = <String, String>{};
   for (final g in match.timeline) {
     if (!g.ours) continue;
     final written = g.scorer ?? '';
-    final member = written.isEmpty ? null : scorerMember(written, players);
+    final member = written.isEmpty
+        ? null
+        : scorerMember(written, match, roster);
     final key = member?.id ?? written.toLowerCase();
     (minutes[key] ??= []).add(g.minute);
     names[key] ??= member != null
@@ -48,7 +42,7 @@ List<String> scorerTicker(ClubMatch match, Iterable<Member> players) {
   }
   final order = [...minutes.keys];
   final missing = <String, int>{};
-  for (final (shown, goals, member) in scorerLines(match.scorers, players)) {
+  for (final (shown, goals, member) in scorerLines(match, roster)) {
     final key = member?.id ?? shown.toLowerCase();
     final extra = goals - (minutes[key]?.length ?? 0);
     if (extra <= 0) continue;
@@ -92,10 +86,7 @@ class TvScoreHeader extends ConsumerWidget {
         ? '${outcomeLabel(match.outcome)} · '
               '${relativeDay(fromItalianClock(match.playedAt), now)}'
         : 'Da giocare · ${DateFormat("EEEE d MMMM, HH:mm", 'it').format(match.playedAt)}';
-    final players = matchPlayers(
-      ref.watch(rosaProvider).value ?? const [],
-      match,
-    );
+    final roster = ref.watch(rosaProvider).value ?? const <Member>[];
     final against = [
       for (final g in match.timeline)
         if (!g.ours) "${g.minute}'",
@@ -125,12 +116,13 @@ class TvScoreHeader extends ConsumerWidget {
                     child: _TeamSide(
                       name: match.team.label,
                       badge: const ClubCrest(),
-                      scorers: played ? scorerTicker(match, players) : const [],
+                      scorers: played ? scorerTicker(match, roster) : const [],
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: _ScoreBoxes(match: match),
+                    // Già grande di suo: ingrandito toglierebbe spazio ai nomi.
+                    child: LimitedText(child: _ScoreBoxes(match: match)),
                   ),
                   Expanded(
                     child: _TeamSide(
@@ -166,20 +158,9 @@ class _TeamSide extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       badge,
-      const SizedBox(height: 6),
-      Text(
+      TeamName(
         name.toUpperCase(),
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontFamily: sportFont,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          letterSpacing: .5,
-          height: 1.2,
-          color: HeroText.primary,
-        ),
+        style: posterName.copyWith(fontSize: 16, letterSpacing: .5),
       ),
       for (final s in scorers)
         Padding(
@@ -196,7 +177,7 @@ class _TeamSide extends StatelessWidget {
               Flexible(
                 child: Text(
                   s,
-                  maxLines: 1,
+                  maxLines: hasBigText(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 13,
@@ -304,10 +285,7 @@ class MatchTimelineCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final players = matchPlayers(
-      ref.watch(rosaProvider).value ?? const [],
-      match,
-    );
+    final roster = ref.watch(rosaProvider).value ?? const <Member>[];
     final goals = match.timeline;
     // Il punteggio dopo ogni gol solo con tutti i minuti: con uno mancante sarebbe sbagliato.
     final complete =
@@ -336,7 +314,9 @@ class MatchTimelineCard extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             ExcludeSemantics(
-              child: _TimeBar(goals: goals, end: end),
+              child: LimitedText(
+                child: _TimeBar(goals: goals, end: end),
+              ),
             ),
             const _Moment(minute: 0, text: "Calcio d'inizio"),
             for (final (i, g) in goals.indexed) ...[
@@ -345,7 +325,7 @@ class MatchTimelineCard extends ConsumerWidget {
                 goal: g,
                 match: match,
                 member: g.ours && g.scorer != null
-                    ? scorerMember(g.scorer!, players)
+                    ? scorerMember(g.scorer!, match, roster)
                     : null,
                 score: complete ? scores[i] : null,
               ),
@@ -600,7 +580,7 @@ class _GoalMoment extends StatelessWidget {
                 ),
                 Text(
                   who,
-                  maxLines: 1,
+                  maxLines: hasBigText(context) ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,

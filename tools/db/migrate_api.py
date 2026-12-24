@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import secrets
 import sys
 import urllib.error
 import urllib.request
@@ -36,10 +38,29 @@ def query(ref: str, token: str, sql: str) -> list:
             body = resp.read().decode() or "[]"
             return json.loads(body)
     except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")
+        detail = senza_dati(e.read().decode(errors="replace"))
         if e.code == 401:
             raise SystemExit("Token non valido o scaduto (SUPABASE_ACCESS_TOKEN).") from None
         raise SystemExit(f"Errore {e.code} da Supabase: {detail}") from None
+
+
+def senza_dati(errore: str) -> str:
+    """L'errore fino a DETAIL: lì Postgres scrive la riga intera, e i log di GitHub sono pubblici."""
+    try:
+        errore = str(json.loads(errore)["message"])
+    except (ValueError, KeyError, TypeError):
+        pass
+    return re.split(r"\s*\bDETAIL:", errore, maxsplit=1)[0]
+
+
+def letterale(valore: str) -> str:
+    """Stringa SQL tra dollari con un'etichetta casuale (nessun carattere da proteggere)."""
+    if "\x00" in valore:
+        raise SystemExit("Valore non valido")
+    while True:
+        tag = f"$v{secrets.token_hex(6)}$"
+        if tag not in valore:
+            return f"{tag}{valore}{tag}"
 
 
 def main() -> int:

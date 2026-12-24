@@ -6,16 +6,21 @@ import 'package:intl/intl.dart';
 
 import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
+import '../../core/haptics.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show WideContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
+import '../lavagna/full_page.dart' show dangerButtonStyle;
 import '../risultati/matches_repository.dart';
 import '../risultati/result_ui.dart';
 import '../risultati/risultati_page.dart' show MatchList;
+import 'standings_table.dart';
 import 'tournaments_repository.dart';
 
 /// Tornei del club (scheda di Partite): una card per torneo con stato, classifica
@@ -36,10 +41,12 @@ class TorneiPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isDirettivo
-          ? FloatingActionButton.extended(
-              onPressed: () => showTournamentEditor(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuovo torneo'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                onPressed: () => showTournamentEditor(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuovo torneo'),
+              ),
             )
           : null,
       // Tornando sulla scheda Partite le classifiche si rileggono (non arrivano in tempo
@@ -173,6 +180,11 @@ class _TournamentCard extends ConsumerWidget {
     final standings = live
         ? ref.watch(standingsProvider(t.id)).value ?? const <StandingRow>[]
         : const <StandingRow>[];
+    final pill = _statusPill(context, t.status);
+    // Su un telefono stretto, o con il testo grande, accanto al nome non ci sta.
+    final beside =
+        MediaQuery.sizeOf(context).width >=
+        MediaQuery.textScalerOf(context).scale(14) * 25;
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -208,18 +220,16 @@ class _TournamentCard extends ConsumerWidget {
                         ),
                         Text(
                           _subtitle(t),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14,
                             color: p.textSecondary,
                           ),
                         ),
+                        if (!beside) ...[const SizedBox(height: 8), pill],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _statusPill(context, t.status),
+                  if (beside) ...[const SizedBox(width: 8), pill],
                 ],
               ),
             ),
@@ -569,104 +579,13 @@ class _TournamentPageState extends ConsumerState<TournamentPage> {
   }
 }
 
-/// Classifica come nella tavola: #, squadra, G, V, N, P, gol fatti:subiti e punti;
-/// la nostra riga in evidenza.
-class StandingsTable extends StatelessWidget {
-  const StandingsTable({super.key, required this.rows});
-  final List<StandingRow> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    const numbers = [FontFeature.tabularFigures()];
-    final head = TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.w700,
-      color: p.textMuted,
-    );
-    Widget cell(String text, {TextStyle? style, double width = 30}) => SizedBox(
-      width: width,
-      child: Text(text, textAlign: TextAlign.center, maxLines: 1, style: style),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          color: p.surfaceHigh,
-          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-          child: Row(
-            children: [
-              SizedBox(width: 28, child: Text('#', style: head)),
-              Expanded(child: Text('Squadra', style: head)),
-              for (final h in ['G', 'V', 'N', 'P']) cell(h, style: head),
-              cell('Gol', style: head, width: 44),
-              cell('Pt', style: head, width: 44),
-            ],
-          ),
-        ),
-        for (final (i, r) in rows.indexed)
-          Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-            decoration: BoxDecoration(
-              color: r.isUs ? p.accentTint : null,
-              border: i == 0 ? null : Border(top: BorderSide(color: p.divider)),
-            ),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: r.isUs ? FontWeight.w700 : FontWeight.w500,
-                fontFeatures: numbers,
-                color: p.text,
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      '${i + 1}',
-                      style: TextStyle(color: r.isUs ? p.accentText : null),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      r.teamName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: r.isUs ? p.accentText : null),
-                    ),
-                  ),
-                  for (final v in [r.played, r.won, r.drawn, r.lost])
-                    cell('$v'),
-                  cell('${r.goalsFor}:${r.goalsAgainst}', width: 44),
-                  cell(
-                    '${r.points}',
-                    width: 44,
-                    style: TextStyle(
-                      fontFamily: sportFont,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: r.isUs ? p.accentText : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 // ------------------------------------------------------------------ editor
 
 Future<void> showTournamentEditor(
   BuildContext context, {
   Tournament? tournament,
-}) => showModalBottomSheet(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
+}) => showEditorSheet(
+  context,
   builder: (_) => _TournamentEditor(tournament: tournament),
 );
 
@@ -678,7 +597,8 @@ class _TournamentEditor extends ConsumerStatefulWidget {
   ConsumerState<_TournamentEditor> createState() => _TournamentEditorState();
 }
 
-class _TournamentEditorState extends ConsumerState<_TournamentEditor> {
+class _TournamentEditorState extends ConsumerState<_TournamentEditor>
+    with EditorSheetState {
   late final _name = TextEditingController(text: widget.tournament?.name);
   late final _organizer = TextEditingController(
     text: widget.tournament?.organizer,
@@ -691,11 +611,20 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor> {
   late DateTime? _startsOn = widget.tournament?.startsOn;
   late DateTime? _endsOn = widget.tournament?.endsOn;
   Uint8List? _photo;
-  bool _saving = false;
 
   /// Il torneo nuovo creato da un salvataggio rimasto a metà (la foto non è partita):
   /// "Salva" di nuovo lo aggiorna invece di crearne un doppione.
   String? _createdId;
+
+  @override
+  Object written() => (
+    [_name, _organizer, _url, _notes].map((c) => c.text.trim()).join('\n'),
+    _team,
+    _status,
+    _startsOn,
+    _endsOn,
+    _photo,
+  );
 
   Future<void> _pickPhoto() async {
     try {
@@ -708,10 +637,7 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor> {
       final bytes = await file.readAsBytes();
       if (mounted) setState(() => _photo = bytes);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendlyError(e, action: 'Foto non caricata'))),
-      );
+      if (mounted) showError(friendlyError(e, action: 'Foto non caricata'));
     }
   }
 
@@ -727,55 +653,43 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor> {
       c.text.trim().isEmpty ? null : c.text.trim();
 
   Future<void> _save() async {
+    final name = _text(_name);
     var url = _text(_url);
     if (url != null && !url.contains('://')) url = 'https://$url';
     final startsOn = _startsOn;
     final endsOn = _endsOn;
-    final error =
-        _text(_name) == null ||
-            (url != null && Uri.tryParse(url)?.host.isNotEmpty != true)
-        ? 'Inserisci il nome e un link valido.'
-        : startsOn != null && endsOn != null && endsOn.isBefore(startsOn)
-        ? 'La data di fine viene prima di quella di inizio.'
-        : null;
-    if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
-      return;
+    if (name == null) return showError('Scrivi il nome del torneo.');
+    if (url != null && Uri.tryParse(url)?.host.isNotEmpty != true) {
+      return showError('Il link del sito non è valido.');
     }
-    setState(() => _saving = true);
+    if (startsOn != null && endsOn != null && endsOn.isBefore(startsOn)) {
+      return showError('La data di fine viene prima di quella di inizio.');
+    }
     final old = widget.tournament;
-    final t = Tournament(
-      id: _createdId ?? old?.id ?? '',
-      name: _text(_name)!,
-      organizer: _text(_organizer),
-      url: url,
-      team: _team,
-      status: _status,
-      startsOn: startsOn,
-      endsOn: endsOn,
-      notes: _text(_notes),
-      imagePath: old?.imagePath,
-    );
-    try {
+    await saveAndClose(() async {
       final repo = ref.read(tournamentsRepositoryProvider);
-      final id = await repo.save(t);
+      final id = await repo.save(
+        Tournament(
+          id: _createdId ?? old?.id ?? '',
+          name: name,
+          organizer: _text(_organizer),
+          url: url,
+          team: _team,
+          status: _status,
+          startsOn: startsOn,
+          endsOn: endsOn,
+          notes: _text(_notes),
+          imagePath: old?.imagePath,
+        ),
+      );
       _createdId = id;
       final photo = _photo;
       if (photo != null) {
         // La foto di prima si toglie solo a foto nuova collegata.
         await repo.uploadImage(id, photo, replacing: old?.imagePath);
       }
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Salvataggio non riuscito')),
-        ),
-      );
-    }
+      return null;
+    }, failed: 'Salvataggio non riuscito');
   }
 
   Future<void> _delete() async {
@@ -790,6 +704,7 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor> {
             child: const Text('Annulla'),
           ),
           FilledButton(
+            style: dangerButtonStyle(c),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Elimina'),
           ),
@@ -798,157 +713,130 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor> {
     );
     if (ok != true || !mounted) return;
     final nav = Navigator.of(context);
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(tournamentsRepositoryProvider)
-          .delete(widget.tournament!.id);
-      nav
-        ..pop()
-        ..pop();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Eliminazione non riuscita')),
-        ),
-      );
-    }
+    final deleted = await saveAndClose(
+      () =>
+          ref.read(tournamentsRepositoryProvider).delete(widget.tournament!.id),
+      failed: 'Eliminazione non riuscita',
+    );
+    // Sotto il foglio c'è la pagina del torneo, che non esiste più.
+    if (deleted) nav.pop();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => EditorSheet(
+    title: widget.tournament == null ? 'Nuovo torneo' : 'Modifica torneo',
+    changed: changed,
+    saving: saving,
+    error: error,
+    fields: [
+      SegmentedButton<Team>(
+        segments: [
+          for (final t in Team.values)
+            ButtonSegment(value: t, label: Text(t.short)),
+        ],
+        selected: {_team},
+        showSelectedIcon: false,
+        onSelectionChanged: (s) => setState(() => _team = s.first),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.tournament == null ? 'Nuovo torneo' : 'Modifica torneo',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<Team>(
-              segments: [
-                for (final t in Team.values)
-                  ButtonSegment(value: t, label: Text(t.short)),
-              ],
-              selected: {_team},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _team = s.first),
-            ),
-            // I limiti sono quelli della tabella `tournaments`.
-            TextField(
-              controller: _name,
-              maxLength: 80,
-              decoration: const InputDecoration(
-                labelText: 'Nome del torneo',
-                hintText: 'es. FVPA Serie B',
-              ),
-            ),
-            TextField(
-              controller: _organizer,
-              maxLength: 60,
-              decoration: const InputDecoration(
-                labelText: 'Organizzatore (facoltativo)',
-              ),
-            ),
-            TextField(
-              controller: _url,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Sito o pagina del torneo (facoltativo)',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final s in TournamentStatus.values)
-                  ChoiceChip(
-                    label: Text(s.label),
-                    selected: _status == s,
-                    onSelected: (_) => setState(() => _status = s),
-                  ),
-              ],
-            ),
-            _DateTile(
-              label: 'Inizio',
-              empty: 'Data di inizio (facoltativa)',
-              value: _startsOn,
-              onChanged: (d) => setState(() => _startsOn = d),
-            ),
-            _DateTile(
-              label: 'Fine',
-              empty: 'Data di fine (facoltativa)',
-              value: _endsOn,
-              onChanged: (d) => setState(() => _endsOn = d),
-            ),
-            TextField(
-              controller: _notes,
-              maxLines: 3,
-              maxLength: 1000,
-              decoration: const InputDecoration(
-                labelText: 'Note (facoltative)',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                if (_photo != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(
-                      _photo!,
-                      width: 56,
-                      height: 56,
-                      fit: BoxFit.cover,
-                    ),
-                  )
-                else if (widget.tournament != null)
-                  TournamentLogo(tournament: widget.tournament!, radius: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _saving ? null : _pickPhoto,
-                    icon: const Icon(Icons.add_photo_alternate_rounded),
-                    label: Text(
-                      _photo != null || widget.tournament?.imagePath != null
-                          ? 'Cambia foto o logo'
-                          : 'Foto o logo del torneo',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Salva torneo'),
-              ),
-            ),
-            if (widget.tournament != null)
-              TextButton(
-                onPressed: _saving ? null : _delete,
-                child: Text(
-                  'Elimina torneo',
-                  style: TextStyle(color: context.pal.danger),
-                ),
-              ),
-          ],
+      const SizedBox(height: 12),
+      // I limiti sono quelli della tabella `tournaments`.
+      TextField(
+        controller: _name,
+        maxLength: 80,
+        decoration: const InputDecoration(
+          labelText: 'Nome del torneo',
+          hintText: 'es. FVPA Serie B',
         ),
       ),
-    );
-  }
+      TextField(
+        controller: _organizer,
+        maxLength: 60,
+        decoration: const InputDecoration(
+          labelText: 'Organizzatore (facoltativo)',
+        ),
+      ),
+      TextField(
+        controller: _url,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          labelText: 'Sito o pagina del torneo (facoltativo)',
+        ),
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final s in TournamentStatus.values)
+            ChoiceChip(
+              label: Text(s.label),
+              selected: _status == s,
+              onSelected: (_) => setState(() => _status = s),
+            ),
+        ],
+      ),
+      _DateTile(
+        label: 'Inizio',
+        empty: 'Data di inizio (facoltativa)',
+        value: _startsOn,
+        onChanged: (d) => setState(() => _startsOn = d),
+      ),
+      _DateTile(
+        label: 'Fine',
+        empty: 'Data di fine (facoltativa)',
+        value: _endsOn,
+        onChanged: (d) => setState(() => _endsOn = d),
+      ),
+      TextField(
+        controller: _notes,
+        maxLines: 3,
+        maxLength: 1000,
+        decoration: const InputDecoration(labelText: 'Note (facoltative)'),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        spacing: 12,
+        children: [
+          if (_photo != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.memory(
+                _photo!,
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+              ),
+            )
+          else if (widget.tournament != null)
+            TournamentLogo(tournament: widget.tournament!, radius: 28),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: saving ? null : _pickPhoto,
+              icon: const Icon(Icons.add_photo_alternate_rounded),
+              label: Text(
+                _photo != null || widget.tournament?.imagePath != null
+                    ? 'Cambia foto o logo'
+                    : 'Foto o logo del torneo',
+              ),
+            ),
+          ),
+        ],
+      ),
+    ],
+    actions: [
+      FilledButton(
+        onPressed: saving ? null : _save,
+        child: const Text('Salva torneo'),
+      ),
+      if (widget.tournament != null)
+        TextButton(
+          onPressed: saving ? null : _delete,
+          child: Text(
+            'Elimina torneo',
+            style: TextStyle(color: context.pal.danger),
+          ),
+        ),
+    ],
+  );
 }
 
 /// Una data facoltativa del torneo: si sceglie toccandola e si toglie con la crocetta.
@@ -1019,34 +907,61 @@ class StandingsEditorPage extends ConsumerStatefulWidget {
 }
 
 class _StandingsEditorPageState extends ConsumerState<StandingsEditorPage> {
-  late final _rows = List.of(widget.initial);
+  late var _rows = widget.initial;
   bool _saving = false;
 
-  Future<void> _edit([int? index]) async {
-    final row = await showDialog<StandingRow>(
-      context: context,
-      builder: (_) =>
-          _StandingRowDialog(row: index == null ? null : _rows[index]),
+  /// Le squadre si salvano tutte insieme con "SALVA": uscendo prima si perderebbero.
+  bool get _changed {
+    String text(List<StandingRow> rows) =>
+        '${[for (final r in rows) r.toJson()]}';
+    return text(_rows) != text(widget.initial);
+  }
+
+  Future<void> _leave() async {
+    if (_saving || !await EditorSheet.confirmLeave(context)) return;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Modifica [old], o aggiunge una squadra.
+  Future<void> _edit([StandingRow? old]) => showEditorSheet(
+    context,
+    builder: (_) => _StandingRowEditor(
+      row: old,
+      onDone: (row) => _put(row, old == null ? _rows.length : _take(old)),
+      onRemove: old == null ? null : () => _remove(old),
+    ),
+  );
+
+  /// Toglie [row] e dice che posto aveva.
+  int _take(StandingRow row) {
+    final at = _rows.indexOf(row);
+    setState(() => _rows = [..._rows]..removeAt(at));
+    return at;
+  }
+
+  /// Mette [row] al posto [at]. Una sola riga può essere "noi".
+  void _put(StandingRow row, int at) => setState(
+    () =>
+        _rows = [for (final r in _rows) row.isUs ? r.copyWith(isUs: false) : r]
+          ..insert(at.clamp(0, _rows.length), row),
+  );
+
+  void _remove(StandingRow row) {
+    final at = _take(row);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        // Con il pulsante l'avviso resterebbe finché non lo si tocca.
+        persist: false,
+        duration: const Duration(seconds: 6),
+        content: Text('${row.teamName}: tolta dalla classifica.'),
+        action: SnackBarAction(
+          label: 'Annulla',
+          onPressed: () {
+            if (mounted) _put(row, at);
+          },
+        ),
+      ),
     );
-    if (row == null) return;
-    setState(() {
-      // Una sola riga può essere "noi".
-      if (row.isUs) {
-        for (final (i, r) in _rows.indexed) {
-          if (r.isUs && i != index) {
-            _rows[i] = StandingRow(
-              teamName: r.teamName,
-              won: r.won,
-              drawn: r.drawn,
-              lost: r.lost,
-              goalsFor: r.goalsFor,
-              goalsAgainst: r.goalsAgainst,
-            );
-          }
-        }
-      }
-      index == null ? _rows.add(row) : _rows[index] = row;
-    });
   }
 
   Future<void> _save() async {
@@ -1056,6 +971,7 @@ class _StandingsEditorPageState extends ConsumerState<StandingsEditorPage> {
           .read(tournamentsRepositoryProvider)
           .saveStandings(widget.tournamentId, _rows);
       ref.invalidate(standingsProvider(widget.tournamentId));
+      Haptics.confirm();
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
@@ -1070,84 +986,93 @@ class _StandingsEditorPageState extends ConsumerState<StandingsEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('CLASSIFICA'),
-        flexibleSpace: const Align(
-          alignment: Alignment.topCenter,
-          child: GoldRule(),
-        ),
-        actions: [
-          // La barra è sempre scura: l'oro chiaro si legge in tutti e due i temi.
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: MilanacColors.goldLight,
-            ),
-            onPressed: _saving ? null : _save,
-            child: const Text('SALVA'),
+    return PopScope(
+      canPop: !_changed && !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('CLASSIFICA'),
+          flexibleSpace: const Align(
+            alignment: Alignment.topCenter,
+            child: GoldRule(),
           ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Aggiungi squadra'),
-      ),
-      body: WideContentWidth(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-          children: [
-            Text(
-              'Punti e partite giocate si calcolano da vittorie, pareggi e sconfitte. '
-              "Tocca una riga per modificarla, tieni premuto per toglierla.",
-              style: TextStyle(fontSize: 15, color: context.pal.textMuted),
+          actions: [
+            // La barra è sempre scura: l'oro chiaro si legge in tutti e due i temi.
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: MilanacColors.goldLight,
+              ),
+              onPressed: _saving ? null : _save,
+              child: const Text('SALVA'),
             ),
-            const SizedBox(height: 12),
-            if (_rows.isNotEmpty) ...[
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: StandingsTable(rows: sortStandings(_rows)),
-              ),
-              const SizedBox(height: 8),
-            ],
-            for (final (i, r) in _rows.indexed)
-              ListTile(
-                title: Text(r.teamName),
-                subtitle: Text(
-                  'V ${r.won} · N ${r.drawn} · P ${r.lost} · Gol ${r.goalsFor}-${r.goalsAgainst}',
-                ),
-                trailing: r.isUs
-                    ? Icon(Icons.star_rounded, color: context.pal.accentText)
-                    : null,
-                onTap: () => _edit(i),
-                onLongPress: () => setState(() => _rows.removeAt(i)),
-              ),
+            const SizedBox(width: 4),
           ],
+        ),
+        floatingActionButton: LimitedText(
+          child: FloatingActionButton.extended(
+            onPressed: _saving ? null : () => _edit(),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Aggiungi squadra'),
+          ),
+        ),
+        body: WideContentWidth(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            children: [
+              Text(
+                'Punti e partite giocate si calcolano da vittorie, pareggi e '
+                'sconfitte. Tocca una squadra per modificarla o toglierla.',
+                style: TextStyle(fontSize: 15, color: context.pal.textMuted),
+              ),
+              const SizedBox(height: 12),
+              if (_rows.isNotEmpty)
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: StandingsTable(
+                    rows: sortStandings(_rows),
+                    onTap: _saving ? null : _edit,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _StandingRowDialog extends StatefulWidget {
-  const _StandingRowDialog({this.row});
+/// Una squadra della classifica: resta nella pagina finché non si salva tutto.
+class _StandingRowEditor extends StatefulWidget {
+  const _StandingRowEditor({this.row, required this.onDone, this.onRemove});
   final StandingRow? row;
+  final ValueChanged<StandingRow> onDone;
+
+  /// null = squadra nuova, non c'è niente da togliere.
+  final VoidCallback? onRemove;
 
   @override
-  State<_StandingRowDialog> createState() => _StandingRowDialogState();
+  State<_StandingRowEditor> createState() => _StandingRowEditorState();
 }
 
-class _StandingRowDialogState extends State<_StandingRowDialog> {
+class _StandingRowEditorState extends State<_StandingRowEditor>
+    with EditorSheetState {
   late final _name = TextEditingController(text: widget.row?.teamName);
   late final _fields = {
-    'V': TextEditingController(text: '${widget.row?.won ?? 0}'),
-    'N': TextEditingController(text: '${widget.row?.drawn ?? 0}'),
-    'P': TextEditingController(text: '${widget.row?.lost ?? 0}'),
-    'GF': TextEditingController(text: '${widget.row?.goalsFor ?? 0}'),
-    'GS': TextEditingController(text: '${widget.row?.goalsAgainst ?? 0}'),
+    'Vinte': TextEditingController(text: '${widget.row?.won ?? 0}'),
+    'Pari': TextEditingController(text: '${widget.row?.drawn ?? 0}'),
+    'Perse': TextEditingController(text: '${widget.row?.lost ?? 0}'),
+    'Gol fatti': TextEditingController(text: '${widget.row?.goalsFor ?? 0}'),
+    'Gol subiti': TextEditingController(
+      text: '${widget.row?.goalsAgainst ?? 0}',
+    ),
   };
   late bool _isUs = widget.row?.isUs ?? false;
+
+  @override
+  Object written() =>
+      (_name.text.trim(), _fields.values.map((c) => c.text).join('-'), _isUs);
 
   @override
   void dispose() {
@@ -1158,74 +1083,78 @@ class _StandingRowDialogState extends State<_StandingRowDialog> {
     super.dispose();
   }
 
-  int _n(String k) => int.tryParse(_fields[k]!.text) ?? 0;
+  void _done() {
+    final name = _name.text.trim();
+    if (name.isEmpty) return showError('Scrivi il nome della squadra.');
+    int n(String field) => int.tryParse(_fields[field]!.text) ?? 0;
+    Navigator.pop(context);
+    widget.onDone(
+      StandingRow(
+        teamName: name,
+        won: n('Vinte'),
+        drawn: n('Pari'),
+        lost: n('Perse'),
+        goalsFor: n('Gol fatti'),
+        goalsAgainst: n('Gol subiti'),
+        isUs: _isUs,
+      ),
+    );
+  }
+
+  Widget _number(String label) => TextField(
+    controller: _fields[label],
+    // Il numero di prima si riscrive direttamente, senza doverlo cancellare.
+    onTap: () => _fields[label]!.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _fields[label]!.text.length,
+    ),
+    textAlign: TextAlign.center,
+    keyboardType: TextInputType.number,
+    textInputAction: TextInputAction.next,
+    inputFormatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(3),
+    ],
+    decoration: InputDecoration(labelText: label),
+  );
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.row == null ? 'Nuova squadra' : 'Modifica squadra'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // I limiti sono quelli della tabella `tournament_standings`.
-          TextField(
-            controller: _name,
-            maxLength: 60,
-            decoration: const InputDecoration(labelText: 'Squadra'),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final MapEntry(:key, :value) in _fields.entries)
-                SizedBox(
-                  width: 56,
-                  child: TextField(
-                    controller: value,
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(3),
-                    ],
-                    decoration: InputDecoration(labelText: key),
-                  ),
-                ),
-            ],
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _isUs,
-            onChanged: (v) => setState(() => _isUs = v ?? false),
-            title: const Text('È la nostra squadra'),
-          ),
-        ],
+  Widget build(BuildContext context) => EditorSheet(
+    title: widget.row == null ? 'Nuova squadra' : 'Modifica squadra',
+    changed: changed,
+    error: error,
+    fields: [
+      // I limiti sono quelli della tabella `tournament_standings`.
+      TextField(
+        controller: _name,
+        maxLength: 60,
+        decoration: const InputDecoration(labelText: 'Squadra'),
       ),
-    ),
+      const SizedBox(height: 8),
+      FieldRow(fields: [_number('Vinte'), _number('Pari'), _number('Perse')]),
+      const SizedBox(height: 12),
+      FieldRow(fields: [_number('Gol fatti'), _number('Gol subiti')]),
+      const SizedBox(height: 12),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _isUs,
+        onChanged: (v) => setState(() => _isUs = v ?? false),
+        title: const Text('È la nostra squadra'),
+      ),
+    ],
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annulla'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_name.text.trim().isEmpty) return;
-          Navigator.pop(
-            context,
-            StandingRow(
-              teamName: _name.text.trim(),
-              won: _n('V'),
-              drawn: _n('N'),
-              lost: _n('P'),
-              goalsFor: _n('GF'),
-              goalsAgainst: _n('GS'),
-              isUs: _isUs,
-            ),
-          );
-        },
-        child: const Text('OK'),
-      ),
+      FilledButton(onPressed: _done, child: const Text('Fatto')),
+      if (widget.onRemove case final remove?)
+        TextButton(
+          onPressed: () {
+            Navigator.pop(context);
+            remove();
+          },
+          child: Text(
+            'Togli dalla classifica',
+            style: TextStyle(color: context.pal.danger),
+          ),
+        ),
     ],
   );
 }

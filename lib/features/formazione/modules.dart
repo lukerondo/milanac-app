@@ -34,7 +34,7 @@ const formationModules = <String, List<SlotPosition>>{
     SlotPosition('CDC', .35, .56),
     SlotPosition('CDC', .65, .56),
     SlotPosition('ES', .16, .35),
-    SlotPosition('COC', .5, .37),
+    SlotPosition('COC', .5, .41),
     SlotPosition('ED', .84, .35),
     SlotPosition('ATT', .5, .16),
   ],
@@ -67,7 +67,7 @@ const formationModules = <String, List<SlotPosition>>{
   '3-5-2': [
     SlotPosition('POR', .5, .92),
     SlotPosition('DC', .25, .75),
-    SlotPosition('DC', .5, .78),
+    SlotPosition('DC', .5, .73),
     SlotPosition('DC', .75, .75),
     SlotPosition('ES', .1, .45),
     SlotPosition('CDC', .35, .55),
@@ -80,7 +80,7 @@ const formationModules = <String, List<SlotPosition>>{
   '3-4-3': [
     SlotPosition('POR', .5, .92),
     SlotPosition('DC', .25, .75),
-    SlotPosition('DC', .5, .78),
+    SlotPosition('DC', .5, .73),
     SlotPosition('DC', .75, .75),
     SlotPosition('ES', .12, .48),
     SlotPosition('CC', .37, .52),
@@ -94,7 +94,7 @@ const formationModules = <String, List<SlotPosition>>{
     SlotPosition('POR', .5, .92),
     SlotPosition('ES', .08, .62),
     SlotPosition('DC', .28, .76),
-    SlotPosition('DC', .5, .79),
+    SlotPosition('DC', .5, .73),
     SlotPosition('DC', .72, .76),
     SlotPosition('ED', .92, .62),
     SlotPosition('CC', .25, .46),
@@ -272,6 +272,25 @@ class Formation {
     for (final role in SetPiece.values)
       if (setPieces[role] == playerId) role,
   ];
+
+  /// Che cosa batte [playerId], in parole: "rigori e angoli da destra", "angoli" se tutti e
+  /// due i lati. null se niente.
+  String? takesInBrief(String playerId) {
+    final roles = setPiecesOf(playerId);
+    const corners = [SetPiece.angoliSinistra, SetPiece.angoliDestra];
+    final names = [
+      for (final r in roles)
+        if (!corners.contains(r)) r.short,
+      if (corners.every(roles.contains))
+        'angoli'
+      else
+        for (final r in roles)
+          if (corners.contains(r)) r.label.toLowerCase(),
+    ];
+    if (names.isEmpty) return null;
+    final last = names.removeLast();
+    return names.isEmpty ? last : '${names.join(', ')} e $last';
+  }
 
   List<SlotPosition> get slots =>
       formationModules[module] ?? formationModules[defaultModule]!;

@@ -12,17 +12,22 @@ import '../../core/clock.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/italian_time.dart';
+import '../../core/push/alerts.dart';
+import '../../core/push/lobby_call.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
-import '../../shared/member_photo.dart';
+import '../../shared/big_text.dart';
+import '../../shared/faces.dart';
 import '../../shared/ui.dart' show HeroText;
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../formazione/formation_repository.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../presenze/evening.dart';
+import '../risultati/event_results.dart';
+import '../risultati/match_editor.dart';
 import '../risultati/opponent_crest.dart';
-import '../risultati/result_ui.dart' show ClubCrest;
+import '../risultati/result_ui.dart';
 import '../risultati/versus.dart';
 import '../rosa/member.dart';
 
@@ -39,7 +44,8 @@ const partyLead = Duration(minutes: 30);
 const lobbyLead = Duration(minutes: 10);
 
 /// Lo stemma contro l'avversario e il conto alla rovescia al calcio d'inizio (ore, minuti,
-/// secondi); poi "in corso" e il fischio finale.
+/// secondi); poi "in corso", il pulsante del Direttivo per il risultato e, appena c'è, il
+/// punteggio finale.
 class MatchDayHeader extends ConsumerStatefulWidget {
   const MatchDayHeader({super.key, required this.event, required this.team});
   final ClubEvent event;
@@ -72,8 +78,15 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
     final kickoff = widget.event.startsAt;
     final left = kickoff.difference(now);
     final headline = matchHeadline(widget.event, widget.team);
-    final opponent = headline.opponent ?? widget.event.title;
     final time = DateFormat('HH:mm').format(kickoff);
+    final saved = ref.watch(eventResultsProvider)[widget.event.id];
+    final result = hasResult(saved) ? saved : null;
+    // Un titolo senza "vs" non dice l'avversario: niente stemma e "VS" inventati.
+    final opponent = headline.opponent ?? result?.opponent;
+    final canWrite =
+        result == null &&
+        canHaveResult(widget.event, now) &&
+        (ref.watch(profileProvider).value?.isDirettivo ?? false);
     // Una locandina sempre scura, anche nel tema chiaro.
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
@@ -85,28 +98,49 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Fixture(
-                  home: FixtureSide(
-                    widget.team.label,
-                    const ClubCrest(size: 64),
+                if (opponent == null) ...[
+                  const ClubCrest(size: 64),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.event.title.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: posterName,
                   ),
-                  away: FixtureSide(
-                    opponent,
-                    OpponentCrest(opponent, size: 64),
-                  ),
-                  middle: const Text(
-                    'VS',
-                    style: TextStyle(
-                      fontFamily: sportFont,
-                      fontSize: 30,
-                      height: 1.1,
-                      fontWeight: FontWeight.w700,
-                      color: HeroText.accent,
+                ] else
+                  Fixture(
+                    home: FixtureSide(
+                      widget.team.label,
+                      const ClubCrest(size: 64),
+                    ),
+                    away: FixtureSide(
+                      opponent,
+                      OpponentCrest(opponent, size: 64),
+                    ),
+                    middle: Text(
+                      result == null ? 'VS' : scoreText(result),
+                      style: const TextStyle(
+                        fontFamily: sportFont,
+                        fontSize: 30,
+                        height: 1.1,
+                        fontWeight: FontWeight.w700,
+                        color: HeroText.accent,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 14),
-                if (left > Duration.zero)
+                if (result != null)
+                  Text(
+                    'Finale · ${outcomeLabel(result.outcome)}',
+                    semanticsLabel:
+                        'Finale ${scoreText(result)}, '
+                        '${outcomeLabel(result.outcome)}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: HeroText.primary,
+                      fontSize: 15,
+                    ),
+                  )
+                else if (left > Duration.zero)
                   _Countdown(left: left, kickoff: time)
                 else if (-left < matchLength)
                   _Live(since: time, blink: now.second.isEven)
@@ -125,6 +159,36 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
                       color: HeroText.secondary,
                       fontSize: 14,
                     ),
+                  ),
+                ],
+                if (canWrite) ...[
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    // Sulla locandina, sempre scura: oro anche nel tema chiaro.
+                    style: FilledButton.styleFrom(
+                      backgroundColor: MilanacColors.gold,
+                      foregroundColor: MilanacColors.ink,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                    onPressed: () =>
+                        showEventResultEditor(context, ref, widget.event),
+                    icon: const Icon(Icons.scoreboard_rounded),
+                    label: const Text(
+                      'Inserisci il risultato',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ] else if (result != null) ...[
+                  const SizedBox(height: 6),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: HeroText.accent,
+                    ),
+                    onPressed: () => context.push('/partita/${result.id}'),
+                    child: const Text('Vedi la partita'),
                   ),
                 ],
               ],
@@ -193,15 +257,18 @@ class _Countdown extends StatelessWidget {
       excludeSemantics: true,
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              box(parts[0]),
-              colon,
-              box(parts[1]),
-              colon,
-              box(parts[2]),
-            ],
+          // Le caselle hanno una misura fissa: al doppio le cifre andrebbero a capo.
+          LimitedText(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                box(parts[0]),
+                colon,
+                box(parts[1]),
+                colon,
+                box(parts[2]),
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -306,10 +373,14 @@ class MatchDayExtras extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.pal;
-    final isDirettivo = ref.watch(profileProvider).value?.isDirettivo ?? false;
+    final me = ref.watch(profileProvider).value;
+    final isDirettivo = me?.isDirettivo ?? false;
     final today = italianDay(ref.watch(clockProvider)());
     final formation = ref.watch(formationProvider(team)).value;
     final published = formation != null && formation.isPublishedOn(today);
+    // Chi c'è la trova già in cima alla Home (HomeLineup).
+    final alreadyTold =
+        published && !absent && (me?.teams.contains(team) ?? false);
     final code = event.partyCode;
     Widget row({
       required IconData icon,
@@ -357,23 +428,26 @@ class MatchDayExtras extends ConsumerWidget {
             Expanded(
               child: ready.isEmpty
                   ? Text(
-                      'Ancora nessuno: rispondi tu per primo.',
+                      'Ancora nessuno.',
                       style: TextStyle(color: p.textSecondary, fontSize: 14),
                     )
-                  : _Faces(members: ready),
+                  : Faces(ready, what: 'pronti'),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        row(
-          icon: Icons.groups_rounded,
-          text: published
-              ? 'Formazione ${formation.publishedModule ?? formation.module} '
-                    'pubblicata'
-              : 'La formazione non è ancora pubblicata',
-          onTap: () => context.go(formationPath(team)),
-          actions: [Icon(Icons.chevron_right_rounded, color: p.textSecondary)],
-        ),
+        if (!alreadyTold)
+          row(
+            icon: Icons.groups_rounded,
+            text: published
+                ? 'Formazione ${formation.publishedModule ?? formation.module} '
+                      'pubblicata'
+                : 'La formazione non è ancora pubblicata',
+            onTap: () => context.go(formationPath(team)),
+            actions: [
+              Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+            ],
+          ),
         row(
           icon: Icons.sports_esports_rounded,
           text: code != null
@@ -407,8 +481,8 @@ class MatchDayExtras extends ConsumerWidget {
   }
 }
 
-/// I promemoria della partita: quando arrivano (trenta minuti prima, tutti in party come
-/// da regolamento, e dieci minuti prima, tutti in lobby), che sono spenti (porta alle
+/// I promemoria della partita: gli orari (trenta minuti prima, tutti in party come da
+/// regolamento, e dieci minuti prima, tutti in lobby), che sono spenti (porta alle
 /// impostazioni) o che non arrivano a chi è assente (come sul server); per il Direttivo,
 /// nelle ore della partita, "Chiama" la squadra in lobby.
 class _Reminders extends ConsumerStatefulWidget {
@@ -443,8 +517,8 @@ class _RemindersState extends ConsumerState<_Reminders> {
       builder: (c) => AlertDialog(
         title: const Text('Chiamare la squadra in lobby?'),
         content: const Text(
-          'Arriva una notifica a chi gioca (non agli assenti), anche a chi ha '
-          'spento i promemoria.',
+          'Compare in chat, con una notifica per chi le riceve. Dopo puoi '
+          'mandarla anche nel gruppo, per chi ha l\'app chiusa.',
         ),
         actions: [
           TextButton(
@@ -465,10 +539,10 @@ class _RemindersState extends ConsumerState<_Reminders> {
     try {
       await repo.callToLobby(widget.event.id);
       Haptics.confirm();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Squadra chiamata in lobby.')),
-      );
+      messenger.showSnackBar(lobbyCalledBar(widget.event));
     } catch (e) {
+      // Al posto della conferma di prima, se è ancora lì.
+      messenger.clearSnackBars();
       messenger.showSnackBar(
         SnackBar(
           content: Text(friendlyError(e, action: 'Chiamata non partita')),
@@ -484,6 +558,8 @@ class _RemindersState extends ConsumerState<_Reminders> {
     final p = context.pal;
     final profile = ref.watch(profileProvider).value;
     final on = profile?.notifyPrefs.isOn(NotifyCategory.partite) ?? true;
+    // Dove non suona niente gli orari si leggono, senza promettere promemoria.
+    final rings = ref.watch(alertsProvider) != Alerts.none;
     final now = italianClock(ref.watch(clockProvider)());
     final start = widget.event.startsAt;
     final party = start.subtract(partyLead);
@@ -504,10 +580,10 @@ class _RemindersState extends ConsumerState<_Reminders> {
         : !on
         ? 'Promemoria partita spenti'
         : now.isBefore(party)
-        ? 'Promemoria: in party alle ${hm.format(party)}, in lobby alle '
-              '${hm.format(lobby)}'
+        ? '${rings ? 'Promemoria: in' : 'In'} party alle ${hm.format(party)}, in '
+              'lobby alle ${hm.format(lobby)}'
         : now.isBefore(lobby)
-        ? 'Tutti in party! Promemoria per la lobby alle ${hm.format(lobby)}'
+        ? 'Tutti in party! In lobby alle ${hm.format(lobby)}'
         : 'Lobby aperta: si entra!';
     if (text == null) return const SizedBox.shrink();
     // Spenti dalle impostazioni: il tocco porta lì. Assente: non arrivano e basta.
@@ -522,7 +598,9 @@ class _RemindersState extends ConsumerState<_Reminders> {
             Icon(
               muted
                   ? Icons.notifications_off_rounded
-                  : Icons.notifications_active_rounded,
+                  : rings
+                  ? Icons.notifications_active_rounded
+                  : Icons.schedule_rounded,
               size: 22,
               color: muted ? p.textMuted : p.accentText,
             ),
@@ -536,59 +614,6 @@ class _RemindersState extends ConsumerState<_Reminders> {
                 onPressed: _calling ? null : _call,
                 icon: const Icon(Icons.campaign_rounded),
                 label: const Text('Chiama'),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// I volti di chi è pronto, uno sopra l'altro (al massimo sette, poi "+3").
-class _Faces extends StatelessWidget {
-  const _Faces({required this.members});
-  final List<Member> members;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    const max = 7, size = 30.0, step = 21.0;
-    final shown = members.take(max).toList();
-    final extra = members.length - shown.length;
-    return Semantics(
-      label:
-          '${members.length} pronti: '
-          '${members.map((m) => m.displayName).join(', ')}',
-      excludeSemantics: true,
-      child: SizedBox(
-        height: size,
-        child: Stack(
-          children: [
-            for (final (i, m) in shown.indexed)
-              Positioned(
-                left: i * step,
-                child: Container(
-                  padding: const EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: p.surface,
-                  ),
-                  child: MemberAvatar(member: m, radius: size / 2 - 1.5),
-                ),
-              ),
-            if (extra > 0)
-              Positioned(
-                left: shown.length * step + 4,
-                top: 6,
-                child: Text(
-                  '+$extra',
-                  style: TextStyle(
-                    fontFamily: sportFont,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: p.textSecondary,
-                  ),
-                ),
               ),
           ],
         ),

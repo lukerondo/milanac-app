@@ -4,19 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:table_calendar/table_calendar.dart';
 
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
-import '../../core/config.dart';
-import '../../core/errors.dart';
-import '../../core/haptics.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../calendario/club_break.dart';
@@ -24,34 +21,13 @@ import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
-import 'answer_stamp.dart';
+import 'answer.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
 import 'attendance_ui.dart';
 import 'evening.dart';
-
-export 'attendance_ui.dart' show AttendanceStatusButton;
-
-String describeAttendance(AttendanceEntry e) =>
-    switch (e.status) {
-      AttendanceStatus.presente => 'Presente',
-      AttendanceStatus.ritardo => 'In ritardo, arrivo alle ${e.arrivalTime}',
-      AttendanceStatus.assente =>
-        e.auto ? 'Assente, non ha risposto' : 'Assente',
-    } +
-    (e.note == null || e.note!.isEmpty ? '' : ' · ${e.note}');
-
-/// Il dettaglio di una risposta in un elenco che ne dice già lo stato: orario e motivo
-/// del ritardo, motivo dell'assenza o "non ha risposto".
-String? attendanceDetail(AttendanceEntry e) {
-  final note = e.note == null || e.note!.isEmpty ? null : e.note;
-  return switch (e.status) {
-    AttendanceStatus.presente => note,
-    AttendanceStatus.ritardo =>
-      'Arrivo alle ${e.arrivalTime}${note == null ? '' : ' · $note'}',
-    AttendanceStatus.assente => e.auto ? 'Non ha risposto' : note,
-  };
-}
+import 'my_answer.dart';
+import 'squad_count.dart';
 
 String _capitalized(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
@@ -75,6 +51,9 @@ class PresenzePage extends ConsumerStatefulWidget {
 class _PresenzePageState extends ConsumerState<PresenzePage> {
   late DateTime _day = _dayToOpen(widget.initialDay);
 
+  /// Quando è stato scelto [_day]: il giorno dopo, una serata passata non resta aperta.
+  late DateTime _chosenOn;
+
   /// Un giorno della settimana (o del mese) mostrata.
   late DateTime _focused = _day;
   Team? _team;
@@ -85,15 +64,16 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
 
   static int _tabOf(String? tab) => tab == 'statistiche' ? 1 : 0;
 
-  /// La pagina aperta senza un giorno chiesto segue oggi: tornando nell'app (per
-  /// esempio dalla notifica delle 18:00, dopo una notte con l'app in memoria) e, con
-  /// l'app aperta, passata la mezzanotte (controllo ogni minuto).
+  /// La pagina torna a oggi (vedi [_stale]) rientrando nell'app, per esempio dalla notifica
+  /// delle 18:00 dopo una notte con l'app in memoria, e con l'app aperta passata la
+  /// mezzanotte (controllo ogni minuto).
   AppLifecycleListener? _lifecycle;
   Timer? _midnight;
 
   @override
   void initState() {
     super.initState();
+    _chosenOn = _today;
     _lifecycle = AppLifecycleListener(onResume: _backToToday);
     _midnight = Timer.periodic(
       const Duration(minutes: 1),
@@ -108,22 +88,28 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     super.dispose();
   }
 
+  DateTime get _today => italianDay(ref.read(clockProvider)());
+
+  /// Il giorno mostrato è passato e nessuno l'ha scelto oggi: è rimasto lì da ieri.
+  bool _stale(DateTime today) =>
+      _day.isBefore(today) && _chosenOn.isBefore(today);
+
+  /// Cambia solo la pagina, non la rotta: chi in quel momento è in un'altra scheda ci resta.
   void _backToToday() {
-    if (!mounted || widget.initialDay != null) return;
-    final today = _dayToOpen(null);
-    if (_day == today) return;
-    setState(() {
-      _day = today;
-      _focused = today;
-    });
+    if (!mounted) return;
+    final today = _today;
+    if (_stale(today)) setState(() => _show(today));
+  }
+
+  void _show(DateTime day) {
+    _day = day;
+    _focused = day;
   }
 
   /// Il giorno chiesto dalla rotta (anche uno qualsiasi, da una notifica) dentro i limiti
   /// del calendario; senza richiesta, oggi in Italia.
-  DateTime _dayToOpen(DateTime? requested) {
-    final today = italianDay(ref.read(clockProvider)());
-    return clampToCalendar(requested ?? today, today);
-  }
+  DateTime _dayToOpen(DateTime? requested) =>
+      clampToCalendar(requested ?? _today, _today);
 
   @override
   void didUpdateWidget(covariant PresenzePage oldWidget) {
@@ -135,8 +121,8 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     }
     if (widget.initialDay != oldWidget.initialDay) {
       setState(() {
-        _day = _dayToOpen(widget.initialDay);
-        _focused = _day;
+        _show(_dayToOpen(widget.initialDay));
+        _chosenOn = _today;
       });
     }
   }
@@ -144,24 +130,29 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
   /// Scheda e giorno scelti qui stanno nella rotta, come in Partite: così una notifica
   /// o un collegamento che riporta a `/presenze` cambia sempre la rotta e la pagina lo
   /// segue (con la scelta tenuta solo nella pagina, una rotta uguale non la toccava).
-  void _goTo({int? tab, DateTime? day}) {
-    final t = tab ?? _tab;
-    // Cambiando solo scheda, una pagina che segue oggi continua a seguirlo (il giorno
-    // non si fissa nella rotta: dopo la mezzanotte resterebbe "ieri").
-    final fixed = day ?? (widget.initialDay == null ? null : _day);
+  void _goTo({int? tab}) {
+    _backToToday();
+    final query = {
+      if ((tab ?? _tab) == 1) 'scheda': 'statistiche',
+      // Oggi non si scrive: la pagina deve continuare a seguirlo anche domani.
+      if (_day != _today) 'giorno': dateKey(_day),
+    };
     context.go(
       Uri(
         path: '/presenze',
-        queryParameters: {
-          if (t == 1) 'scheda': 'statistiche',
-          if (fixed != null)
-            'giorno': DateFormat('yyyy-MM-dd').format(dayOnly(fixed)),
-        },
+        queryParameters: query.isEmpty ? null : query,
       ).toString(),
     );
   }
 
-  void _select(DateTime day) => _goTo(day: day);
+  void _select(DateTime day) {
+    // Anche qui, non solo nella rotta: dopo una notte la rotta può dire già quel giorno.
+    setState(() {
+      _show(dayOnly(day));
+      _chosenOn = _today;
+    });
+    _goTo();
+  }
 
   /// Avanti o indietro di una settimana (di un mese con il mese intero aperto).
   void _move(int step, DateTime today) {
@@ -181,19 +172,23 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     final now = ref.watch(clockProvider)();
     // Oggi in ora italiana, come sul server.
     final today = italianDay(now);
-    // Senza un giorno chiesto la pagina segue oggi: passata la mezzanotte con la pagina
-    // aperta si va al giorno nuovo (non resta "ieri", con le risposte già chiuse).
-    if (widget.initialDay == null && _day.isBefore(today)) {
-      _day = today;
-      _focused = today;
-    }
+    // Passata la mezzanotte con la pagina aperta si va al giorno nuovo (non resta "ieri", con
+    // le risposte già chiuse).
+    if (_stale(today)) _show(today);
     final myTeams = me?.teams ?? const {Team.milanac};
     final canPickTeam = myTeams.length > 1 || (me?.isDirettivo ?? false);
     final team = _team ?? teamOn(events, _day, breaks: breaks, teams: myTeams);
+    // Senza una squadra scelta, le settimane parlano di chi guarda.
+    final shown = _team == null ? myTeams : {team};
     final teamEvents = [
       for (final e in events)
         if (e.team == null || e.team == team) e,
     ];
+
+    final mine = {
+      for (final e in attendance.value ?? const <AttendanceEntry>[])
+        if (e.playerId == me?.id) e.date: e,
+    };
 
     void retry() {
       ref.invalidate(rosaProvider);
@@ -216,12 +211,18 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
                     for (final e in teamEvents)
                       if (isSameDay(e.startsAt, d)) e,
                   ],
-                  // Senza una squadra scelta, i giorni in cui è fermo chi guarda.
-                  pauseOn: (d) => breakOn(
-                    breaks,
-                    dayOnly(d),
-                    _team == null ? myTeams : {team},
-                  ),
+                  pauseOn: (d) => breakOn(breaks, dayOnly(d), shown),
+                  // In pausa le risposte date prima non contano più, a meno di un evento.
+                  answerOn: (d) =>
+                      eveningEvent(
+                            events,
+                            dayOnly(d),
+                            breaks: breaks,
+                            teams: shown,
+                          ) ==
+                          null
+                      ? null
+                      : mine[dayOnly(d)],
                   onDay: _select,
                   onFocus: (f) => setState(() => _focused = dayOnly(f)),
                   onMove: (step) => _move(step, today),
@@ -293,7 +294,7 @@ class _Band extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return DecoratedBox(
+    return WideBand(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(bottom: BorderSide(color: p.border)),
@@ -315,8 +316,9 @@ class _Band extends StatelessWidget {
   }
 }
 
-/// La settimana a colpo d'occhio (oggi in evidenza, pallino oro per le partite e chiaro
-/// per gli altri eventi); toccando il mese si apre il mese intero.
+/// La settimana a colpo d'occhio (oggi in evidenza, sotto ogni giorno la propria risposta e un
+/// pallino: oro per le partite, chiaro per gli altri eventi); toccando il mese si apre il mese
+/// intero.
 class _DayPicker extends StatelessWidget {
   const _DayPicker({
     required this.day,
@@ -325,6 +327,7 @@ class _DayPicker extends StatelessWidget {
     required this.month,
     required this.eventsOn,
     required this.pauseOn,
+    required this.answerOn,
     required this.onDay,
     required this.onFocus,
     required this.onMove,
@@ -336,6 +339,9 @@ class _DayPicker extends StatelessWidget {
   final bool month;
   final List<ClubEvent> Function(DateTime day) eventsOn;
   final ClubBreak? Function(DateTime day) pauseOn;
+
+  /// La propria risposta.
+  final AttendanceEntry? Function(DateTime day) answerOn;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onFocus;
   final ValueChanged<int> onMove;
@@ -433,6 +439,7 @@ class _DayPicker extends StatelessWidget {
             today: today,
             eventsOn: eventsOn,
             pauseOn: pauseOn,
+            answerOn: answerOn,
             onDay: onDay,
             onFocus: onFocus,
           )
@@ -448,6 +455,7 @@ class _DayPicker extends StatelessWidget {
                     isToday: d == today,
                     events: eventsOn(d),
                     paused: pauseOn(d) != null,
+                    answer: answerOn(d),
                     enabled: !d.isBefore(first) && !d.isAfter(last),
                     onTap: () => onDay(d),
                   ),
@@ -460,10 +468,50 @@ class _DayPicker extends StatelessWidget {
   }
 }
 
-/// Pallino di un giorno con eventi: oro per le partite, chiaro per il resto.
-Color? _dotColor(AppPalette p, List<ClubEvent> events) {
-  if (events.isEmpty) return null;
-  return events.any((e) => e.type.isMatch) ? p.accentText : p.text;
+/// Una risposta in una parola, per i lettori di schermo.
+String _inShort(AttendanceEntry e) =>
+    e.auto ? 'senza risposta' : e.status.label.toLowerCase();
+
+/// I segni sotto un giorno: la propria risposta e il pallino di un evento (oro per le partite,
+/// chiaro per il resto).
+class _DaySigns extends StatelessWidget {
+  const _DaySigns({required this.answer, required this.events, this.color});
+  final AttendanceEntry? answer;
+  final List<ClubEvent> events;
+
+  /// Un colore solo per tutti, sul fondo del giorno scelto.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SizedBox(
+      height: 14,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 3,
+        children: [
+          if (answer case final a?)
+            Icon(
+              answerIcon(a),
+              size: 14,
+              color: color ?? p.status(a.status, auto: a.auto),
+              semanticLabel: _inShort(a),
+            ),
+          if (events.isNotEmpty)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color:
+                    color ??
+                    (events.any((e) => e.type.isMatch) ? p.accentText : p.text),
+                shape: BoxShape.circle,
+              ),
+              child: const SizedBox.square(dimension: 6),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DayTile extends StatelessWidget {
@@ -473,6 +521,7 @@ class _DayTile extends StatelessWidget {
     required this.isToday,
     required this.events,
     required this.paused,
+    required this.answer,
     required this.enabled,
     required this.onTap,
   });
@@ -483,13 +532,16 @@ class _DayTile extends StatelessWidget {
 
   /// La squadra mostrata è in pausa.
   final bool paused;
+
+  /// La propria risposta.
+  final AttendanceEntry? answer;
   final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final dot = _dotColor(p, events);
+    final answer = this.answer;
     // Sabato e domenica senza eventi, o in pausa, non c'è la serata: il giorno resta più
     // chiaro.
     final rest =
@@ -513,11 +565,13 @@ class _DayTile extends StatelessWidget {
       else if (events.isNotEmpty)
         'evento',
       if (rest) paused ? 'pausa' : 'riposo',
+      if (answer != null) 'tu: ${_inShort(answer)}',
     ].join(', ');
     return Semantics(
       button: true,
       selected: selected,
       label: label,
+      onTap: enabled ? onTap : null,
       excludeSemantics: true,
       child: Material(
         color: selected ? p.accent : Colors.transparent,
@@ -532,12 +586,12 @@ class _DayTile extends StatelessWidget {
           onTap: enabled ? onTap : null,
           child: SizedBox(
             height: 64,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
+            // Con il testo grande si rimpicciolisce tutto insieme.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                children: [
+                  Text(
                     weekday,
                     style: TextStyle(
                       fontSize: 12,
@@ -545,10 +599,7 @@ class _DayTile extends StatelessWidget {
                       color: selected ? p.onAccent : p.textMuted,
                     ),
                   ),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
+                  Text(
                     '${day.day}',
                     style: TextStyle(
                       fontFamily: sportFont,
@@ -558,20 +609,13 @@ class _DayTile extends StatelessWidget {
                       color: number,
                     ),
                   ),
-                ),
-                SizedBox(
-                  height: 6,
-                  child: dot == null
-                      ? null
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: selected ? p.onAccent : dot,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const SizedBox(width: 6, height: 6),
-                        ),
-                ),
-              ],
+                  _DaySigns(
+                    answer: answer,
+                    events: events,
+                    color: selected ? p.onAccent : null,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -588,6 +632,7 @@ class _MonthGrid extends StatelessWidget {
     required this.today,
     required this.eventsOn,
     required this.pauseOn,
+    required this.answerOn,
     required this.onDay,
     required this.onFocus,
   });
@@ -596,6 +641,9 @@ class _MonthGrid extends StatelessWidget {
   final DateTime today;
   final List<ClubEvent> Function(DateTime day) eventsOn;
   final ClubBreak? Function(DateTime day) pauseOn;
+
+  /// La propria risposta.
+  final AttendanceEntry? Function(DateTime day) answerOn;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onFocus;
 
@@ -621,7 +669,8 @@ class _MonthGrid extends StatelessWidget {
       focusedDay: focused,
       currentDay: today,
       headerVisible: false,
-      rowHeight: 46,
+      rowHeight: 52,
+      daysOfWeekHeight: 22,
       startingDayOfWeek: StartingDayOfWeek.monday,
       // Solo lo scorrimento tra i mesi: in verticale deve scorrere la pagina.
       availableGestures: AvailableGestures.horizontalSwipe,
@@ -637,6 +686,8 @@ class _MonthGrid extends StatelessWidget {
         weekendStyle: weekdayStyle,
       ),
       calendarStyle: CalendarStyle(
+        // Sotto il cerchio resta il posto per i segni del giorno.
+        cellMargin: const EdgeInsets.fromLTRB(4, 2, 4, 16),
         outsideDaysVisible: false,
         defaultTextStyle: dayStyle,
         weekendTextStyle: restStyle,
@@ -661,20 +712,10 @@ class _MonthGrid extends StatelessWidget {
         ),
       ),
       calendarBuilders: CalendarBuilders(
-        markerBuilder: (context, d, list) {
-          final dot = _dotColor(p, list);
-          if (dot == null) return null;
-          return Positioned(
-            bottom: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: isSameDay(d, day) ? p.onAccent : dot,
-                shape: BoxShape.circle,
-              ),
-              child: const SizedBox(width: 5, height: 5),
-            ),
-          );
-        },
+        markerBuilder: (context, d, list) => Positioned(
+          bottom: 1,
+          child: _DaySigns(answer: answerOn(d), events: list),
+        ),
       ),
     );
   }
@@ -741,7 +782,6 @@ class _DayView extends ConsumerWidget {
     final event = this.event;
     // Oggi e scadenza in ora italiana, come sul server.
     final today = italianDay(now);
-    final open = answersOpen(day, now);
     final ofDay = {
       for (final e in entries.where((e) => e.date == day)) e.playerId: e,
     };
@@ -767,16 +807,19 @@ class _DayView extends ConsumerWidget {
         member: m,
         // Le risposte già date per i prossimi giorni non gonfiano la percentuale.
         history: historyOf(m.id, entries, today),
-        onSetStatus: isDirettivo && m.id != me?.id && event != null
-            ? (s) => answer(
-                playerId: m.id,
+        mark: isDirettivo && m.id != me?.id && event != null
+            ? (
                 day: day,
-                status: s,
-                current: entry,
-                event: event,
+                save: (s) => answer(
+                  playerId: m.id,
+                  playerName: m.displayName,
+                  day: day,
+                  status: s,
+                  current: entry,
+                  event: event,
+                ),
               )
             : null,
-        dayLabel: DateFormat('d MMMM', 'it').format(day),
       );
     }
 
@@ -799,20 +842,9 @@ class _DayView extends ConsumerWidget {
             event: event,
             team: team,
             day: day,
-            isToday: day == today,
-            past: day.isBefore(today),
-            open: open,
-            isMember: isMember,
+            now: now,
+            myId: isMember ? me.id : null,
             mine: mine,
-            onAnswer: (s) => answerAttendance(
-              context,
-              ref,
-              playerId: me!.id,
-              day: day,
-              status: s,
-              current: mine,
-              event: event,
-            ),
           ),
         // Senza serata l'elenco serve solo se qualcuno aveva già risposto; in pausa mai.
         if (event != null || (pause == null && ofDay.isNotEmpty)) ...[
@@ -831,6 +863,20 @@ class _DayView extends ConsumerWidget {
                       child: Text(
                         'Nessun giocatore in ${team.label}.',
                         style: TextStyle(color: p.textMuted, fontSize: 15),
+                      ),
+                    )
+                  else if (event != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
+                      child: SquadCount(
+                        // Un'altra squadra o un altro giorno: si riparte, senza maglie che entrano.
+                        key: ValueKey((team, day)),
+                        team: team,
+                        day: day,
+                        now: now,
+                        members: members,
+                        answers: ofDay,
+                        myId: me?.id,
                       ),
                     ),
                   for (final (title, status) in groups)
@@ -926,27 +972,28 @@ class _EveningCard extends StatelessWidget {
     required this.event,
     required this.team,
     required this.day,
-    required this.isToday,
-    required this.past,
-    required this.open,
-    required this.isMember,
+    required this.now,
+    required this.myId,
     required this.mine,
-    required this.onAnswer,
   });
   final ClubEvent event;
   final Team team;
   final DateTime day;
-  final bool isToday;
-  final bool past;
-  final bool open;
-  final bool isMember;
+  final DateTime now;
+
+  /// Chi guarda, se gioca in questa squadra (null = niente risposta da dare).
+  final String? myId;
   final AttendanceEntry? mine;
-  final ValueChanged<AttendanceStatus> onAnswer;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final mine = this.mine;
+    final today = italianDay(now);
+    final isToday = day == today;
+    final past = day.isBefore(today);
+    final open = answersOpen(day, now);
+    final tooFar = open && !canAnswer(day, now);
     final label = isToday
         ? 'Oggi · ${team.label}'
         : '${DateFormat('EEEE d MMMM', 'it').format(day)} · ${team.label}';
@@ -954,14 +1001,22 @@ class _EveningCard extends StatelessWidget {
         ? 'La tua risposta: ${describeAttendance(mine)}'
         : past
         ? 'Non hai risposto.'
+        : tooFar
+        ? 'Per questa serata è presto: si risponde per i prossimi '
+              '$answerDaysAhead giorni.'
         : open
         ? 'La tua risposta, entro le $attendanceDeadlineLabel'
         : 'Non hai risposto entro le $attendanceDeadlineLabel: risulti assente.';
     final note = past
         ? 'Le serate passate non si modificano.'
+        : tooFar
+        ? null
         : open
-        ? 'Per il ritardo ti chiediamo il motivo. Dopo le '
-              '$attendanceDeadlineLabel corregge solo il Direttivo.'
+        ? 'Puoi cambiarla fino alle $attendanceDeadlineLabel. Per il ritardo '
+              'ti chiediamo il motivo.'
+        : lateChangeOpen(day, now) && (mine?.isPresent ?? false)
+        ? 'Risposte chiuse alle $attendanceDeadlineLabel. Se è cambiato '
+              'qualcosa avvisa da qui: il Direttivo lo sa subito.'
         : 'Risposte chiuse alle $attendanceDeadlineLabel. Per un errore, '
               'avvisa il Direttivo.';
     return AppCard(
@@ -987,245 +1042,29 @@ class _EveningCard extends StatelessWidget {
               event.title,
               style: TextStyle(color: p.textSecondary, fontSize: 15),
             ),
-          if (isMember) ...[
+          if (myId case final me?) ...[
             const SizedBox(height: 2),
             Text(
               status,
               style: TextStyle(color: p.textSecondary, fontSize: 15),
             ),
             const SizedBox(height: 12),
-            AttendanceButtons(
-              selected: mine?.status,
-              inline: true,
-              onAnswer: open ? onAnswer : null,
+            MyAnswer(
+              playerId: me,
+              day: day,
+              now: now,
+              event: event,
+              mine: mine,
             ),
-            const SizedBox(height: 12),
-            Text(note, style: TextStyle(color: p.textMuted, fontSize: 14)),
+            if (note != null) ...[
+              const SizedBox(height: 12),
+              Text(note, style: TextStyle(color: p.textMuted, fontSize: 14)),
+            ],
           ],
         ],
       ),
     );
   }
-}
-
-/// Risposta (propria, o di un giocatore per mano del Direttivo): chiede orario e nota
-/// quando servono, poi salva.
-Future<void> answerAttendance(
-  BuildContext context,
-  WidgetRef ref, {
-  required String playerId,
-  required DateTime day,
-  required AttendanceStatus status,
-  AttendanceEntry? current,
-  ClubEvent? event,
-}) => AttendanceAnswer(context, ref)(
-  playerId: playerId,
-  day: day,
-  status: status,
-  current: current,
-  event: event,
-);
-
-/// Salva le risposte. Repository, avvisi e navigatore si prendono subito, quando nasce:
-/// mentre i dialoghi sono aperti la riga che li ha aperti può sparire (alle 18:30
-/// l'assenza automatica la sposta in un altro elenco) senza che la risposta si perda.
-class AttendanceAnswer {
-  AttendanceAnswer(BuildContext context, WidgetRef ref)
-    : _repository = ref.read(attendanceRepositoryProvider),
-      _myId = ref.read(currentUserIdProvider),
-      _entries = ref.read(attendanceProvider).value ?? const [],
-      _today = italianDay(ref.read(clockProvider)()),
-      _messenger = ScaffoldMessenger.of(context),
-      _navigator = Navigator.of(context, rootNavigator: true);
-
-  final AttendanceRepository _repository;
-  final String? _myId;
-
-  /// Le risposte di prima e oggi: servono per le serate di fila.
-  final List<AttendanceEntry> _entries;
-  final DateTime _today;
-  final ScaffoldMessengerState _messenger;
-  final NavigatorState _navigator;
-
-  Future<void> call({
-    required String playerId,
-    required DateTime day,
-    required AttendanceStatus status,
-    AttendanceEntry? current,
-    ClubEvent? event,
-  }) async {
-    final input = await editAttendance(
-      _navigator.context,
-      status: status,
-      initialTime: current?.arrivalTime,
-      initialNote: current?.note,
-      eventStart: event?.startsAt,
-    );
-    if (input == null) return;
-    final entry = AttendanceEntry(
-      playerId: playerId,
-      date: day,
-      status: status,
-      arrivalTime: input.time,
-      note: input.note,
-    );
-    try {
-      await _repository.save(entry);
-      Haptics.confirm();
-      // La propria risposta si festeggia; quella data per un altro no.
-      if (playerId == _myId && _navigator.mounted) {
-        showAnswerStamp(
-          _navigator.overlay!,
-          status: status,
-          arrivalTime: input.time,
-          // Solo per stasera: rispondere per un altro giorno non allunga la serie di oggi.
-          streak: day != _today
-              ? 0
-              : attendanceStreak(playerId, [
-                  ..._entries.where(
-                    (e) => e.playerId == playerId && e.date != day,
-                  ),
-                  entry,
-                ], _today),
-        );
-      }
-    } catch (e) {
-      _messenger.showSnackBar(
-        SnackBar(content: Text(answerErrorText(e, mine: playerId == _myId))),
-      );
-    }
-  }
-}
-
-/// Testo per una risposta non salvata. Chi risponde per sé dopo le 18:30 italiane viene
-/// fermato dalle regole del database (42501): glielo si dice in chiaro.
-String answerErrorText(Object e, {required bool mine}) =>
-    mine && e is PostgrestException && e.code == '42501'
-    ? 'Le risposte per stasera si sono chiuse alle $attendanceDeadlineLabel '
-          '(ora italiana).'
-    : friendlyError(e, action: 'Risposta non salvata');
-
-class AttendanceInput {
-  const AttendanceInput(this.time, this.note);
-  final String time;
-  final String? note;
-}
-
-/// Chiede l'orario di arrivo e la nota (obbligatoria) per il ritardo,
-/// una nota facoltativa per l'assenza; niente per la presenza.
-Future<AttendanceInput?> editAttendance(
-  BuildContext context, {
-  required AttendanceStatus status,
-  String? initialTime,
-  String? initialNote,
-  DateTime? eventStart,
-}) async {
-  final start = eventStart == null
-      ? AppConfig.defaultArrivalTime
-      : DateFormat('HH:mm').format(eventStart);
-  if (status == AttendanceStatus.presente) {
-    return AttendanceInput(start, null);
-  }
-  var time = start;
-  if (status == AttendanceStatus.ritardo) {
-    final base = initialTime == null || initialTime == start
-        ? (eventStart ?? DateTime(2000, 1, 1, 21, 30)).add(
-            const Duration(minutes: 30),
-          )
-        : DateTime(
-            2000,
-            1,
-            1,
-            int.parse(initialTime.split(':')[0]),
-            int.parse(initialTime.split(':')[1]),
-          );
-    final picked = await showTimePicker(
-      context: context,
-      helpText: 'A che ora arrivi?',
-      initialTime: TimeOfDay(hour: base.hour, minute: base.minute),
-      builder: (c, child) => MediaQuery(
-        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (picked == null) return null;
-    time =
-        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-  }
-  if (!context.mounted) return null;
-  final note = await showDialog<String>(
-    context: context,
-    builder: (_) => _NoteDialog(
-      title: status == AttendanceStatus.ritardo
-          ? 'Arrivo alle $time'
-          : 'Segna assenza',
-      initial: initialNote,
-      required: status == AttendanceStatus.ritardo,
-    ),
-  );
-  if (note == null) return null;
-  return AttendanceInput(time, note.isEmpty ? null : note);
-}
-
-/// Dialogo per la nota; restituisce il testo (anche vuoto, se facoltativa) o null se annullato.
-class _NoteDialog extends StatefulWidget {
-  const _NoteDialog({
-    required this.title,
-    required this.required,
-    this.initial,
-  });
-  final String title;
-  final bool required;
-  final String? initial;
-
-  @override
-  State<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends State<_NoteDialog> {
-  late final _note = TextEditingController(text: widget.initial);
-  String? _error;
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  void _confirm() {
-    final text = _note.text.trim();
-    if (widget.required && text.isEmpty) {
-      setState(() => _error = 'Scrivi il motivo del ritardo.');
-      return;
-    }
-    Navigator.pop(context, text);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
-      controller: _note,
-      autofocus: true,
-      maxLength: 200,
-      textCapitalization: TextCapitalization.sentences,
-      decoration: InputDecoration(
-        labelText: widget.required
-            ? 'Motivo (obbligatorio)'
-            : 'Nota (facoltativa)',
-        hintText: widget.required ? 'es. Esco tardi da lavoro' : 'Motivo…',
-        errorText: _error,
-      ),
-      onSubmitted: (_) => _confirm(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annulla'),
-      ),
-      FilledButton(onPressed: _confirm, child: const Text('Conferma')),
-    ],
-  );
 }
 
 // ------------------------------------------------------------------ statistiche
@@ -1268,6 +1107,8 @@ class _StatsView extends StatelessWidget {
           style: TextStyle(color: context.pal.textMuted, fontSize: 14),
         ),
         const SizedBox(height: 12),
+        const _Legend(),
+        const SizedBox(height: 14),
         for (final (m, history) in rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -1305,24 +1146,13 @@ class _StatsRow extends StatelessWidget {
               MemberAvatar(member: member, radius: 19),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isMe ? '${member.displayName} (tu)' : member.displayName,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${stats.present} puntuale · ${stats.late} ritardi · '
-                      '${stats.absent} assenze'
-                      '${stats.autoAbsent > 0 ? ' (${stats.autoAbsent} senza risposta)' : ''}',
-                      style: TextStyle(color: p.textMuted, fontSize: 14),
-                    ),
-                  ],
+                child: Text(
+                  isMe ? '${member.displayName} (tu)' : member.displayName,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1337,83 +1167,151 @@ class _StatsRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          _HistoryStrip(history: history.take(12).toList()),
+          const SizedBox(height: 8),
+          Text(
+            '${_count(stats.present, 'volta puntuale', 'volte puntuale')}'
+            '\u00a0· ${_count(stats.late, 'ritardo', 'ritardi')}'
+            '\u00a0· ${_count(stats.absent, 'assenza', 'assenze')}'
+            '${stats.autoAbsent > 0 ? ' (${stats.autoAbsent} senza risposta)' : ''}',
+            style: TextStyle(color: p.textMuted, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          _HistoryStrip(history: history.take(10).toList()),
         ],
       ),
     );
   }
 }
 
-/// Pallini colorati delle ultime serate (la più recente a sinistra).
+/// "1 ritardo", "2 ritardi": numero e parola non vanno a capo separati.
+String _count(int n, String one, String many) =>
+    '$n\u00a0${n == 1 ? one : many}';
+
+/// Una serata in un quadratino: icona e colore insieme, si capisce anche senza distinguere il
+/// rosso dal verde.
+class _AnswerMark extends StatelessWidget {
+  const _AnswerMark(this.status, {this.auto = false});
+  final AttendanceStatus status;
+
+  /// Assente perché non ha risposto.
+  final bool auto;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: p.statusBg(auto ? null : status),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Icon(
+        auto ? noAnswerIcon : statusIcon(status),
+        size: 14,
+        color: p.status(status, auto: auto),
+      ),
+    );
+  }
+}
+
+/// Che cosa vogliono dire i quadratini, una volta sola per tutta la pagina.
+class _Legend extends StatelessWidget {
+  const _Legend();
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 14,
+    runSpacing: 8,
+    children: [
+      for (final (mark, label) in const [
+        (_AnswerMark(AttendanceStatus.presente), 'puntuale'),
+        (_AnswerMark(AttendanceStatus.ritardo), 'in ritardo'),
+        (_AnswerMark(AttendanceStatus.assente), 'assente'),
+        (_AnswerMark(AttendanceStatus.assente, auto: true), 'senza risposta'),
+      ])
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            mark,
+            Text(
+              label,
+              style: TextStyle(color: context.pal.textMuted, fontSize: 14),
+            ),
+          ],
+        ),
+    ],
+  );
+}
+
+/// Le ultime serate, la più recente a sinistra.
 class _HistoryStrip extends StatelessWidget {
   const _HistoryStrip({required this.history});
   final List<AttendanceEntry> history;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    if (history.isEmpty) {
-      return Text(
-        'Nessuno storico',
-        style: TextStyle(color: p.textMuted, fontSize: 13),
-      );
-    }
-    return Row(
-      children: [
-        Text('Ultime: ', style: TextStyle(color: p.textMuted, fontSize: 13)),
-        for (final e in history)
-          Tooltip(
-            message:
-                '${DateFormat('d/M', 'it').format(e.date)} · ${describeAttendance(e)}',
-            child: Container(
-              margin: const EdgeInsets.only(right: 4),
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: p.status(e.status, auto: e.auto),
-                shape: BoxShape.circle,
-              ),
-            ),
+    final style = TextStyle(color: context.pal.textMuted, fontSize: 13);
+    if (history.isEmpty) return Text('Nessuno storico', style: style);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label:
+          'Ultime serate, dalla più recente: '
+          '${history.map(_inShort).join(', ')}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Ultime serate', style: style),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final e in history)
+                Tooltip(
+                  message:
+                      '${DateFormat('d/M', 'it').format(e.date)} · '
+                      '${describeAttendance(e)}',
+                  child: _AnswerMark(e.status, auto: e.auto),
+                ),
+            ],
           ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Storico di un giocatore; con [onSetStatus] il Direttivo segna la risposta per lui.
+/// Il giorno per cui il Direttivo segna la risposta di un altro, e come si salva.
+typedef MarkAnswer = ({
+  DateTime day,
+  Future<void> Function(AttendanceStatus) save,
+});
+
+/// Storico di un giocatore; con [mark] il Direttivo segna la risposta per lui.
 Future<void> showAttendanceHistory(
   BuildContext context, {
   required Member member,
   required List<AttendanceEntry> history,
-  Future<void> Function(AttendanceStatus)? onSetStatus,
-  String? dayLabel,
+  MarkAnswer? mark,
 }) => showModalBottomSheet(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
-  builder: (_) => _HistorySheet(
-    member: member,
-    history: history,
-    onSetStatus: onSetStatus,
-    dayLabel: dayLabel,
-  ),
+  builder: (_) => _HistorySheet(member: member, history: history, mark: mark),
 );
 
-class _HistorySheet extends StatelessWidget {
-  const _HistorySheet({
-    required this.member,
-    required this.history,
-    this.onSetStatus,
-    this.dayLabel,
-  });
+class _HistorySheet extends ConsumerWidget {
+  const _HistorySheet({required this.member, required this.history, this.mark});
   final Member member;
   final List<AttendanceEntry> history;
-  final Future<void> Function(AttendanceStatus)? onSetStatus;
-  final String? dayLabel;
+  final MarkAnswer? mark;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mark = this.mark;
     final p = context.pal;
     final stats = AttendanceStats(history);
     return DraggableScrollableSheet(
@@ -1463,19 +1361,27 @@ class _HistorySheet extends StatelessWidget {
               ],
             ),
           ),
-          if (onSetStatus != null) ...[
+          if (mark != null) ...[
             const SizedBox(height: 18),
             Text(
-              'Segna per questo giocatore${dayLabel == null ? '' : ' · $dayLabel'} (Direttivo):',
+              'Segna per questo giocatore · '
+              '${DateFormat('d MMMM', 'it').format(mark.day)} (Direttivo):',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 10),
             AttendanceButtons(
               selected: null,
-              inline: true,
+              // Una risposta per volta, e si vede che si sta salvando.
+              saving: ref.watch(
+                savingAnswersProvider.select((s) => s[(member.id, mark.day)]),
+              ),
               onAnswer: (s) async {
-                await onSetStatus!(s);
-                if (context.mounted) Navigator.of(context).pop();
+                await mark.save(s);
+                // Chiuso intanto, o con il foglio del ritardo sopra: non si toglie altro.
+                if (context.mounted &&
+                    (ModalRoute.of(context)?.isCurrent ?? false)) {
+                  Navigator.of(context).pop();
+                }
               },
             ),
           ],
@@ -1495,14 +1401,7 @@ class _HistorySheet extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: p.status(e.status, auto: e.auto),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+                  _AnswerMark(e.status, auto: e.auto),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

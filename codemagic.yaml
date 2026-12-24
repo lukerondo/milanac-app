@@ -28,7 +28,7 @@ workflows:
         script: |
           flutter build ipa --release \
             --dart-define-from-file=env/prod.json \
-            --build-number=$BUILD_NUMBER \
+            --build-number=$(tools/numero_build.sh) \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - build/ios/ipa/*.ipa

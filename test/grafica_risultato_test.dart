@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -136,6 +137,31 @@ void main() {
       (shares.last.arguments as Map)['text'],
       contains("Marcatori: Rossi 52' 67', Bianchi 88'"),
     );
+  });
+
+  testWidgets('Con il testo grande del telefono il poster resta uguale', (
+    tester,
+  ) async {
+    await startAppAt(tester, todayAt(17));
+    await _openPoster(tester, 'Dinamo Pixel');
+    // La posizione di ogni scritta dentro il disegno, che è sempre di 360×450.
+    List<Rect> words() {
+      final poster = tester.renderObject<RenderBox>(find.byType(ResultPoster));
+      return [
+        for (final word in ['VITTORIA', "Rossi 52' 67'", 'MILANO SIAMO NOI'])
+          MatrixUtils.transformRect(
+            tester.renderObject(find.text(word)).getTransformTo(poster),
+            Offset.zero & tester.renderObject<RenderBox>(find.text(word)).size,
+          ),
+      ];
+    }
+
+    final before = words();
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(words(), before);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Partita da giocare: il poster mostra VS, senza esito', (

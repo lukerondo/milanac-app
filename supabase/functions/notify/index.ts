@@ -4,8 +4,10 @@
 //
 // Eventi gestiti:
 //   { kind: "formation", id }               → ai membri della squadra: titolare (con ruolo e le palle
-//                                             inattive che batte, se c'è posto) o panchina
-//   { kind: "chat_message", id }            → ai membri del canale, escluso l'autore e chi l'ha silenziato
+//                                             inattive che batte, se c'è posto) o no; niente a chi
+//                                             non gioca ed è assente (testi in formation.ts)
+//   { kind: "chat_message", id }            → ai membri del canale, escluso l'autore, chi l'ha silenziato
+//                                             e chi ha bloccato l'autore
 //                                             (un replay della lavagna: "Nuovo schema con audio";
 //                                             nella Sala Direttivo anche l'avviso di un nuovo ingresso)
 //   { kind: "match_result", id }            → ai giocatori della squadra: risultato e marcatori
@@ -38,6 +40,7 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fornite automaticamente da Supabase)
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { formationBody, publishedStarters, setPiecesOf } from "./formation.ts";
 import { allowedEndpoint, importVapidPrivateKey, sendWebPush, Vapid, webPayload } from "./webpush.ts";
 
 type Push = {
@@ -55,7 +58,11 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 });
   }
   const { kind, id, version, users, match, when } = await req.json();
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const db = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { global: { fetch: loggedFetch } },
+  );
 
   if (kind === "cleanup") return Response.json({ removed: await cleanupStorage(db) });
 
@@ -96,6 +103,18 @@ Deno.serve(async (req) => {
   const sent = await sendAll(db, JSON.parse(account), pushes);
   return Response.json({ pushes: pushes.length, sent, web });
 });
+
+/// Le risposte d'errore del database finiscono nei log della funzione. supabase-js non le lancia:
+/// una lettura sbagliata sembrerebbe una riga che non c'è, e la notifica sparirebbe in silenzio.
+async function loggedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const answer = await fetch(input, init);
+  // 406: la riga chiesta non c'è più, per esempio un messaggio appena eliminato.
+  if (!answer.ok && answer.status !== 406) {
+    const path = new URL(input instanceof Request ? input.url : input).pathname;
+    console.error(`${answer.status} da ${path}: ${(await answer.clone().text()).slice(0, 300)}`);
+  }
+  return answer;
+}
 
 /// Notifiche che si possono spegnere in Impostazioni → Notifiche (le altre arrivano sempre).
 const CATEGORY: Record<string, string> = {
@@ -154,50 +173,41 @@ function dayRome(iso: string): string {
 // ------------------------------------------------------------------ formazione
 
 async function formationPushes(db: SupabaseClient, formationId: string): Promise<Push[]> {
-  const { data: formation } = await db
-    .from("formations").select("team").eq("id", formationId).single();
-  const team = formation?.team ?? "milanac";
+  const { data: f } = await db
+    .from("formations").select("team, module, published_module, published_players")
+    .eq("id", formationId).single();
+  if (!f) return [];
+  const team = f.team ?? "milanac";
   const teamName = TEAM_NAMES[team] ?? "MILANAC";
   const { data: slots } = await db
-    .from("formation_slots").select("label, player_id").eq("formation_id", formationId);
+    .from("formation_slots").select("slot_index, label, player_id").eq("formation_id", formationId);
+  const starters = publishedStarters(f, slots ?? []);
   // Chi batte le palle inattive (migrazione 0035). A parte: senza la colonna (database non
   // ancora aggiornato) la lettura non riesce e le notifiche partono come prima.
   const { data: pieces } = await db
     .from("formations").select("published_set_pieces").eq("id", formationId).maybeSingle();
   const takers = (pieces?.published_set_pieces ?? {}) as Record<string, string>;
+  // Chi stasera non c'è, anche solo perché non ha risposto entro le 18:30.
+  const { data: absent } = await db
+    .from("attendance").select("player_id")
+    .eq("date", dayRome(new Date().toISOString())).eq("status", "assente");
+  const out = new Set((absent ?? []).map((a) => a.player_id));
   // Solo i giocatori di quella squadra (chi è in entrambe riceve entrambe le formazioni).
-  const starters = new Map<string, string>(
-    (slots ?? []).filter((s) => s.player_id).map((s): [string, string] => [s.player_id, s.label]),
-  );
-  return (await members(db, team)).map((m) => {
-    const role = starters.get(m.id);
-    return {
+  return (await members(db, team)).flatMap((m) => {
+    const body = formationBody({
+      role: starters.get(m.id),
+      setPieces: setPiecesOf(takers, m.id),
+      absent: out.has(m.id),
+      teamName,
+    });
+    return body === null ? [] : [{
       userId: m.id,
       title: `📋 ${teamName}: formazione pubblicata`,
-      body: role ? starterBody(role, teamName, setPiecesOf(takers, m.id)) : "Parti dalla panchina: tieniti pronto!",
+      body,
       route: `/formazione?squadra=${team}`,
       data: { team },
-    };
+    }];
   });
-}
-
-/// "rigori, punizioni e angoli": le palle inattive che batte [playerId] ("" se nessuna).
-function setPiecesOf(takers: Record<string, string>, playerId: string): string {
-  const sx = takers.angoli_sx === playerId, dx = takers.angoli_dx === playerId;
-  const roles = [
-    ...(takers.rigori === playerId ? ["rigori"] : []),
-    ...(takers.punizioni === playerId ? ["punizioni"] : []),
-    ...(sx && dx ? ["angoli"] : sx ? ["angoli da sinistra"] : dx ? ["angoli da destra"] : []),
-  ];
-  return roles.length < 2 ? roles.join("") : `${roles.slice(0, -1).join(", ")} e ${roles[roles.length - 1]}`;
-}
-
-/// "Sei titolare: ATT. Forza MILANAC!"; a chi batte anche "batti rigori e punizioni", ma
-/// solo se c'è posto (al massimo 90 caratteri): altrimenti il testo di sempre.
-function starterBody(role: string, teamName: string, setPieces: string): string {
-  const plain = `Sei titolare: ${role}. Forza ${teamName}!`;
-  const withSetPieces = `Sei titolare: ${role}, batti ${setPieces}. Forza ${teamName}!`;
-  return setPieces && withSetPieces.length <= 90 ? withSetPieces : plain;
 }
 
 // ------------------------------------------------------------------ risultato
@@ -342,8 +352,12 @@ function memberApprovedPushes(users: unknown): Push[] {
 // ------------------------------------------------------------------ Mondo Proclub
 
 async function videoProposedPushes(db: SupabaseClient, linkId: string): Promise<Push[]> {
+  // Verso i profili c'è più di un legame (chi propone e chi pubblica): va detto quale, altrimenti
+  // il database rifiuta la lettura. Lo controlla tools/db/test/funzioni_check.py.
   const { data: v } = await db
-    .from("shared_links").select("id, title, profiles(display_name)").eq("id", linkId).single();
+    .from("shared_links")
+    .select("id, title, profiles!shared_links_created_by_fkey(display_name)")
+    .eq("id", linkId).single();
   if (!v) return [];
   // deno-lint-ignore no-explicit-any
   const author = (v as any).profiles?.display_name ?? "Un giocatore";
@@ -405,10 +419,34 @@ async function newsPushes(db: SupabaseClient, newsId: number): Promise<Push[]> {
 
 // ------------------------------------------------------------------ chat
 
+// Le notifiche dei messaggi automatici (meta.type): titolo e pagina che aprono, se diversi
+// da canale e chat; `official` arriva anche a chi ha spento gli avvisi della chat, `silent`
+// non parte (chi deve saperlo riceve già la sua). Gli stessi tipi, con l'icona, sono
+// nell'app: lib/features/chat/system_messages.dart.
+const SYSTEM_PUSHES: Record<
+  string,
+  { title?: string; route?: string; official?: boolean; silent?: boolean }
+> = {
+  new_member: { official: true },
+  results_reminder: {
+    title: "🏁 Risultati di stasera",
+    route: "/partite?scheda=risultati",
+    official: true,
+  },
+  join_request: { title: "🙋 Richiesta d'ingresso", route: "/direttivo/rosa", official: true },
+  club_break: { title: "⏸️ Serate del club", route: "/partite", official: true },
+  // Spostata, oppure con un altro avversario o un'altra squadra: lo dice il testo.
+  event_moved: { title: "📅 Cambia una partita", route: "/partite", official: true },
+  event_cancelled: { title: "❌ Partita annullata", route: "/partite", official: true },
+  lobby_call: { silent: true },
+  late_change: { title: "🙅 Cambio di programma", route: "/presenze", official: true },
+  report: { title: "🚩 Segnalazione", route: "/direttivo/segnalazioni", official: true },
+};
+
 async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]> {
   const { data: msg } = await db
     .from("messages")
-    .select("id, kind, body, image_path, audio_path, meta, author_id, channel_id, channels(name, slug, team, direttivo_only), profiles(display_name)")
+    .select("id, kind, body, image_path, audio_path, meta, author_id, channel_id, channels!messages_channel_id_fkey(name, slug, team, direttivo_only), profiles!messages_author_id_fkey(display_name)")
     .eq("id", messageId).single();
   if (!msg) return [];
   // deno-lint-ignore no-explicit-any
@@ -426,13 +464,21 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
   const { data: mutes } = await db
     .from("channel_mutes").select("user_id").eq("channel_id", msg.channel_id);
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
+  // Chi ha bloccato l'autore non riceve i suoi messaggi; gli avvisi ufficiali sì.
+  if (msg.kind === "user" && msg.meta?.type !== "announcement" && msg.author_id) {
+    const { data: blocks } = await db
+      .from("member_blocks").select("blocker_id").eq("blocked_id", msg.author_id);
+    for (const b of blocks ?? []) muted.add(b.blocker_id);
+  }
+  // L'avviso di una segnalazione non arriva a chi è segnalato, se c'è un altro a cui tocca (0051).
+  if (msg.kind === "system" && msg.meta?.type === "report" && (members ?? []).length > 1) {
+    muted.add(msg.meta.member);
+  }
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
-  // I messaggi automatici li scrive solo il server (kind "system"): un giocatore che ne imita il
-  // tipo non ottiene il titolo ufficiale.
-  const auto = msg.kind === "system" ? msg.meta?.type : undefined;
-  const official = msg.meta?.type === "announcement" || auto === "new_member" ||
-    auto === "results_reminder" || auto === "join_request" || auto === "club_break";
+  const auto = msg.kind === "system" ? SYSTEM_PUSHES[msg.meta?.type] : undefined;
+  if (auto?.silent) return [];
+  const official = msg.meta?.type === "announcement" || auto?.official === true;
   const text = msg.meta?.type === "replay"
     ? `🎬 Nuovo schema con audio${msg.meta?.title ? `: ${msg.meta.title}` : ""}`
     : msg.meta?.type === "poll"
@@ -445,23 +491,13 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
       // I messaggi automatici contengono già il nome.
       title: msg.meta?.type === "announcement"
         ? `📣 Avviso del Direttivo · ${author}`
-        : auto === "results_reminder"
-        ? "🏁 Risultati di stasera"
-        : auto === "join_request"
-        ? "🙋 Richiesta d'ingresso"
-        : auto === "club_break"
-        ? "⏸️ Serate del club"
-        : msg.kind === "system" ? `#${channel?.name ?? "chat"}` : `#${channel?.name ?? "chat"} · ${author}`,
+        : msg.kind === "system"
+        ? auto?.title ?? `#${channel?.name ?? "chat"}`
+        : `#${channel?.name ?? "chat"} · ${author}`,
       body: text.length > 140 ? text.slice(0, 137) + "…" : text,
       // Il promemoria dei risultati porta dritto dove si inseriscono, la richiesta
       // d'ingresso dove si accetta.
-      route: auto === "results_reminder"
-        ? "/partite?scheda=risultati"
-        : auto === "join_request"
-        ? "/direttivo/rosa"
-        : auto === "club_break"
-        ? "/partite"
-        : `/chat/${channel?.slug ?? ""}`,
+      route: auto?.route ?? `/chat/${channel?.slug ?? ""}`,
       // L'id serve all'app aperta per non avvisare due volte (ha già il tempo reale).
       data: { channel: channel?.slug ?? "", message: msg.id },
       always: official,
@@ -519,7 +555,7 @@ async function specialCardsWeekPushes(db: SupabaseClient, matchId: string): Prom
 async function voiceRoomPushes(db: SupabaseClient, roomId: string): Promise<Push[]> {
   const { data: room } = await db
     .from("voice_rooms")
-    .select("id, channel_id, opened_by, channels(name, slug, team, direttivo_only), profiles(display_name)")
+    .select("id, channel_id, opened_by, channels!voice_rooms_channel_id_fkey(name, slug, team, direttivo_only), profiles!voice_rooms_opened_by_fkey(display_name)")
     .eq("id", roomId).single();
   if (!room) return [];
   // deno-lint-ignore no-explicit-any
@@ -536,6 +572,10 @@ async function voiceRoomPushes(db: SupabaseClient, roomId: string): Promise<Push
   const { data: mutes } = await db
     .from("channel_mutes").select("user_id").eq("channel_id", room.channel_id);
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
+  // Chi ha bloccato chi apre la stanza non riceve il suo invito, come per i messaggi.
+  const { data: blocks } = await db
+    .from("member_blocks").select("blocker_id").eq("blocked_id", room.opened_by);
+  for (const b of blocks ?? []) muted.add(b.blocker_id);
   return (members ?? [])
     .filter((m) => m.id !== room.opened_by && !muted.has(m.id))
     .map((m) => ({
@@ -549,16 +589,20 @@ async function voiceRoomPushes(db: SupabaseClient, roomId: string): Promise<Push
 
 // ------------------------------------------------------------------ pulizia dello Storage
 
-/// Rimuove i file in coda (storage_cleanup); le righe restano se la rimozione fallisce.
+/// Rimuove i file in coda (storage_cleanup); le righe restano se la rimozione fallisce. A gruppi
+/// di cento: i percorsi vanno nell'indirizzo della richiesta, che non può essere troppo lungo.
 async function cleanupStorage(db: SupabaseClient): Promise<number> {
-  const { data: rows } = await db.from("storage_cleanup").select("bucket, path").limit(500);
+  const { data: rows } = await db.from("storage_cleanup").select("bucket, path").limit(1000);
   let removed = 0;
   for (const bucket of new Set((rows ?? []).map((r) => r.bucket))) {
     const paths = (rows ?? []).filter((r) => r.bucket === bucket).map((r) => r.path);
-    const { error } = await db.storage.from(bucket).remove(paths);
-    if (error) continue;
-    await db.from("storage_cleanup").delete().eq("bucket", bucket).in("path", paths);
-    removed += paths.length;
+    for (let i = 0; i < paths.length; i += 100) {
+      const group = paths.slice(i, i + 100);
+      if ((await db.storage.from(bucket).remove(group)).error) continue;
+      const { error } = await db.from("storage_cleanup")
+        .delete().eq("bucket", bucket).in("path", group);
+      if (!error) removed += group.length;
+    }
   }
   return removed;
 }

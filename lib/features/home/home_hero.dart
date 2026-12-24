@@ -7,8 +7,10 @@ import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
 import '../../core/italian_time.dart';
 import '../../core/theme.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/scene.dart';
 import '../../shared/ui.dart';
+import '../carta/card_editor.dart';
 import '../carta/live_card.dart';
 import '../carta/mini_card.dart';
 import '../carte/special_cards_repository.dart';
@@ -56,8 +58,8 @@ class HomeHero extends ConsumerWidget {
           clipBehavior: Clip.none,
           children: [
             Positioned(
-              left: 0,
-              right: 0,
+              left: -ColumnSides.of(context),
+              right: -ColumnSides.of(context),
               top: 0,
               bottom: -_overlap,
               child: StadiumBackdrop(
@@ -94,8 +96,8 @@ class HomeHero extends ConsumerWidget {
     );
   }
 
-  /// Sotto il nome, una cosa sola: l'invito a mettere la foto a chi ha la carta grigia,
-  /// altrimenti la serie di serate di fila.
+  /// Sotto il nome, una cosa sola: l'invito a mettere la foto a chi ha la carta grigia, poi
+  /// a scrivere le statistiche, altrimenti la serie di serate di fila.
   Widget? _pill(
     BuildContext context,
     WidgetRef ref,
@@ -108,6 +110,14 @@ class HomeHero extends ConsumerWidget {
         label: 'Carica la foto',
         solid: true,
         onTap: () => changeMemberPhoto(context, ref, memberId: member.id),
+      );
+    }
+    if (member != null && !member.futStats.hasAnyFor(member.fieldPosition)) {
+      return HeroPill(
+        icon: Icons.style_rounded,
+        label: 'Completa la carta',
+        solid: true,
+        onTap: () => showCardEditor(context, member),
       );
     }
     if (streak >= 2) {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -44,13 +46,43 @@ class SectionLabel extends StatelessWidget {
       ),
     );
     if (trailing == null) return label;
-    return Row(
-      children: [
-        Expanded(child: label),
-        trailing!,
-      ],
+    // Su un telefono stretto o con il testo grande quello che sta a destra va sotto,
+    // invece di schiacciare il titolo.
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: 8,
+      overflowSpacing: 4,
+      children: [label, trailing!],
     );
   }
+}
+
+/// Medaglie e trofei uno accanto all'altro: tre per riga sui telefoni, fino a sei dove c'è
+/// posto, due quando con il testo grande i nomi si spezzerebbero.
+class MedalGrid extends StatelessWidget {
+  const MedalGrid({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // Lo spazio che serve alla parola più lunga ("settimana") in grassetto.
+      final word = MediaQuery.textScalerOf(context).scale(74);
+      final perRow = math.max(
+        2,
+        math.min(
+          (box.maxWidth / 110).floor().clamp(3, 6),
+          (box.maxWidth / word).floor(),
+        ),
+      );
+      return Wrap(
+        children: [
+          for (final c in children)
+            SizedBox(width: (box.maxWidth / perRow).floorToDouble(), child: c),
+        ],
+      );
+    },
+  );
 }
 
 /// Card del tema: superficie con bordo sottile; [important] = bordo oro
@@ -93,13 +125,52 @@ class AppCard extends StatelessWidget {
       ),
     );
     final content = Padding(padding: padding, child: child);
-    return Material(
+    final card = Material(
       color: color ?? (hero ? p.hero : p.surface),
       shape: shape,
       clipBehavior: Clip.antiAlias,
-      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      child: CustomPaint(
+        painter: p.isDark ? const _TopLight() : null,
+        child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      ),
+    );
+    if (p.isDark) return card;
+    return DecoratedBox(
+      decoration: ShapeDecoration(shape: shape, shadows: _shadows),
+      child: card,
     );
   }
+
+  /// Nel tema chiaro le schede si staccano dal fondo con un'ombra leggera.
+  static const _shadows = [
+    BoxShadow(color: Color(0x14000000), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 2, offset: Offset(0, 1)),
+  ];
+}
+
+/// Nel tema scuro la luce arriva dall'alto: un velo chiaro sul bordo superiore della scheda,
+/// appena percepibile.
+class _TopLight extends CustomPainter {
+  const _TopLight();
+
+  static const _height = 64.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = Rect.fromLTWH(0, 0, size.width, _height);
+    canvas.drawRect(
+      area,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x0CFFFFFF), Color(0x00FFFFFF)],
+        ).createShader(area),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TopLight old) => false;
 }
 
 /// Testo sopra una card "hero": sempre avorio, con l'oro per i numeri.
@@ -108,6 +179,13 @@ class HeroText {
   static const secondary = MilanacColors.ivoryMuted;
   static const accent = MilanacColors.goldLight;
 }
+
+/// Il pulsante pieno sopra una scena scura: oro anche nel tema chiaro, dove quello di
+/// serie è nero e non si vedrebbe.
+final heroButtonStyle = FilledButton.styleFrom(
+  backgroundColor: AppPalette.dark.accent,
+  foregroundColor: AppPalette.dark.onAccent,
+);
 
 /// Selettore a schede in stile nero oro (scheda attiva con la pillola dorata).
 class SegmentedTabs extends StatelessWidget {
@@ -182,8 +260,9 @@ class _Segment extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
           onTap: onTap,
-          child: SizedBox(
+          child: Container(
             height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -191,15 +270,20 @@ class _Segment extends StatelessWidget {
                   Icon(icon, size: 18, color: color),
                   const SizedBox(width: 6),
                 ],
+                // Intera anche con il testo grande: si stringe invece di tagliarsi.
                 Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 15,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 15,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -243,11 +327,12 @@ class FilterPill extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             // Larga quanto il testo anche dentro una Wrap.
             child: Center(
               widthFactor: 1,
+              heightFactor: 1,
               child: Text(
                 label,
                 style: TextStyle(
@@ -271,20 +356,22 @@ class CountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 22),
-    height: 22,
+    constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
     padding: const EdgeInsets.symmetric(horizontal: 6),
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
+    decoration: const ShapeDecoration(
       color: MilanacColors.gold,
-      borderRadius: BorderRadius.circular(11),
+      shape: StadiumBorder(),
     ),
-    child: Text(
-      count > 99 ? '99+' : '$count',
-      style: const TextStyle(
-        color: MilanacColors.ink,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: const TextStyle(
+          color: MilanacColors.ink,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     ),
   );

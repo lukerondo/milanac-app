@@ -337,6 +337,8 @@ class SupabaseFinto(BaseHTTPRequestHandler):
                 righe = [r for r in righe if r[colonna] is not None]
             elif condizione == "is.true":
                 righe = [r for r in righe if r[colonna] is True]
+            elif condizione.startswith("neq."):
+                righe = [r for r in righe if str(r[colonna]) != condizione[4:]]
             elif condizione.startswith("eq."):
                 righe = [r for r in righe if str(r[colonna]) == condizione[3:]]
             elif condizione.startswith("in."):
@@ -437,7 +439,7 @@ class SupabaseFinto(BaseHTTPRequestHandler):
             dati = self._corpo()
             if self.headers.get("Content-Type") not in ("image/jpeg", "image/png", "image/webp"):
                 self._rispondi(400, {"statusCode": "415", "error": "invalid_mime_type", "message": "mime"})
-            elif len(dati) > 5 * 1024 * 1024:
+            elif len(dati) > ritaglia.PESO_MAX:
                 self._rispondi(400, {"statusCode": "413", "error": "Payload too large", "message": "size"})
             elif percorso in cls.file:
                 self._rispondi(400, {"statusCode": "409", "error": "Duplicate", "message": "exists"})
@@ -465,8 +467,9 @@ class SupabaseFinto(BaseHTTPRequestHandler):
         self._rispondi(200, [{"name": p} for p in tolti])
 
 
-def profilo(id_: str, foto: str | None, ritaglio: str | None = None, attivo: bool = True) -> dict:
-    return {"id": id_, "active": attivo, "display_name": f"Nome di {id_[:4]}",
+def profilo(id_: str, foto: str | None, ritaglio: str | None = None, attivo: bool = True,
+            ruolo: str = "giocatore") -> dict:
+    return {"id": id_, "active": attivo, "club_role": ruolo, "display_name": f"Nome di {id_[:4]}",
             "avatar_path": foto, "avatar_cutout_path": ritaglio}
 
 
@@ -523,6 +526,8 @@ class InAttesaTest(ConSupabaseFinto):
             profilo("44444444-4444-4444-8444-444444444444", None),                                # senza foto
             profilo("55555555-5555-4555-8555-555555555555", "55555555-5555-4555-8555-555555555555/foto_1.jpg",
                     attivo=False),                                                                # non attivo
+            profilo("88888888-8888-4888-8888-888888888888", "88888888-8888-4888-8888-888888888888/foto_5.jpg",
+                    ruolo="pending"),                                                             # non accettato
             profilo("66666666-6666-4666-8666-666666666666", "66666666-6666-4666-8666-666666666666/foto_2.jpg",
                     ritaglio="66666666-6666-4666-8666-666666666666/ritaglio_3.webp"),             # già fatto
             profilo("77777777-7777-4777-8777-777777777777", "77777777-7777-4777-8777-777777777777/foto_4.jpg"),

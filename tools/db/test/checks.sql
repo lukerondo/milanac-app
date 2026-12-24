@@ -169,9 +169,9 @@ do $$ begin
     'approvazione del Direttivo';
 end $$;
 
--- Token dei dispositivi: ognuno solo i propri.
+-- Token dei dispositivi: ognuno solo i propri, e si salvano solo con la funzione.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-insert into device_tokens (token, user_id, platform) values ('tok-g', '00000000-0000-0000-0000-00000000000a', 'android');
+select register_device_token('tok-g', 'android');
 select pg_temp.expect_error(
   $q$insert into device_tokens (token, user_id) values ('tok-x', '00000000-0000-0000-0000-00000000000d')$q$,
   'row-level security');
@@ -807,9 +807,8 @@ do $$ begin
 end $$;
 select set_config('milanac.now', '', false);
 
--- Carte speciali: il portiere viene dalla formazione pubblicata; la blu elettrico è automatica
--- (tripletta; tre partite ufficiali di fila senza subire gol); le nero/oro le assegna il Direttivo,
--- una per reparto, con l'annuncio in Comunicazioni.
+-- Carte speciali: la blu elettrico è automatica (tripletta; tre partite ufficiali di fila senza
+-- subire gol); le nero/oro le assegna il Direttivo, una per reparto, con l'annuncio in Comunicazioni.
 reset role;
 select pg_temp.as_user(null);
 delete from net.calls;
@@ -819,12 +818,14 @@ update formation_slots set player_id = '00000000-0000-0000-0000-0000000000e2'
   where formation_id = '00000000-0000-0000-0000-0000000000f1' and slot_index = 0;
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
-insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against, scorers)
-values ('00000000-0000-0000-0000-0000000000b3', 'torneo', 'Lupi', now() + interval '2 days', 'milanac', 4, 0, 'Rossi (3), e1');
+-- Il portiere si sceglie a mano: la formazione non è stata pubblicata quel giorno (0048).
+insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against, scorers, goalkeeper_id)
+values ('00000000-0000-0000-0000-0000000000b3', 'torneo', 'Lupi', now() + interval '2 days', 'milanac', 4, 0, 'Rossi (3), e1',
+  '00000000-0000-0000-0000-0000000000e2');
 update matches set scorers = 'Rossi (3), e1 (1)' where id = '00000000-0000-0000-0000-0000000000b3';
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000b3')
-         = '00000000-0000-0000-0000-0000000000e2', 'portiere dalla formazione pubblicata';
+         = '00000000-0000-0000-0000-0000000000e2', 'portiere scelto dal Direttivo';
   assert (select count(*) from special_cards where match_id = '00000000-0000-0000-0000-0000000000b3'
           and kind = 'blu' and player_id = '00000000-0000-0000-0000-0000000000a1' and reparto = 'ATT'
           and bonus = 5 and reason = 'Tripletta contro Lupi') = 1, 'blu elettrico per la tripletta';
@@ -1533,7 +1534,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select save_formation(current_setting('test.formazione')::uuid, 'futuro', '4-4-2',
   '[{"slot_index": 0, "x": 0.5, "y": 0.9, "label": "POR", "player_id": "00000000-0000-0000-0000-0000000000a9"}]');
 insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against)
-values ('00000000-0000-0000-0000-0000000000d7', 'amichevole', 'Gatti', now() + interval '30 days', 'futuro', 1, 0);
+values ('00000000-0000-0000-0000-0000000000d7', 'amichevole', 'Gatti', now(), 'futuro', 1, 0);
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000d7')
          = '00000000-0000-0000-0000-0000000000e2', 'portiere della formazione pubblicata, non della bozza';
@@ -1550,7 +1551,7 @@ update formations set published_at = now() + interval '1 second',
   published_players = '{"1": "00000000-0000-0000-0000-0000000000e1"}'
   where id = current_setting('test.formazione')::uuid;
 insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against)
-values ('00000000-0000-0000-0000-0000000000d8', 'amichevole', 'Volpi', now() + interval '31 days', 'futuro', 2, 0);
+values ('00000000-0000-0000-0000-0000000000d8', 'amichevole', 'Volpi', now(), 'futuro', 2, 0);
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000d8') is null,
     'nessun portiere se nella formazione pubblicata il posto era vuoto';
@@ -1712,7 +1713,7 @@ update formations set published_at = now() + interval '2 minutes',
   where id = current_setting('test.formazione')::uuid;
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000ae';
 insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against)
-values ('00000000-0000-0000-0000-0000000000f9', 'amichevole', 'Puma', now() + interval '42 days', 'futuro', 2, 2);
+values ('00000000-0000-0000-0000-0000000000f9', 'amichevole', 'Puma', now(), 'futuro', 2, 2);
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000f9') is null,
     'risultato salvato senza portiere';
@@ -1807,8 +1808,10 @@ do $$ begin
   assert not exists (select 1 from profiles where id = '00000000-0000-0000-0000-0000000000ad'), 'profilo eliminato';
   assert (select count(*) from storage_cleanup
           where path = '00000000-0000-0000-0000-0000000000ad/foto.jpg') = 1, 'foto in coda per lo Storage';
+  -- Chi l'ha deciso, non il nome di chi se n'è andato (0053).
   assert (select count(*) from messages where meta->>'type' = 'account_deleted'
-          and body like 'Account di estraneo eliminato da %.') = 1, 'traccia nella Sala Direttivo';
+          and body like '% ha eliminato un''iscrizione mai completata.') = 1
+     and not exists (select 1 from messages where body like '%estraneo%'), 'traccia nella Sala Direttivo';
 end $$;
 
 -- Foto del profilo: il Direttivo può toglierla, un giocatore no.
@@ -2980,7 +2983,7 @@ do $$ begin
   assert not has_function_privilege('authenticated', 'public.signup_mode()', 'execute')
      and not has_function_privilege('authenticated', 'public.signup_origin()', 'execute')
      and not has_function_privilege('authenticated', 'public.signup_email_hash(text)', 'execute')
-     and not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text)', 'execute'),
+     and not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text, text)', 'execute'),
     'funzioni interne non chiamabili dalle app';
 end $$;
 
@@ -3238,8 +3241,8 @@ reset role;
 select pg_temp.as_user(null);
 delete from app_config where key = 'signup_mode';
 do $$ begin
-  assert not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text)', 'execute')
-     and has_function_privilege('authenticated', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text)', 'execute'),
+  assert not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text, text)', 'execute')
+     and has_function_privilege('authenticated', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text, text)', 'execute'),
     'la registrazione nuova: solo per chi è collegato';
   assert (select count(*) from pg_proc where proname = 'complete_registration') = 1,
     'una sola versione di complete_registration (le app di prima usano i valori predefiniti)';
@@ -3332,7 +3335,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000044a1');
 do $$ begin
   assert (select count(*) from events) >= 1, 'accettato, legge i dati del club';
 end $$;
--- Chi chiede il Direttivo ha dato la password del Direttivo: entra subito.
+-- Chi chiede il Direttivo, anche con la sua password, aspetta come gli altri (0052).
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
 do $$ begin
   assert complete_registration('Dario', 'Diretto', 1990, 'DIRETTO', null, array['milanac'], true, 'prova-test', array['capitano'], 'CC', 8, 'ps5', null, null, 75, null)
@@ -3340,7 +3343,15 @@ do $$ begin
 end $$;
 select accept_rules((select max(number) from rules_versions));
 do $$ begin
-  assert (select club_role from profiles where id = auth.uid()) = 'direttivo', 'entrato subito nel Direttivo';
+  assert (select club_role from profiles where id = auth.uid()) = 'pending', 'la password non basta: aspetta';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select approve_member('00000000-0000-0000-0000-0000000044a3');
+do $$ begin
+  assert (select club_role from profiles where id = '00000000-0000-0000-0000-0000000044a3') = 'direttivo',
+    'accettato, entra nel Direttivo';
+  assert (select direttivo_roles from profiles where id = '00000000-0000-0000-0000-0000000044a3') = array['capitano'],
+    'con il suo ruolo';
 end $$;
 -- Spenta dal Direttivo: si entra subito come prima.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
@@ -3745,3 +3756,14 @@ end $$;
 reset role;
 select pg_temp.as_user(null);
 select set_config('milanac.now', '', false);
+
+-- ================================================================ migrazioni più recenti
+-- Dalla 0046 in poi ogni migrazione ha i suoi controlli in un file con lo stesso numero.
+\ir checks/0046.sql
+\ir checks/0047.sql
+\ir checks/0048.sql
+\ir checks/0049.sql
+\ir checks/0050.sql
+\ir checks/0051.sql
+\ir checks/0052.sql
+\ir checks/0053.sql

@@ -1,0 +1,56 @@
+name: Copia dei dati
+
+# Il piano gratuito di Supabase non fa copie: ogni domenica notte tutte le tabelle finiscono in un
+# file cifrato (tools/db/backup.py), che resta 90 giorni in fondo alla pagina dell'esecuzione
+# (Artifacts). Il repository è pubblico, quindi anche il file: senza BACKUP_PASSWORD ci si ferma
+# prima di leggere i dati. Non modifica niente: si può lanciare quando si vuole. Lo chiamano anche
+# Azzeramento e Ripristino, prima di toccare i dati.
+# Secret: BACKUP_PASSWORD (almeno 16 caratteri, da tenere anche fuori da GitHub: senza, le copie non
+# si aprono più) e MILANACAPP o SUPABASE_ACCESS_TOKEN (token personale sbp_...).
+on:
+  schedule:
+    # Dopo le pulizie della notte (3:05 e 3:15), lontano dall'inizio dell'ora.
+    - cron: "41 4 * * 0"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  copia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copia cifrata
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.MILANACAPP }}
+        run: |
+          export SUPABASE_PROJECT_REF=$(python3 -c "import json,re;print(re.search(r'https://([a-z0-9]+)\.supabase\.co', json.load(open('env/prod.json'))['SUPABASE_URL']).group(1))")
+          python3 tools/db/backup.py "$RUNNER_TEMP/milanac.copia"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copia-dei-dati
+          path: ${{ runner.temp }}/milanac.copia
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+
+  # Dopo 60 giorni senza commit GitHub spegne i lavori a orario dei repository pubblici: si
+  # fermerebbero notizie, ritagli e questa copia. Riaccenderli ogni settimana fa ripartire il conto.
+  tieni-accesi:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for w in backup news ritagli; do
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$w.yml/enable" \
+              || echo "::warning::$w.yml forse non è più acceso: controllalo in Actions"
+          done

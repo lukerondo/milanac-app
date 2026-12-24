@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,28 +18,31 @@ import '../../core/clock.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/push/push_service.dart';
-import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/link_text.dart';
 import '../../shared/member_photo.dart';
+import '../../shared/rotation.dart';
 import '../../shared/sections.dart';
 import '../../shared/side_menu.dart';
 import '../../shared/ui.dart';
 import '../../shared/wide_layout.dart';
+import '../carta/carta_page.dart' show openPlayerCard;
 import '../carte/special_cards_repository.dart';
-import '../formazione/formazione_page.dart' show formationPath;
 import '../lavagna/board_model.dart';
 import '../lavagna/board_painter.dart';
 import '../lavagna/replay_pages.dart';
+import '../moderazione/report_sheet.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 import '../voce/voice_room_sheet.dart';
 import 'channel_messages.dart';
 import 'chat_desktop.dart';
 import 'chat_repository.dart';
+import 'system_messages.dart';
 import 'chat_widgets.dart';
 import 'emoji_picker.dart';
 import 'poll.dart';
@@ -49,11 +54,23 @@ import 'voice_recorder.dart';
 /// `/chat/<slug>`). Sui telefoni è a schermo intero; sugli schermi larghi sta accanto
 /// all'elenco dei canali, con il menu laterale sempre visibile.
 class ChannelPage extends ConsumerStatefulWidget {
-  const ChannelPage({super.key, required this.slug, this.openVoice = false});
+  const ChannelPage({
+    super.key,
+    required this.slug,
+    this.openVoice = false,
+    this.messageId,
+    this.jump,
+  });
   final String slug;
 
   /// Apre subito la stanza vocale (dalla notifica "stanza aperta").
   final bool openVoice;
+
+  /// Il messaggio su cui aprirsi (dalla ricerca o da una segnalazione).
+  final String? messageId;
+
+  /// Cambia a ogni scelta dalla ricerca accanto: si torna anche sullo stesso messaggio.
+  final Object? jump;
 
   static void _exit(BuildContext context) =>
       context.canPop() ? context.pop() : context.go('/chat');
@@ -91,6 +108,8 @@ class _ChannelPageState extends ConsumerState<ChannelPage> {
               key: ValueKey(channel.id),
               channel: channel,
               openVoice: widget.openVoice,
+              messageId: widget.messageId,
+              jump: widget.jump,
               embedded: wide,
               emojiOpen: _emojiOpen,
             )
@@ -189,11 +208,15 @@ class _ChannelView extends ConsumerStatefulWidget {
     super.key,
     required this.channel,
     required this.openVoice,
+    required this.messageId,
+    required this.jump,
     required this.embedded,
     required this.emojiOpen,
   });
   final Channel channel;
   final bool openVoice;
+  final String? messageId;
+  final Object? jump;
 
   /// Il selettore di emoji è aperto (lo chiude anche "indietro", dalla pagina).
   final ValueNotifier<bool> emojiOpen;
@@ -206,7 +229,10 @@ class _ChannelView extends ConsumerStatefulWidget {
 }
 
 class _ChannelViewState extends ConsumerState<_ChannelView> {
-  final _text = TextEditingController();
+  /// Riparte da quello che si stava scrivendo l'ultima volta.
+  late final _text = TextEditingController(
+    text: ref.read(chatDraftsProvider)[_channel.id],
+  );
   final _scroll = ScrollController();
   final _inputFocus = FocusNode(debugLabel: 'chat-messaggio');
 
@@ -224,9 +250,19 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
   late final AudioFocus _audioFocus;
   Uint8List? _image;
   ChatMessage? _replyTo;
-  bool _hasText = false;
+  late bool _hasText = _text.text.trim().isNotEmpty;
   bool _showJump = false;
   DateTime? _readUpTo;
+
+  /// Il messaggio a cui si sta andando ([_goTo]): la chiave dice quando la lista lo ha
+  /// disegnato.
+  ({String id, GlobalKey key})? _target;
+
+  /// Si caricano i messaggi precedenti per arrivarci.
+  bool _seeking = false;
+
+  /// Oltre queste pagine di messaggi precedenti si mostra il messaggio da solo.
+  static const _seekPages = 3;
 
   /// Ultima lettura prima di aprire il canale: sopra il primo messaggio arrivato dopo
   /// va il separatore "Nuovi messaggi".
@@ -268,6 +304,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
     widget.emojiOpen.addListener(_emojiChanged);
     PushService.instance.shouldShowInApp = _pushFilter;
     _text.addListener(() {
+      ref.read(chatDraftsProvider)[_channel.id] = _text.text;
       final has = _text.text.trim().isNotEmpty;
       if (has != _hasText) setState(() => _hasText = has);
     });
@@ -281,6 +318,23 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showVoiceRoom(context, _channel);
       });
+    }
+    final message = widget.messageId;
+    if (message != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(message));
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ChannelView old) {
+    super.didUpdateWidget(old);
+    // Schermi larghi: un altro messaggio trovato nello stesso canale.
+    final message = widget.messageId;
+    if (message != null &&
+        (message != old.messageId || widget.jump != old.jump)) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _goTo(message, fromBottom: true),
+      );
     }
   }
 
@@ -406,6 +460,13 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
 
   static const _maxMessageLength = 2000;
 
+  /// Risponde a [m]: si comincia subito a scrivere.
+  void _reply(ChatMessage m) {
+    setState(() => _replyTo = m);
+    if (_emojiOpen && !_onDesktop) widget.emojiOpen.value = false;
+    _inputFocus.requestFocus();
+  }
+
   /// Reagisce a [m] con [emoji] (null: toglie la propria reazione).
   Future<void> _react(ChatMessage m, String? emoji) async {
     Haptics.tap();
@@ -415,6 +476,132 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       _notice(friendlyError(e, action: 'Reazione non salvata'));
     }
   }
+
+  /// Va al messaggio [id] e lo fa lampeggiare. Se non è tra quelli caricati si provano
+  /// alcune pagine precedenti; oltre si mostra da solo, per intero, in un foglio.
+  /// Si cerca verso l'alto da dove si è (chi è citato viene sempre prima di chi cita),
+  /// o dal fondo con [fromBottom].
+  Future<void> _goTo(String id, {bool fromBottom = false}) async {
+    if (!mounted) return;
+    final provider = messagesProvider(_channel.id);
+    ChatMessage? loaded() =>
+        ref.read(provider).value?.messages.where((m) => m.id == id).firstOrNull;
+    // Pagina appena aperta: si aspetta che ci sia qualcosa da scorrere (vedi _messages).
+    if (ref.read(provider).value == null) {
+      try {
+        await ref.read(provider.future);
+      } catch (_) {
+        return; // Lo dice già la pagina, con "Riprova".
+      }
+    }
+    var blocked = const <String>{};
+    try {
+      blocked = await ref.read(blockedMembersProvider.future);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _seeking = true);
+    for (var page = 0; page < _seekPages && loaded() == null; page++) {
+      final history = ref.read(provider).value;
+      if (history == null || !history.hasMore || history.loadMoreFailed) break;
+      await _conversation.loadMore();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    ChatMessage? message = loaded();
+    final far = message == null;
+    try {
+      message ??= await ref.read(chatRepositoryProvider).message(id);
+    } catch (e) {
+      if (mounted) setState(() => _seeking = false);
+      _notice(friendlyError(e, action: 'Messaggio non caricato'));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _seeking = false);
+    if (message == null) {
+      _notice('Il messaggio non c\'è più.');
+    } else if (message.hiddenFor(blocked)) {
+      _notice('Il messaggio è di una persona che hai bloccato.');
+    } else if (far || !await _scrollTo(id, fromBottom: fromBottom)) {
+      if (mounted) _showWhole(message);
+    }
+  }
+
+  /// La lista disegna solo i messaggi intorno a quelli che si vedono: si sale di uno
+  /// schermo alla volta finché compare [id]. False se non lo si trova.
+  Future<bool> _scrollTo(String id, {required bool fromBottom}) async {
+    final key = GlobalKey();
+    setState(() => _target = (id: id, key: key));
+    // In cima ci si ferma un paio di fotogrammi: la misura della lista è una stima.
+    for (var top = 0; top < 3;) {
+      await WidgetsBinding.instance.endOfFrame;
+      // Pagina chiusa, o intanto si va a un altro messaggio.
+      if (!mounted || _target?.key != key) return true;
+      final spot = key.currentContext;
+      if (spot != null && spot.mounted) {
+        // Se si vede già tutto non ci si muove: basta il lampo.
+        final row = spot.findRenderObject()!;
+        final viewport = RenderAbstractViewport.of(row);
+        final low = viewport.getOffsetToReveal(row, 1).offset;
+        final high = viewport.getOffsetToReveal(row, 0).offset;
+        final now = _scroll.position.pixels;
+        if (now < low || now > high) {
+          await Scrollable.ensureVisible(
+            spot,
+            alignment: .5,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+        return true;
+      }
+      if (!_scroll.hasClients) {
+        top++;
+        continue;
+      }
+      final position = _scroll.position;
+      if (fromBottom) {
+        fromBottom = false;
+        position.jumpTo(0);
+        continue;
+      }
+      if (position.pixels >= position.maxScrollExtent) top++;
+      position.jumpTo(
+        math.min(
+          position.pixels + position.viewportDimension,
+          position.maxScrollExtent,
+        ),
+      );
+    }
+    return false;
+  }
+
+  /// Finito un vocale parte da solo quello subito dopo, se anche quello è un vocale.
+  void _playNext(String finished) {
+    final messages = ref.read(messagesProvider(_channel.id)).value?.messages;
+    final blocked = ref.read(blockedMembersProvider).value ?? const <String>{};
+    final shown = [
+      for (final m in messages ?? const <ChatMessage>[])
+        if (!m.hiddenFor(blocked)) m,
+    ];
+    // Dal più recente al più vecchio: quello dopo viene prima. Non trovarlo vuol dire
+    // che era di un altro canale, lasciato mentre suonava.
+    final at = shown.indexWhere((m) => m.id == finished);
+    if (at < 1) return;
+    final next = shown[at - 1];
+    if (next.audioPath == null || next.isReplay) return;
+    _toggleVoice(context, ref, next);
+  }
+
+  void _showWhole(ChatMessage message) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => _WholeMessage(message),
+  );
 
   void _jumpToBottom() {
     if (!_scroll.hasClients) return;
@@ -534,6 +721,21 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       _notice(
         'Il messaggio citato è stato eliminato: inviato senza citazione.',
       );
+    }
+    final refused = report.refused;
+    if (refused != null && _text.text.isEmpty && _image == null) {
+      // Riprovare uguale non serve: torna nella riga di scrittura, da correggere.
+      _conversation.discard(refused.id);
+      setState(() {
+        _text.text = refused.body!;
+        _image = refused.localImage;
+        _replyTo = ref
+            .read(messagesProvider(channel.id))
+            .value
+            ?.messages
+            .where((m) => m.id == refused.replyTo)
+            .firstOrNull;
+      });
     }
     if (error != null) {
       _notice(friendlyError(error, action: 'Messaggio non inviato'));
@@ -695,6 +897,9 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         _finishRecording(send: false);
       }
     });
+    ref.listen(voicePlayerProvider.select((s) => s.finished), (_, finished) {
+      if (finished != null) _playNext(finished);
+    });
     // Il messaggio a cui si sta rispondendo è stato eliminato: via la citazione.
     ref.listen(messagesProvider(channel.id), (_, next) {
       final reply = _replyTo;
@@ -702,6 +907,12 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       if (reply != null && deleted.contains(reply.id)) {
         setState(() => _replyTo = null);
         _notice('Il messaggio a cui rispondevi è stato eliminato.');
+      }
+    });
+    // Chi scriveva è stato bloccato: via anche la risposta a un suo messaggio.
+    ref.listen(blockedMembersProvider, (_, next) {
+      if (_replyTo?.hiddenFor(next.value ?? const {}) ?? false) {
+        setState(() => _replyTo = null);
       }
     });
     final muted =
@@ -716,6 +927,8 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
     final messages = Stack(
       children: [
         _messages(canWrite: canWrite),
+        if (_seeking)
+          const Positioned(top: 12, left: 0, right: 0, child: _SeekingNote()),
         if (_showJump)
           Positioned(
             right: 12,
@@ -849,6 +1062,8 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         m.id: m,
     };
     final provider = messagesProvider(c.id);
+    final blocks = ref.watch(blockedMembersProvider);
+    final blocked = blocks.value ?? const <String>{};
     // Anche se il tempo reale cade per un momento la conversazione resta (con la
     // striscia "Connessione persa"), senza perdere il punto in cui si era.
     return AsyncView<ChannelHistory>(
@@ -856,7 +1071,15 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       onRetry: () => ref.invalidate(provider),
       action: 'Messaggi non caricati',
       data: (history) {
-        final list = history.messages;
+        // Finché non si sa chi è bloccato non si mostra niente: i suoi messaggi
+        // comparirebbero per un attimo. Se l'elenco non arriva si legge lo stesso.
+        if (blocks.isLoading && !blocks.hasValue && !blocks.hasError) {
+          return const Center(child: GoldLoader());
+        }
+        final list = [
+          for (final m in history.messages)
+            if (!m.hiddenFor(blocked)) m,
+        ];
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           _markRead(history);
@@ -874,7 +1097,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
             ),
           );
         }
-        final byId = {for (final m in list) m.id: m};
+        final byId = {for (final m in history.messages) m.id: m};
         // Il primo messaggio nuovo: il più vecchio tra quelli (di altri) arrivati dopo
         // l'ultima lettura. I messaggi sono dal più recente al più vecchio. Se l'ultima
         // lettura è prima di tutti quelli caricati il separatore aspetta le pagine
@@ -883,8 +1106,8 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         final readBefore = _readBefore;
         if (readBefore != null &&
             (!history.hasMore ||
-                (list.isNotEmpty &&
-                    !list.last.createdAt.isAfter(readBefore)))) {
+                (history.messages.isNotEmpty &&
+                    !history.messages.last.createdAt.isAfter(readBefore)))) {
           for (var i = 0; i < list.length; i++) {
             if (!list[i].createdAt.isAfter(readBefore)) break;
             if (list[i].authorId != me?.id && !list[i].isLocal) firstNew = i;
@@ -924,49 +1147,74 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                   !older.isSystem &&
                   m.createdAt.difference(older.createdAt).inMinutes < 5;
               final mine = m.authorId == me?.id;
+              final author = members[m.authorId];
               final replyTo = m.replyTo;
               final openPoll =
                   m.isPoll && !m.isLocal && !(ChatPoll.of(m)?.closed ?? true);
+              final target = _target;
+              final Widget row = m.isSystem
+                  ? _SystemMessage(message: m)
+                  : _Bubble(
+                      message: m,
+                      author: author,
+                      authorName: nameOf(m.authorId),
+                      mine: mine,
+                      showAuthor: !sameAuthor,
+                      myId: me?.id,
+                      nameOf: quotedName,
+                      onReact: m.isLocal || me == null
+                          ? null
+                          : (emoji) => _react(m, emoji),
+                      quote: replyTo == null
+                          ? null
+                          : _Quote(
+                              messageId: replyTo,
+                              loaded: byId[replyTo],
+                              deleted: history.deleted.contains(replyTo),
+                              blocked: blocked,
+                              nameOf: quotedName,
+                              onTap: () => _goTo(replyTo),
+                            ),
+                      canDelete:
+                          !m.isLocal && (mine || (me?.isDirettivo ?? false)),
+                      onReply: canWrite ? () => _reply(m) : null,
+                      onDelete: () => _confirmDelete(m),
+                      // Di un altro, e con l'account: chi l'ha cancellato non si
+                      // può né segnalare né bloccare.
+                      onReport: mine || author == null
+                          ? null
+                          : () => showReport(
+                              this.context,
+                              memberId: author.id,
+                              name: author.displayName,
+                              message: m,
+                            ),
+                      onBlock: mine || author == null
+                          ? null
+                          : () => confirmBlock(
+                              this.context,
+                              memberId: author.id,
+                              name: author.displayName,
+                              message: m,
+                            ),
+                      onClosePoll:
+                          openPoll && (mine || (me?.isDirettivo ?? false))
+                          ? () => _closePoll(m)
+                          : null,
+                      onRetry: () => _retry(m),
+                      onDiscard: () =>
+                          ref.read(provider.notifier).discard(m.id),
+                    );
+              final swipe = canWrite && !m.isSystem && !m.isLocal
+                  ? _SwipeToReply(onReply: () => _reply(m), child: row)
+                  : row;
               return Column(
                 children: [
                   if (newDay) _DaySeparator(m.createdAt),
                   if (i == firstNew) const _NewMessagesSeparator(),
-                  m.isSystem
-                      ? _SystemMessage(message: m)
-                      : _Bubble(
-                          message: m,
-                          author: members[m.authorId],
-                          authorName: nameOf(m.authorId),
-                          mine: mine,
-                          showAuthor: !sameAuthor,
-                          myId: me?.id,
-                          nameOf: quotedName,
-                          onReact: m.isLocal || me == null
-                              ? null
-                              : (emoji) => _react(m, emoji),
-                          quote: replyTo == null
-                              ? null
-                              : _Quote(
-                                  messageId: replyTo,
-                                  loaded: byId[replyTo],
-                                  deleted: history.deleted.contains(replyTo),
-                                  nameOf: quotedName,
-                                ),
-                          canDelete:
-                              !m.isLocal &&
-                              (mine || (me?.isDirettivo ?? false)),
-                          onReply: canWrite
-                              ? () => setState(() => _replyTo = m)
-                              : null,
-                          onDelete: () => _confirmDelete(m),
-                          onClosePoll:
-                              openPoll && (mine || (me?.isDirettivo ?? false))
-                              ? () => _closePoll(m)
-                              : null,
-                          onRetry: () => _retry(m),
-                          onDiscard: () =>
-                              ref.read(provider.notifier).discard(m.id),
-                        ),
+                  target?.id == m.id
+                      ? _Flash(key: target!.key, child: swipe)
+                      : swipe,
                 ],
               );
             },
@@ -987,10 +1235,15 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       borderRadius: BorderRadius.circular(22),
       borderSide: BorderSide(color: color, width: 1.5),
     );
-    // Barra di scrittura della tavola 13: foto, "Scrivi un messaggio", microfono
-    // (tieni premuto) o invio.
+    final pollButton = IconButton(
+      tooltip: 'Crea un sondaggio',
+      onPressed: _createPoll,
+      icon: Icon(Icons.poll_rounded, size: 22, color: p.textSecondary),
+    );
+    // Barra di scrittura della tavola 13: foto, "Messaggio", microfono (tieni premuto) o
+    // invio.
     final bar = Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1046,7 +1299,6 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
               if (!_recording) ...[
                 IconButton(
                   tooltip: 'Aggiungi una foto',
-                  visualDensity: VisualDensity.compact,
                   onPressed: _pickImage,
                   icon: Icon(
                     Icons.image_rounded,
@@ -1054,16 +1306,15 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                     color: p.textSecondary,
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Crea un sondaggio',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _createPoll,
-                  icon: Icon(
-                    Icons.poll_rounded,
-                    size: 22,
-                    color: p.textSecondary,
+                // Mentre si scrive il sondaggio lascia il posto al testo.
+                if (MediaQuery.disableAnimationsOf(context))
+                  _hasText ? const SizedBox.shrink() : pollButton
+                else
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 150),
+                    alignment: Alignment.centerLeft,
+                    child: _hasText ? const SizedBox(height: 48) : pollButton,
                   ),
-                ),
               ],
               Expanded(
                 child: _recording
@@ -1071,62 +1322,72 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                         seconds: _recSeconds,
                         cancelling: _recCancel,
                       )
-                    : Semantics(
-                        label: 'Messaggio',
-                        child: Focus(
-                          // Con la tastiera del computer Invio manda il
-                          // messaggio e Maiusc+Invio va a capo.
-                          onKeyEvent: _enterSends,
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _inputFocus,
-                            // Sui telefoni la tastiera riprende il posto delle emoji.
-                            onTap: () {
-                              if (_emojiOpen && !_onDesktop) {
-                                widget.emojiOpen.value = false;
-                              }
-                            },
-                            minLines: 1,
-                            maxLines: 5,
-                            maxLength: _maxMessageLength,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: TextStyle(fontSize: 16, color: p.text),
-                            decoration: InputDecoration(
-                              hintText: 'Scrivi un messaggio',
-                              counterText: '',
-                              isDense: true,
-                              filled: true,
-                              fillColor: p.surfaceHigh,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 44,
-                                minHeight: 40,
-                              ),
-                              prefixIcon: IconButton(
-                                tooltip: _emojiOpen
-                                    ? 'Chiudi le emoji'
-                                    : 'Emoji',
-                                visualDensity: VisualDensity.compact,
-                                onPressed: _toggleEmoji,
-                                icon: Icon(
-                                  _emojiOpen && !_onDesktop
-                                      ? Icons.keyboard_rounded
-                                      : Icons.emoji_emotions_outlined,
-                                  size: 22,
-                                  color: _emojiOpen
-                                      ? p.accentText
-                                      : p.textSecondary,
+                    : Focus(
+                        // Con la tastiera del computer Invio manda il
+                        // messaggio e Maiusc+Invio va a capo.
+                        onKeyEvent: _enterSends,
+                        includeSemantics: false,
+                        child: TextField(
+                          controller: _text,
+                          focusNode: _inputFocus,
+                          // Sui telefoni la tastiera riprende il posto delle emoji.
+                          onTap: () {
+                            if (_emojiOpen && !_onDesktop) {
+                              widget.emojiOpen.value = false;
+                            }
+                          },
+                          minLines: 1,
+                          maxLines: 5,
+                          maxLength: _maxMessageLength,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: TextStyle(fontSize: 16, color: p.text),
+                          decoration: InputDecoration(
+                            // Sempre su una riga, più piccolo se non ci sta (320 px
+                            // con il testo grande). È anche il nome del campo per i
+                            // lettori di schermo.
+                            hint: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Messaggio',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: p.textDisabled,
                                 ),
                               ),
-                              border: pill(p.borderStrong),
-                              enabledBorder: pill(p.borderStrong),
-                              focusedBorder: pill(p.chipBorder),
                             ),
-                            onSubmitted: (_) => _send(),
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: p.surfaceHigh,
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              0,
+                              11,
+                              14,
+                              11,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            prefixIcon: IconButton(
+                              tooltip: _emojiOpen ? 'Chiudi le emoji' : 'Emoji',
+                              onPressed: _toggleEmoji,
+                              icon: Icon(
+                                _emojiOpen && !_onDesktop
+                                    ? Icons.keyboard_rounded
+                                    : Icons.emoji_emotions_outlined,
+                                size: 22,
+                                color: _emojiOpen
+                                    ? p.accentText
+                                    : p.textSecondary,
+                              ),
+                            ),
+                            border: pill(p.borderStrong),
+                            enabledBorder: pill(p.borderStrong),
+                            focusedBorder: pill(p.chipBorder),
                           ),
+                          onSubmitted: (_) => _send(),
                         ),
                       ),
               ),
@@ -1170,7 +1431,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         ],
       ),
     );
-    return DecoratedBox(
+    return WideBand(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),
@@ -1480,7 +1741,7 @@ class _ReadOnlyNote extends StatelessWidget {
         ],
       ),
     );
-    return DecoratedBox(
+    return WideBand(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),
@@ -1593,32 +1854,11 @@ class _SystemMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final type = message.systemType;
-    final gold = type == 'formation' || type == 'special_cards';
-    final icon = switch (type) {
-      'formation' => Icons.sports_soccer_rounded,
-      'special_cards' => Icons.military_tech_rounded,
-      'new_member' => Icons.person_add_alt_1_rounded,
-      'results_reminder' => Icons.scoreboard_rounded,
-      'join_request' => Icons.how_to_reg_rounded,
-      'club_break' => Icons.pause_circle_outline_rounded,
-      _ => Icons.info_rounded,
-    };
+    final kind = SystemMessageKind.of(message.systemType);
+    final gold = kind.gold;
     // Pagine dentro le schede, mentre la conversazione sta sopra: ci si va con go
     // (push farebbe una seconda copia delle schede).
-    final route = switch (type) {
-      // La formazione della squadra del messaggio (se manca, quella del giocatore).
-      'formation' => formationPath(Team.parse(message.meta['team'])),
-      'special_cards' => '/carte-speciali',
-      'new_member' => '/rosa',
-      // Promemoria del lunedì e del mercoledì: dritti ai risultati.
-      'results_reminder' => '/partite?scheda=risultati',
-      // Richiesta d'ingresso: dove si accetta o si rifiuta.
-      'join_request' => '/direttivo/rosa',
-      // Pausa del club: il calendario con i giorni.
-      'club_break' => '/partite',
-      _ => null,
-    };
+    final route = kind.route?.call(message.meta);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
       child: Center(
@@ -1637,7 +1877,7 @@ class _SystemMessage extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    icon,
+                    kind.icon,
                     size: 18,
                     color: gold ? p.accentText : p.textMuted,
                   ),
@@ -1681,6 +1921,8 @@ class _Bubble extends ConsumerWidget {
     this.myId,
     this.onReact,
     this.onClosePoll,
+    this.onReport,
+    this.onBlock,
     this.quote,
   });
   final ChatMessage message;
@@ -1702,6 +1944,11 @@ class _Bubble extends ConsumerWidget {
   /// Sondaggio aperto, di chi scrive (o per il Direttivo): "Chiudi il sondaggio".
   final VoidCallback? onClosePoll;
 
+  /// Messaggio di un altro membro: si segnala al Direttivo e si può bloccare chi l'ha
+  /// scritto.
+  final VoidCallback? onReport;
+  final VoidCallback? onBlock;
+
   /// Il messaggio citato (se risponde a un altro).
   final Widget? quote;
 
@@ -1721,64 +1968,85 @@ class _Bubble extends ConsumerWidget {
     final canCopy = message.hasText;
     final canRemove = failed || canDelete;
     final closePoll = onClosePoll;
+    final report = onReport;
+    final block = onBlock;
     if (!failed &&
         !canReply &&
         !canCopy &&
         !canRemove &&
         closePoll == null &&
+        report == null &&
         react == null) {
       return;
     }
     final mineNow = message.reactions[myId];
     final action = await showModalBottomSheet<String>(
       context: context,
+      // Alto quanto serve: con tutte le voci, su un telefono piccolo, il mezzo schermo di
+      // serie non basta.
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (react != null)
-              _QuickReactions(
-                selected: mineNow,
-                onPick: (emoji) => Navigator.pop(c, 'react:$emoji'),
-                onMore: () => Navigator.pop(c, 'react-more'),
-              ),
-            if (failed)
-              ListTile(
-                leading: const Icon(Icons.refresh_rounded),
-                title: const Text('Riprova'),
-                onTap: () => Navigator.pop(c, 'retry'),
-              ),
-            if (canReply)
-              ListTile(
-                leading: const Icon(Icons.reply_rounded),
-                title: const Text('Rispondi'),
-                onTap: () => Navigator.pop(c, 'reply'),
-              ),
-            if (canCopy)
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Copia testo'),
-                onTap: () => Navigator.pop(c, 'copy'),
-              ),
-            if (closePoll != null)
-              ListTile(
-                leading: const Icon(Icons.lock_rounded),
-                title: const Text('Chiudi il sondaggio'),
-                onTap: () => Navigator.pop(c, 'close-poll'),
-              ),
-            if (canRemove)
-              ListTile(
-                leading: Icon(
-                  Icons.delete_outline_rounded,
-                  color: c.pal.danger,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (react != null)
+                _QuickReactions(
+                  selected: mineNow,
+                  onPick: (emoji) => Navigator.pop(c, 'react:$emoji'),
+                  onMore: () => Navigator.pop(c, 'react-more'),
                 ),
-                title: Text(
-                  'Elimina messaggio',
-                  style: TextStyle(color: c.pal.danger),
+              if (failed)
+                ListTile(
+                  leading: const Icon(Icons.refresh_rounded),
+                  title: const Text('Riprova'),
+                  onTap: () => Navigator.pop(c, 'retry'),
                 ),
-                onTap: () => Navigator.pop(c, 'delete'),
-              ),
-          ],
+              if (canReply)
+                ListTile(
+                  leading: const Icon(Icons.reply_rounded),
+                  title: const Text('Rispondi'),
+                  onTap: () => Navigator.pop(c, 'reply'),
+                ),
+              if (canCopy)
+                ListTile(
+                  leading: const Icon(Icons.copy_rounded),
+                  title: const Text('Copia testo'),
+                  onTap: () => Navigator.pop(c, 'copy'),
+                ),
+              if (closePoll != null)
+                ListTile(
+                  leading: const Icon(Icons.lock_rounded),
+                  title: const Text('Chiudi il sondaggio'),
+                  onTap: () => Navigator.pop(c, 'close-poll'),
+                ),
+              if (report != null)
+                ListTile(
+                  leading: const Icon(Icons.flag_rounded),
+                  title: const Text('Segnala'),
+                  onTap: () => Navigator.pop(c, 'report'),
+                ),
+              if (block != null)
+                ListTile(
+                  leading: const Icon(Icons.block_rounded),
+                  title: Text('Blocca $authorName'),
+                  onTap: () => Navigator.pop(c, 'block'),
+                ),
+              if (canRemove)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: c.pal.danger,
+                  ),
+                  title: Text(
+                    'Elimina messaggio',
+                    style: TextStyle(color: c.pal.danger),
+                  ),
+                  onTap: () => Navigator.pop(c, 'delete'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1791,6 +2059,10 @@ class _Bubble extends ConsumerWidget {
         await Clipboard.setData(ClipboardData(text: message.body!));
       case 'close-poll':
         closePoll?.call();
+      case 'report':
+        report?.call();
+      case 'block':
+        block?.call();
       case 'delete':
         // Un messaggio non partito c'è solo qui: si toglie senza chiedere.
         failed ? onDiscard() : onDelete();
@@ -1904,10 +2176,13 @@ class _Bubble extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.pal;
+    final who = author;
     // Chi ha la carta speciale della settimana ha l'anello colorato sulla foto.
-    final special = author == null
+    final special = who == null
         ? null
-        : ref.watch(activeSpecialCardProvider(author!.id));
+        : ref.watch(activeSpecialCardProvider(who.id));
+    // Toccando la foto o il nome si apre la sua carta.
+    final openCard = who == null ? null : () => openPlayerCard(context, who.id);
     final screen = math.min(
       MediaQuery.sizeOf(context).width,
       ContentWidth.maxWidth,
@@ -1972,16 +2247,22 @@ class _Bubble extends ConsumerWidget {
                 ),
               ),
             if (showAuthor && !mine)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  authorName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: p.accentText,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // Il lettore di schermo ha già la foto, con lo stesso comando.
+                excludeFromSemantics: true,
+                onTap: openCard,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    authorName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.accentText,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
               ),
@@ -2035,7 +2316,6 @@ class _Bubble extends ConsumerWidget {
         ),
       ),
     );
-    final who = author;
     final Widget? face = mine || !showAuthor
         ? null
         : who == null
@@ -2062,10 +2342,23 @@ class _Bubble extends ConsumerWidget {
             : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (!mine) ...[
-            SizedBox(width: 32, child: face),
-            const SizedBox(width: 8),
-          ],
+          if (!mine)
+            Semantics(
+              container: true,
+              button: face != null && openCard != null,
+              label: face == null ? null : 'Carta di $authorName',
+              onTap: face == null ? null : openCard,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: face == null ? null : openCard,
+                // L'area da toccare è più grande della foto.
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 16, 8, 0),
+                  child: SizedBox(width: 32, child: face),
+                ),
+              ),
+            ),
           Flexible(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2272,11 +2565,19 @@ class _Quote extends ConsumerWidget {
     required this.messageId,
     required this.loaded,
     required this.deleted,
+    required this.blocked,
     required this.nameOf,
+    required this.onTap,
   });
   final String messageId;
   final ChatMessage? loaded;
   final bool deleted;
+
+  /// Va al messaggio citato.
+  final VoidCallback onTap;
+
+  /// Le persone bloccate: quello che scrivono non si legge nemmeno citato da altri.
+  final Set<String> blocked;
   final String Function(String? authorId) nameOf;
 
   @override
@@ -2291,34 +2592,231 @@ class _Quote extends ConsumerWidget {
         text = fetched.hasError ? 'Citazione non caricata' : '…';
       }
     }
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: p.surfaceHigher,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            quoted == null ? 'Messaggio precedente' : nameOf(quoted.authorId),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: p.text,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
+    if (quoted?.hiddenFor(blocked) ?? false) {
+      quoted = null;
+      text = 'Messaggio di una persona che hai bloccato';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Semantics(
+        container: true,
+        button: quoted != null,
+        hint: quoted == null ? null : 'Vai al messaggio',
+        child: Material(
+          color: p.surfaceHigher,
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            // Eliminato o di una persona bloccata: non c'è niente da vedere.
+            onTap: quoted == null ? null : onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    quoted == null
+                        ? 'Messaggio precedente'
+                        : nameOf(quoted.authorId),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  Text(
+                    quoted?.summary ?? text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: p.textSecondary, fontSize: 14),
+                  ),
+                ],
+              ),
             ),
           ),
-          Text(
-            quoted?.summary ?? text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: p.textSecondary, fontSize: 14),
+        ),
+      ),
+    );
+  }
+}
+
+/// Trascinando un messaggio verso destra si risponde, come nelle altre chat: segue il
+/// dito e, quando basta, una vibrazione leggera dice che si può lasciare.
+class _SwipeToReply extends StatefulWidget {
+  const _SwipeToReply({required this.onReply, required this.child});
+  final VoidCallback onReply;
+  final Widget child;
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply> {
+  static const _enough = 56.0;
+  static const _most = 72.0;
+  double _moved = 0;
+  bool _dragging = false;
+
+  /// La risposta al messaggio preso: se intanto ne arriva uno nuovo le righe della lista
+  /// scorrono di un posto, e qui sotto ce n'è un altro.
+  VoidCallback? _reply;
+
+  void _move(DragUpdateDetails d) {
+    final before = _moved;
+    setState(() {
+      _dragging = true;
+      _moved = (_moved + d.delta.dx).clamp(0.0, _most);
+    });
+    if (before < _enough && _moved >= _enough) Haptics.tap();
+  }
+
+  void _release({bool reply = false}) {
+    setState(() {
+      _dragging = false;
+      _moved = 0;
+    });
+    if (reply) _reply?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    // Con il mouse c'è il menu del tasto destro; con il lettore di schermo quello della
+    // pressione lunga.
+    supportedDevices: const {PointerDeviceKind.touch},
+    excludeFromSemantics: true,
+    onHorizontalDragStart: (_) => _reply = widget.onReply,
+    onHorizontalDragUpdate: _move,
+    onHorizontalDragEnd: (_) => _release(reply: _moved >= _enough),
+    onHorizontalDragCancel: _release,
+    child: Stack(
+      children: [
+        if (_moved > 0)
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Opacity(
+                opacity: math.min(1, _moved / _enough),
+                child: Icon(Icons.reply_rounded, color: context.pal.accentText),
+              ),
+            ),
           ),
-        ],
+        AnimatedContainer(
+          duration: _dragging || MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          transform: Matrix4.translationValues(_moved, 0, 0),
+          child: widget.child,
+        ),
+      ],
+    ),
+  );
+}
+
+/// Lampo d'oro sul messaggio a cui si è appena arrivati.
+class _Flash extends StatelessWidget {
+  const _Flash({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = context.pal.accent;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: .28, end: 0),
+      duration: const Duration(milliseconds: 1500),
+      // Con il movimento ridotto non sfuma: resta un momento e poi sparisce.
+      curve: MediaQuery.disableAnimationsOf(context)
+          ? const Threshold(.9)
+          : Curves.easeInCubic,
+      builder: (_, alpha, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: gold.withValues(alpha: alpha),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: child,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// In cima alla conversazione mentre si caricano i messaggi precedenti per arrivare a
+/// uno di loro.
+class _SeekingNote extends StatelessWidget {
+  const _SeekingNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: p.surfaceHigher,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: p.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(width: 18, height: 18, child: GoldLoader(size: 18)),
+            const SizedBox(width: 10),
+            Text(
+              'Cerco il messaggio…',
+              style: TextStyle(fontSize: 14, color: p.text),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Un messaggio troppo vecchio per arrivarci scorrendo: per intero, in un foglio.
+class _WholeMessage extends ConsumerWidget {
+  const _WholeMessage(this.message);
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(currentUserIdProvider);
+    final members = {
+      for (final m in ref.watch(rosaProvider).value ?? const <Member>[])
+        m.id: m,
+    };
+    String nameOf(String? id) =>
+        id != null && id == me ? 'Tu' : members[id]?.displayName ?? 'Ex membro';
+    void nothing() {}
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _DaySeparator(message.createdAt),
+            if (message.isSystem)
+              _SystemMessage(message: message)
+            else
+              _Bubble(
+                message: message,
+                author: members[message.authorId],
+                authorName: nameOf(message.authorId),
+                mine: message.authorId == me,
+                showAuthor: true,
+                myId: me,
+                nameOf: nameOf,
+                // Qui si legge soltanto: per rispondere si torna alla conversazione.
+                canDelete: false,
+                onReply: null,
+                onDelete: nothing,
+                onRetry: nothing,
+                onDiscard: nothing,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -2488,40 +2986,44 @@ class _ExpiredChip extends StatelessWidget {
   }
 }
 
+/// Ascolta il vocale di [message], lo mette in pausa o lo riprende.
+Future<void> _toggleVoice(
+  BuildContext context,
+  WidgetRef ref,
+  ChatMessage message,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final player = ref.read(voicePlayerProvider.notifier);
+  void notice(String text) =>
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+  final path = message.audioPath;
+  if (path == null && message.isLocal) {
+    notice('Il vocale si ascolta appena è inviato.');
+    return;
+  }
+  try {
+    // Il link firmato serve solo per caricare il vocale, e resta in memoria: pausa e
+    // ripresa di quello già nel lettore non lo chiedono (vanno anche senza rete).
+    await player.toggle(message.id, () async {
+      final url = path == null
+          ? ''
+          : await ref.read(chatAudioUrlProvider(path).future);
+      if (url.isEmpty) {
+        throw const AppError('Vocale non disponibile nella demo.');
+      }
+      return url;
+    });
+  } catch (e) {
+    // Il lettore è tornato libero: toccando di nuovo si riprova.
+    notice(friendlyError(e, action: 'Vocale non disponibile'));
+  }
+}
+
 /// Messaggio vocale: ascolta/pausa, forma d'onda (oro fin dove si è ascoltato) e
 /// durata.
 class _VoiceBubble extends ConsumerWidget {
   const _VoiceBubble({required this.message});
   final ChatMessage message;
-
-  Future<void> _toggle(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final player = ref.read(voicePlayerProvider.notifier);
-    void notice(String text) =>
-        messenger.showSnackBar(SnackBar(content: Text(text)));
-    final path = message.audioPath;
-    if (path == null && message.isLocal) {
-      notice('Il vocale si ascolta appena è inviato.');
-      return;
-    }
-    try {
-      // Il link firmato serve solo per caricare il vocale, e resta in memoria:
-      // pausa e ripresa di quello già nel lettore non lo chiedono (vanno anche
-      // senza rete).
-      await player.toggle(message.id, () async {
-        final url = path == null
-            ? ''
-            : await ref.read(chatAudioUrlProvider(path).future);
-        if (url.isEmpty) {
-          throw const AppError('Vocale non disponibile nella demo.');
-        }
-        return url;
-      });
-    } catch (e) {
-      // Il lettore è tornato libero: toccando di nuovo si riprova.
-      notice(friendlyError(e, action: 'Vocale non disponibile'));
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2532,8 +3034,20 @@ class _VoiceBubble extends ConsumerWidget {
     );
     final playing = state?.playing ?? false;
     final loading = state?.loading ?? false;
-    final total = message.durationS ?? state?.duration?.inSeconds ?? 0;
-    final shown = state == null ? total : state.position.inSeconds;
+    // Se il lettore non sa quanto dura (nel browser capita) vale quello che dice il
+    // messaggio.
+    final total = state?.duration ?? Duration(seconds: message.durationS ?? 0);
+    final wave = CustomPaint(
+      size: const Size(double.infinity, 28),
+      painter: _Waveform(
+        seed: message.id.codeUnits.fold(7, (h, c) => (h * 31 + c) % 2147483647),
+        progress: state == null || total == Duration.zero
+            ? 0
+            : state.position.inMilliseconds / total.inMilliseconds,
+        played: p.accentText,
+        idle: p.isDark ? p.outline : p.textDisabled,
+      ),
+    );
     return SizedBox(
       width: 206,
       child: Row(
@@ -2551,7 +3065,7 @@ class _VoiceBubble extends ConsumerWidget {
               fixedSize: const Size(40, 40),
               padding: EdgeInsets.zero,
             ),
-            onPressed: () => _toggle(context, ref),
+            onPressed: () => _toggleVoice(context, ref, message),
             icon: loading
                 ? SizedBox(
                     width: 18,
@@ -2563,35 +3077,114 @@ class _VoiceBubble extends ConsumerWidget {
                     size: 22,
                   ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           Expanded(
-            child: ExcludeSemantics(
-              child: SizedBox(
-                height: 28,
-                child: CustomPaint(
-                  painter: _Waveform(
-                    seed: message.id.codeUnits.fold(
-                      7,
-                      (h, c) => (h * 31 + c) % 2147483647,
-                    ),
-                    progress: state?.progress ?? 0,
-                    played: p.accentText,
-                    idle: p.isDark ? p.outline : p.textDisabled,
+            child: state == null || loading
+                ? ExcludeSemantics(child: wave)
+                : _VoiceTrack(
+                    position: state.position,
+                    total: total,
+                    wave: wave,
                   ),
-                ),
-              ),
-            ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
+          // Fermo, quanto dura; mentre si ascolta, la velocità. Lo spazio è lo stesso:
+          // l'onda non cambia larghezza.
           SizedBox(
-            width: 34,
-            child: Text(
-              formatSeconds(shown),
-              textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 13, color: p.textMuted),
-            ),
+            width: 48,
+            child: state == null || loading
+                ? Text(
+                    formatSeconds(message.durationS ?? total.inSeconds),
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 13, color: p.textMuted),
+                  )
+                : const _SpeedButton(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Il vocale che si sta ascoltando: l'onda, che si tocca per saltare in un altro punto
+/// (senza trascinare: il dito che scorre muove la conversazione), e sotto a che punto si è.
+class _VoiceTrack extends ConsumerWidget {
+  const _VoiceTrack({
+    required this.position,
+    required this.total,
+    required this.wave,
+  });
+  final Duration position;
+  final Duration total;
+  final Widget wave;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void seek(Duration to) => ref.read(voicePlayerProvider.notifier).seek(to);
+    // Con il lettore di schermo si va avanti e indietro di cinque secondi.
+    const step = Duration(seconds: 5);
+    final ahead = position + step < total ? position + step : total;
+    final back = position > step ? position - step : Duration.zero;
+    String at(Duration d) => formatSeconds(d.inSeconds);
+    return Semantics(
+      container: true,
+      slider: true,
+      label: 'Punto del vocale',
+      value: '${at(position)} di ${at(total)}',
+      increasedValue: at(ahead),
+      decreasedValue: at(back),
+      onIncrease: () => seek(ahead),
+      onDecrease: () => seek(back),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) =>
+            seek(total * (d.localPosition.dx / context.size!.width)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            wave,
+            Text(
+              at(position),
+              style: TextStyle(fontSize: 12, color: context.pal.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "1x", "1,5x", "2x": un tocco passa alla velocità seguente.
+class _SpeedButton extends ConsumerWidget {
+  const _SpeedButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.pal;
+    final label = formatSpeed(ref.watch(voiceSpeedProvider));
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Velocità $label',
+      excludeSemantics: true,
+      onTap: () => ref.read(voiceSpeedProvider.notifier).next(),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(44, 28),
+          backgroundColor: p.surfaceHigher,
+          foregroundColor: p.text,
+          side: BorderSide(color: p.borderStrong),
+          shape: const StadiumBorder(),
+        ),
+        onPressed: () => ref.read(voiceSpeedProvider.notifier).next(),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
       ),
     );
   }
@@ -2680,7 +3273,8 @@ class _ChatImageState extends ConsumerState<_ChatImage> {
       (widget.width * MediaQuery.devicePixelRatioOf(context)).round(),
     );
     final Widget image;
-    final Widget full;
+    // null finché la foto non c'è: aperta allora resterebbe una pagina vuota.
+    Widget? full;
     if (local != null) {
       image = Image.memory(local, fit: BoxFit.cover, cacheWidth: cacheWidth);
       full = Image.memory(local);
@@ -2695,36 +3289,117 @@ class _ChatImageState extends ConsumerState<_ChatImage> {
           cacheWidth: cacheWidth,
           errorBuilder: (_, _, _) => _unavailable(path),
         );
-        // Se quella intera non arriva resta quella della bolla.
-        full = Image.network(url, errorBuilder: (_, _, _) => image);
+        // Finché arriva quella intera (o se non arriva) si vede quella della bolla.
+        full = Image.network(
+          url,
+          loadingBuilder: (_, child, progress) =>
+              progress == null ? child : image,
+          errorBuilder: (_, _, _) => image,
+        );
       } else {
-        full = image = link.hasError
+        image = link.hasError
             ? _unavailable(path)
             : const SizedBox(height: 160, child: Center(child: GoldLoader()));
       }
     }
-    return GestureDetector(
-      onTap: () => Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute(
-          builder: (_) => Scaffold(
-            backgroundColor: MilanacColors.black,
-            appBar: AppBar(backgroundColor: MilanacColors.black),
-            body: Center(child: InteractiveViewer(maxScale: 5, child: full)),
-          ),
-        ),
-      ),
-      child: SizedBox(
-        width: widget.width,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 260),
-            child: image,
+    final photo = full;
+    return Semantics(
+      container: true,
+      button: photo != null,
+      label: photo == null ? null : 'Foto',
+      hint: photo == null ? null : 'Apri a tutto schermo',
+      child: GestureDetector(
+        onTap: photo == null
+            ? null
+            : () => Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute(
+                  fullscreenDialog: true,
+                  builder: (_) => _PhotoPage(photo: photo),
+                ),
+              ),
+        child: SizedBox(
+          width: widget.width,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: image,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Una foto a tutto schermo, su fondo nero: si ingrandisce con due dita, con due tocchi
+/// o con la rotella del mouse.
+class _PhotoPage extends StatefulWidget {
+  const _PhotoPage({required this.photo});
+  final Widget photo;
+
+  @override
+  State<_PhotoPage> createState() => _PhotoPageState();
+}
+
+class _PhotoPageState extends State<_PhotoPage> with RotatesOnPhones {
+  final _zoom = TransformationController();
+  var _tapped = Offset.zero;
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  /// Due tocchi: ingrandisce il punto toccato, o torna alla foto intera.
+  void _toggleZoom() {
+    const scale = 2.5;
+    _zoom.value = _zoom.value.getMaxScaleOnAxis() > 1.01
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+            ..translateByDouble(
+              -_tapped.dx * (scale - 1),
+              -_tapped.dy * (scale - 1),
+              0,
+              1,
+            )
+            ..scaleByDouble(scale, scale, 1, 1));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: MilanacColors.black,
+    // La foto usa tutto lo schermo, anche dietro alla barra.
+    extendBodyBehindAppBar: true,
+    appBar: AppBar(
+      forceMaterialTransparency: true,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      automaticallyImplyLeading: false,
+      leading: Center(
+        child: IconButton(
+          tooltip: 'Chiudi la foto',
+          style: IconButton.styleFrom(
+            backgroundColor: MilanacColors.black.withValues(alpha: .6),
+            foregroundColor: MilanacColors.ivory,
+          ),
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ),
+    ),
+    body: GestureDetector(
+      onDoubleTapDown: (d) => _tapped = d.localPosition,
+      onDoubleTap: _toggleZoom,
+      child: InteractiveViewer(
+        transformationController: _zoom,
+        maxScale: 5,
+        // Grande quanto lo schermo: ingrandendo si usa tutto, non solo il riquadro
+        // della foto.
+        child: Center(child: widget.photo),
+      ),
+    ),
+  );
 }
 
 /// Al posto di una foto che non si carica.

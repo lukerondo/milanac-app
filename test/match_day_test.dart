@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/italian_time.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
+import 'package:milanac/features/presenze/attendance_repository.dart';
 
 import 'home_test.dart' show startAppAt, todayInItalyAt;
 
@@ -104,6 +105,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(copied, ['MILANAC21']);
     expect(find.text('Codice del party copiato.'), findsOneWidget);
+  });
+
+  testWidgets('Match Day: finché nessuno ha detto di esserci lo si legge', (
+    tester,
+  ) async {
+    final now = todayInItalyAt(12);
+    final container = await startAppAt(
+      tester,
+      now,
+      overrides: [
+        attendanceProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+    );
+    await _matchToday(container, now);
+    await tester.pumpAndSettle();
+    expect(find.text('PRONTI'), findsOneWidget);
+    expect(find.text('Ancora nessuno.'), findsOneWidget);
   });
 
   testWidgets("Match Day: in corso dal calcio d'inizio", (tester) async {

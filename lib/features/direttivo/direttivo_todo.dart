@@ -11,9 +11,11 @@ import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../formazione/formation_repository.dart';
+import '../moderazione/moderation_repository.dart' show openReportsProvider;
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
 import '../presenze/evening.dart';
+import '../risultati/event_results.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 
@@ -23,6 +25,8 @@ import '../rosa/rosa_repository.dart';
 class DirettivoTodo {
   const DirettivoTodo({
     this.requests = 0,
+    this.reports = 0,
+    this.results = const [],
     this.missing,
     this.noEvening = false,
     this.paused = false,
@@ -34,6 +38,12 @@ class DirettivoTodo {
   /// Chi ha chiesto di entrare e aspetta una risposta.
   final int requests;
 
+  /// Messaggi e persone segnalati, da decidere.
+  final int reports;
+
+  /// Le partite giocate ancora senza risultato ("vs Real Prova"), dalla più recente.
+  final List<String> results;
+
   /// Chi non ha ancora risposto per stasera (null = dati non arrivati).
   final int? missing;
 
@@ -43,8 +53,8 @@ class DirettivoTodo {
   /// Stasera il club è in pausa.
   final bool paused;
 
-  /// Formazioni di stasera da pubblicare (null = dati non arrivati).
-  final int? toPublish;
+  /// Le squadre con la formazione di stasera da pubblicare (null = dati non arrivati).
+  final List<Team>? toPublish;
 
   /// Video proposti dai giocatori.
   final int proposals;
@@ -55,8 +65,10 @@ class DirettivoTodo {
   /// Quante voci hanno qualcosa da fare.
   int get open => [
     requests,
+    reports,
+    results.length,
     missing ?? 0,
-    toPublish ?? 0,
+    toPublish?.length ?? 0,
     proposals,
     holiday == null ? 0 : 1,
   ].where((n) => n > 0).length;
@@ -69,12 +81,18 @@ class DirettivoTodo {
         requests == 1
             ? "1 richiesta d'ingresso"
             : "$requests richieste d'ingresso",
+      if (reports > 0)
+        reports == 1 ? '1 segnalazione' : '$reports segnalazioni',
+      if (results.isNotEmpty)
+        results.length == 1
+            ? 'Risultato ${results.single}'
+            : '${results.length} risultati da inserire',
       if (holiday != null) '${holiday!.name}: si gioca?',
       if ((missing ?? 0) > 0) '$missing senza risposta',
-      if ((toPublish ?? 0) > 0)
-        toPublish == 1
-            ? '1 formazione da pubblicare'
-            : '$toPublish formazioni da pubblicare',
+      if (toPublish case final teams? when teams.isNotEmpty)
+        teams.length == 1
+            ? 'Formazione del ${teams.single.short} da pubblicare'
+            : '${teams.length} formazioni da pubblicare',
       if (proposals > 0)
         proposals == 1 ? '1 video proposto' : '$proposals video proposti',
     ];
@@ -87,20 +105,24 @@ class DirettivoTodo {
   bool operator ==(Object other) =>
       other is DirettivoTodo &&
       other.requests == requests &&
+      other.reports == reports &&
+      listEquals(other.results, results) &&
       other.missing == missing &&
       other.noEvening == noEvening &&
       other.paused == paused &&
-      other.toPublish == toPublish &&
+      listEquals(other.toPublish, toPublish) &&
       other.proposals == proposals &&
       other.holiday == holiday;
 
   @override
   int get hashCode => Object.hash(
     requests,
+    reports,
+    Object.hashAll(results),
     missing,
     noEvening,
     paused,
-    toPublish,
+    toPublish == null ? null : Object.hashAll(toPublish!),
     proposals,
     holiday,
   );
@@ -139,6 +161,10 @@ final direttivoTodoProvider = Provider<DirettivoTodo>((ref) {
   };
   return DirettivoTodo(
     requests: ref.watch(entryRequestsProvider),
+    reports: ref.watch(openReportsProvider),
+    results: [
+      for (final e in ref.watch(missingResultsProvider)) eventVersus(e),
+    ],
     // Finché i dati non arrivano i numeri restano vuoti (non "tutti senza risposta").
     missing: all == null || attendance == null
         ? null
@@ -156,20 +182,15 @@ final direttivoTodoProvider = Provider<DirettivoTodo>((ref) {
     // Solo le squadre che stasera hanno la serata (nel fine settimana: una partita).
     toPublish: formations.containsValue(null)
         ? null
-        : formations.entries
-              .where(
-                (e) =>
-                    eveningEvent(
-                      events,
-                      today,
-                      breaks: breaks,
-                      teams: {e.key},
-                    ) !=
-                    null,
-              )
-              .map((e) => e.value!)
-              .where((f) => !f.isPublishedOn(today) || f.hasUnpublishedChanges)
-              .length,
+        : [
+            for (final MapEntry(key: team, value: formation)
+                in formations.entries)
+              if (eveningEvent(events, today, breaks: breaks, teams: {team}) !=
+                      null &&
+                  (!formation!.isPublishedOn(today) ||
+                      formation.hasUnpublishedChanges))
+                team,
+          ],
     proposals:
         (ref.watch(sharedLinksProvider(LinkCategory.video)).value ??
                 const <SharedLink>[])

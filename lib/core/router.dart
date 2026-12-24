@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,10 +19,13 @@ import '../features/impostazioni/impostazioni_page.dart';
 import '../features/intro/intro_page.dart';
 import '../features/intro/intro_state.dart';
 import '../features/lavagna/board_page.dart';
+import '../features/moderazione/reports_page.dart';
 import '../features/mondo/mondo_page.dart';
 import '../features/partite/partite_page.dart';
 import '../features/musica/musica_page.dart';
+import '../features/novita/startup_sheets.dart';
 import '../features/presenze/presenze_page.dart';
+import '../features/privacy/privacy_page.dart';
 import '../features/profilo/profilo_page.dart';
 import '../features/regolamento/regolamento_page.dart';
 import '../features/regolamento/rules_accept_page.dart';
@@ -33,10 +38,14 @@ import '../features/tattiche/tattiche_page.dart';
 import '../shared/app_shell.dart';
 import '../shared/offline_page.dart';
 import '../shared/sections.dart';
+import '../shared/update_page.dart';
 import '../shared/wide_layout.dart';
+import 'app_version.dart';
 import 'auth/profile.dart';
 import 'auth/providers.dart';
 import 'config.dart';
+import 'push/open_route.dart';
+import 'push/push_service.dart';
 
 /// Pagine "di servizio" fuori dall'app: da lì, chi ha finito torna alla Home.
 const gatePaths = {
@@ -50,6 +59,10 @@ const gatePaths = {
   '/nuova-password',
 };
 
+/// Pagine che si leggono anche senza account (gli store chiedono di poterle aprire da un
+/// indirizzo): nessuna porta, nemmeno l'intro.
+const publicPaths = {'/privacy', '/termini'};
+
 /// Vecchi indirizzi (notifiche già inviate, link salvati) → dove stanno adesso.
 const _movedPaths = {
   '/calendario': '/partite?scheda=calendario',
@@ -58,17 +71,51 @@ const _movedPaths = {
   '/carta': '/profilo',
 };
 
-/// Sezione chiesta (es. da una notifica) mentre l'intro era ancora in corso:
-/// viene aperta appena l'intro finisce.
+/// Sezione chiesta (da una notifica o da un link) mentre davanti c'era ancora una porta
+/// ([gatePaths]: l'intro, l'accesso, il regolamento): si apre appena è passata. Se l'app si è
+/// aperta toccando una notifica c'è già dal primo momento.
 final pendingRouteProvider = NotifierProvider<PendingRoute, String?>(
   PendingRoute.new,
 );
 
 class PendingRoute extends Notifier<String?> {
+  /// Il valore buono. Il router lo cambia anche mentre si costruisce la prima pagina (app
+  /// aperta da un link), quando lo stato di un provider non si può toccare: quello segue
+  /// subito dopo.
+  String? _route;
+
   @override
-  String? build() => null;
-  void set(String? route) => state = route;
+  String? build() => _route = PushService.instance.takeLaunchRoute();
+
+  void set(String? route) {
+    _route = route;
+    scheduleMicrotask(() {
+      if (ref.mounted) state = _route;
+    });
+  }
+
+  /// La sezione in sospeso, una volta sola. I vecchi indirizzi si traducono qui: a un redirect
+  /// che ne chiama un altro il router risponde con la Home.
+  String? take() {
+    final route = _route;
+    if (route == null) return null;
+    set(null);
+    return _movedPaths[Uri.parse(route).path] ?? route;
+  }
 }
+
+/// Apre la sezione di una notifica toccata ad app aperta; davanti a una porta aspetta.
+final notificationOpenerProvider = Provider<void Function(String route)>((ref) {
+  final router = ref.watch(routerProvider);
+  return (route) {
+    final here = router.routerDelegate.currentConfiguration;
+    if (here.isEmpty || gatePaths.contains(here.uri.path)) {
+      ref.read(pendingRouteProvider.notifier).set(route);
+    } else {
+      unawaited(openFromNotification(router, route));
+    }
+  };
+});
 
 /// Fa ricalcolare i redirect al router quando cambiano intro, sessione, profilo,
 /// recupero password o versione del regolamento.
@@ -80,12 +127,18 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(passwordRecoveryProvider, (_, _) => notifyListeners());
     ref.listen(latestRulesProvider, (_, _) => notifyListeners());
     ref.listen(rulesWriteLaterProvider, (_, _) => notifyListeners());
+    ref.listen(
+      updateRequiredProvider.select((v) => v.value ?? false),
+      (_, _) => notifyListeners(),
+    );
   }
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefresh(ref);
   ref.onDispose(refresh.dispose);
+  // La notifica che ha aperto l'app si legge qui, prima che parta l'intro.
+  final pending = ref.read(pendingRouteProvider.notifier);
 
   return GoRouter(
     initialLocation: '/intro',
@@ -97,39 +150,35 @@ final routerProvider = Provider<GoRouter>((ref) {
       final moved = _movedPaths[state.uri.path];
       if (moved != null) return moved;
       final loc = state.matchedLocation;
-      if (!ref.read(introDoneProvider)) {
+      // Versione troppo vecchia per il club: prima di tutto, anche dell'intro e dell'accesso.
+      if (ref.read(updateRequiredProvider).value ?? false) {
+        return loc == '/aggiorna' ? null : '/aggiorna';
+      }
+      if (loc == '/aggiorna') return '/';
+      if (!ref.read(introDoneProvider) && !publicPaths.contains(loc)) {
         // Una notifica aperta ad app chiusa: ricordiamo dove andare dopo l'intro.
         if (loc != '/intro' && !gatePaths.contains(loc)) {
-          ref.read(pendingRouteProvider.notifier).set(state.uri.toString());
+          pending.set(state.uri.toString());
         }
         return loc == '/intro' ? null : '/intro';
       }
 
-      /// Dopo l'intro (o le porte) si torna alla Home, o alla sezione in sospeso.
-      String? home() {
-        final pending = ref.read(pendingRouteProvider);
-        if (pending != null) {
-          ref.read(pendingRouteProvider.notifier).set(null);
-          return pending;
-        }
-        return '/';
-      }
-
       // In demo non c'è login: intro e pagina di blocco rimandano alla Home;
       // accesso e registrazione restano visitabili per provarli.
-      if (AppConfig.isDemo) {
-        return loc == '/intro' || loc == '/attesa' ? home() : null;
-      }
-
-      final target = gateRedirect(
-        loc: loc,
-        session: ref.read(sessionProvider).whenData((s) => s != null),
-        passwordRecovery: ref.read(passwordRecoveryProvider),
-        profile: ref.read(profileProvider),
-        rules: ref.read(latestRulesProvider).whenData((r) => r?.number),
-        rulesWriteLater: ref.read(rulesWriteLaterProvider),
-      );
-      return target == goHome ? home() : target;
+      final target = AppConfig.isDemo
+          ? (loc == '/intro' || loc == '/attesa' ? goHome : null)
+          : gateRedirect(
+              loc: loc,
+              session: ref.read(sessionProvider).whenData((s) => s != null),
+              passwordRecovery: ref.read(passwordRecoveryProvider),
+              profile: ref.read(profileProvider),
+              rules: ref.read(latestRulesProvider).whenData((r) => r?.number),
+              rulesWriteLater: ref.read(rulesWriteLaterProvider),
+            );
+      // Passate le porte: alla sezione in sospeso, o alla Home.
+      if (target == goHome) return pending.take() ?? '/';
+      if (target == null && loc == '/') return pending.take();
+      return target;
     },
     routes: [
       GoRoute(path: '/intro', builder: (_, _) => const IntroPage()),
@@ -150,11 +199,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/regolamento/scrivi',
         builder: (_, _) => const RulesEditorPage(firstTime: true),
       ),
+      GoRoute(path: '/aggiorna', builder: (_, _) => const UpdatePage()),
       GoRoute(
         path: '/nuova-password',
         builder: (_, _) => const NewPasswordPage(),
       ),
       GoRoute(path: '/offline', builder: (_, _) => const OfflinePage()),
+      GoRoute(path: '/privacy', builder: (_, _) => const PrivacyPage()),
+      GoRoute(path: '/termini', builder: (_, _) => const TermsPage()),
       // Profilo e impostazioni: a tutto schermo, sopra le schede.
       GoRoute(path: '/profilo', builder: (_, _) => const ProfiloPage()),
       GoRoute(
@@ -172,6 +224,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           final page = ChannelPage(
             slug: state.pathParameters['slug']!,
             openVoice: state.uri.queryParameters['stanza'] == '1',
+            messageId: state.uri.queryParameters['messaggio'],
+            jump: state.extra,
           );
           final name = state.name ?? state.path;
           final arguments = <String, String>{
@@ -204,7 +258,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Le cinque schede della barra in basso: ognuna ricorda dove eri rimasto.
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => MainShell(shell: shell),
+        builder: (_, _, shell) => StartupSheets(child: MainShell(shell: shell)),
         branches: [
           StatefulShellBranch(routes: [_section('/', (_) => const HomePage())]),
           StatefulShellBranch(
@@ -259,9 +313,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 '/rosa',
                 (_) => const RosaPage(),
                 actions: const [RosaViewButton()],
-                maxWidth: RosaPage.cardsWidth,
+                maxWidth: double.infinity,
               ),
-              _section('/carte-speciali', (_) => const CarteSpecialiPage()),
+              _section(
+                '/carte-speciali',
+                (_) => const CarteSpecialiPage(),
+                maxWidth: double.infinity,
+              ),
               _section('/tattiche', (_) => const TattichePage()),
               _section(
                 '/mondo',
@@ -280,6 +338,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/direttivo/rosa',
                 builder: (_, _) => const RosaManagementPage(),
+              ),
+              // Le segnalazioni dei membri (dal messaggio automatico e dalla notifica).
+              GoRoute(
+                path: '/direttivo/segnalazioni',
+                builder: (_, _) => const ReportsPage(),
               ),
             ],
           ),
@@ -335,6 +398,8 @@ String? gateRedirect({
   required bool rulesWriteLater,
 }) {
   String? goTo(String target) => loc == target ? null : target;
+
+  if (publicPaths.contains(loc)) return null;
 
   if (session.isLoading && !session.hasError) return null;
   if (!(session.value ?? false)) return goTo('/login');

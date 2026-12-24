@@ -49,7 +49,7 @@ LATO_MAX = 1000                 # lato lungo del ritaglio; le foto più piccole 
 LATO_MIN = 64                   # sotto, non è una foto da carta
 PUNTI_MAX = 40_000_000          # foto più grandi non si aprono nemmeno (memoria)
 QUALITA_WEBP = 90
-PESO_MAX = 5 * 1024 * 1024      # limite del bucket
+PESO_MAX = 1024 * 1024          # limite del bucket (migrazione 0053)
 MAX_FOTO = 20                   # per esecuzione
 MINUTI_MAX = 15                 # oltre, le foto rimaste aspettano la prossima esecuzione
 ERRORI_DI_FILA = 3              # errori di rete consecutivi dopo i quali ci si ferma
@@ -412,10 +412,11 @@ class Supabase:
 
     def in_attesa(self) -> list[tuple[str, str]]:
         """Profili attivi con una foto senza ritaglio e non già scartata: (id, percorso della
-        foto), a partire da quella caricata per prima."""
+        foto), a partire da quella caricata per prima. Chi non è ancora stato accettato nel club
+        no: la sua foto non esce da Supabase."""
         profili = self._righe(
             "profiles",
-            "select=id,avatar_path&active=is.true&avatar_path=not.is.null"
+            "select=id,avatar_path&active=is.true&club_role=neq.pending&avatar_path=not.is.null"
             "&avatar_cutout_path=is.null&order=id",
             "elenco dei profili")
         coppie = [(str(p.get("id")), p.get("avatar_path")) for p in profili]

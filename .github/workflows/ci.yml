@@ -65,8 +65,8 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME_CHANNEL=chrome \
             node tools/web/test/modulo_test.js
-      # L'informativa privacy pubblica del sito (link per gli store) = quella dell'app.
-      - name: Pagina privacy del sito
+      # Privacy e termini d'uso pubblici del sito (link per gli store) = quelli dell'app.
+      - name: Privacy e termini sul sito
         run: python3 tools/web/privacy_page.py --check
       - name: Test raccoglitore notizie
         run: python3 -m unittest discover -s tools/news_fetcher/tests
@@ -98,6 +98,9 @@ jobs:
           sudo systemctl start postgresql.service
           cd / && sudo -u postgres psql -qc "alter user postgres password 'postgres'"
       - run: tools/db/test/run.sh
+      # Il workflow Azzeramento parte solo se passa la sua prova: qui si vede subito se una
+      # migrazione nuova la ferma, non il giorno in cui serve.
+      - run: tools/db/azzeramento/prova_locale.sh
 
   # APK di prova: a ogni pull request (solo come artifact), a ogni modifica di main o a mano
   # (pubblicato nella release "APK di prova", comoda da scaricare dal telefono).
@@ -162,12 +165,13 @@ jobs:
             --build-number="$BUILD" --dart-define=APK_DI_PROVA=true \
             --dart-define-from-file=env/prod.json
           cp build/app/outputs/flutter-apk/app-release.apk MILANAC.apk
-      # Versione leggera (circa metà) per i telefoni a 64 bit, comoda da mandare in chat.
-      # --split-per-abi tiene nel file solo le librerie di quella architettura (anche quelle dei plugin);
-      # il numero di versione resta quello dell'APK completo, così si passa dall'uno all'altro senza disinstallare.
+      # Versione leggera (circa metà) per i telefoni a 64 bit, comoda da mandare in chat: solo le
+      # librerie di quella architettura (--split-per-abi, anche quelle dei plugin), compresse.
+      # Il numero di versione resta quello dell'APK completo, così si passa dall'uno all'altro senza disinstallare.
       - name: APK solo arm64
         run: |
           flutter build apk --release --split-per-abi --android-project-arg force-version-code-ignoring-abi=true \
+            --android-project-arg milanac.compressLibs=true \
             --obfuscate --split-debug-info=build/simboli/arm64 \
             --build-number="$BUILD" --dart-define=APK_DI_PROVA=true \
             --dart-define-from-file=env/prod.json
@@ -177,6 +181,18 @@ jobs:
           for f in MILANAC.apk MILANAC-arm64.apk; do
             echo "$f: $(du -m "$f" | cut -f1) MB"
             echo "- $f: $(du -m "$f" | cut -f1) MB" >> "$GITHUB_STEP_SUMMARY"
+          done
+      # Permessi portati dalle librerie e mai usati: con quello di registrare lo schermo Google
+      # Play ferma la pubblicazione (AndroidManifest.xml li toglie, qui si controlla che resti così).
+      - name: Permessi dell'APK
+        run: |
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          for f in MILANAC.apk MILANAC-arm64.apk; do
+            "$AAPT2" dump permissions "$f" | tee permessi.txt
+            "$AAPT2" dump xmltree --file AndroidManifest.xml "$f" >> permessi.txt
+            if grep -E 'MEDIA_PROJECTION|MediaProjection|EXTERNAL_STORAGE|permission\.CAMERA|READ_PHONE_STATE' permessi.txt; then
+              echo "::error::$f chiede permessi che l'app non usa"; exit 1
+            fi
           done
       - uses: actions/upload-artifact@v4
         with:

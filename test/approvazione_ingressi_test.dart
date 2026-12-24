@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,11 +11,15 @@ import 'package:milanac/core/auth/signup_gate.dart';
 import 'package:milanac/core/errors.dart';
 import 'package:milanac/core/teams.dart';
 import 'package:milanac/core/theme.dart';
+import 'package:milanac/features/auth/gate_ui.dart';
 import 'package:milanac/features/auth/pending_page.dart';
 import 'package:milanac/features/direttivo/direttivo_page.dart';
+import 'package:milanac/features/direttivo/entry_requests.dart';
 import 'package:milanac/features/rosa/member.dart';
 import 'package:milanac/features/rosa/rosa_repository.dart';
 import 'package:milanac/features/walkout/celebrations.dart';
+
+import 'helpers.dart';
 
 /// Ha accettato il regolamento e aspetta il Direttivo.
 final _richiesta = Member(
@@ -26,6 +31,21 @@ final _richiesta = Member(
   joinedAt: DateTime(2026, 12, 1),
   teams: const {Team.futuro},
   fieldPosition: 'DC',
+  entryRequested: true,
+);
+
+/// Chiede il Direttivo: conosceva tutte e due le password, ma aspetta lo stesso.
+final _versoDirettivo = Member(
+  id: 'n3',
+  displayName: 'CAPO',
+  firstName: 'Carlo',
+  lastName: 'Capo',
+  role: ClubRole.pending,
+  requestedRole: ClubRole.direttivo,
+  direttivoRoles: const [DirettivoRole.presidente],
+  joinedAt: DateTime(2026, 12, 1),
+  teams: const {Team.milanac, Team.futuro},
+  fieldPosition: 'CC',
   entryRequested: true,
 );
 
@@ -120,6 +140,107 @@ void main() {
     expect(rosa.firstWhere((m) => m.id == 'n1').role, ClubRole.giocatore);
     expect(find.text('RICHIESTA D\'INGRESSO'), findsNothing);
     expect(find.text('IN ATTESA DI ENTRARE'), findsOneWidget);
+  });
+
+  test(
+    'demo fedele: accettato come giocatore, niente ruoli del Direttivo',
+    () async {
+      final repo = DemoRosaRepository(
+        viewer: () => Profile.demo,
+        extraMembers: [_versoDirettivo],
+      );
+      await repo.approveAsPlayer('n3', Team.futuro);
+      final m = (await repo.watchAll().first).firstWhere((m) => m.id == 'n3');
+      expect(m.role, ClubRole.giocatore);
+      expect(m.teams, {Team.futuro});
+      expect(m.direttivoRoles, isEmpty);
+      // Un altro del Direttivo l'ha appena accettato nel Direttivo: non si toglie così.
+      final late = DemoRosaRepository(
+        viewer: () => Profile.demo,
+        extraMembers: [_versoDirettivo],
+      );
+      await late.approve('n3');
+      await expectLater(
+        late.approveAsPlayer('n3', Team.milanac),
+        throwsA(isA<AppError>()),
+      );
+    },
+  );
+
+  /// Rosa e squadre su un telefono stretto, con la richiesta di [_versoDirettivo].
+  Future<DemoRosaRepository> openRequest(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(960, 2080);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final repo = DemoRosaRepository(
+      viewer: () => Profile.demo,
+      extraMembers: [_versoDirettivo],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [rosaRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: const RosaManagementPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Che cosa potrà fare si legge già nella richiesta.
+    expect(find.textContaining('chiede il Direttivo'), findsOneWidget);
+    expect(find.textContaining(direttivoPowers), findsOneWidget);
+    await tapVisible(tester, find.text('Accetta'));
+    await tester.pumpAndSettle();
+    expect(find.text('ACCETTARE CAPO?'), findsOneWidget);
+    expect(find.textContaining(direttivoPowers), findsNWidgets(2));
+    return repo;
+  }
+
+  testWidgets('chi chiede il Direttivo si accetta nel Direttivo', (
+    tester,
+  ) async {
+    final repo = await openRequest(tester);
+    await tapVisible(tester, find.text('Accetta nel Direttivo'));
+    await tester.pumpAndSettle();
+    final m = (await repo.watchAll().first).firstWhere((m) => m.id == 'n3');
+    expect(m.role, ClubRole.direttivo);
+    expect(m.teams, {Team.milanac, Team.futuro});
+  });
+
+  testWidgets(
+    'chi chiede il Direttivo si accetta come giocatore di una squadra',
+    (tester) async {
+      final repo = await openRequest(tester);
+      final futuro = find.widgetWithText(ChoicePill, 'MILANAC FUTURO');
+      await tapVisible(tester, futuro);
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Accetta come giocatore'));
+      await tester.pumpAndSettle();
+      expect(find.text('CAPO è entrato nel club.'), findsOneWidget);
+      final m = (await repo.watchAll().first).firstWhere((m) => m.id == 'n3');
+      expect(m.role, ClubRole.giocatore);
+      expect(m.teams, {Team.futuro});
+    },
+  );
+
+  testWidgets('dopo averlo accettato, "Avvisalo" apre la condivisione', (
+    tester,
+  ) async {
+    String? shared;
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      shared = (call.arguments as Map)['text'] as String?;
+      return 'dev.fluttercommunity.plus/share/unavailable';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await openRequest(tester);
+    await tapVisible(tester, find.text('Accetta come giocatore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Avvisalo'));
+    await tester.pumpAndSettle();
+    expect(shared, startsWith('Ciao Carlo, sei nel club!'));
+    expect(shared, welcomeShareText(_versoDirettivo));
   });
 
   testWidgets('pagina d\'attesa: richiesta inviata, poi accettato si entra', (

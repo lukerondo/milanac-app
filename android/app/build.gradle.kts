@@ -65,9 +65,9 @@ android {
     packaging {
         jniLibs {
             excludes += setOf("**/libagora_*_extension.so")
-            // Con -Pmilanac.compressLibs=true le librerie native si comprimono nell'APK:
-            // si scarica in metà spazio (lo usa l'APK universale a 32 e 64 bit). L'APK
-            // arm64 le tiene non compresse: pesa di più da scaricare ma meno da installato.
+            // Con -Pmilanac.compressLibs=true le librerie native si comprimono nell'APK: si
+            // scarica in metà spazio (lo usano i due APK di prova, ci.yml). L'App Bundle per
+            // Google Play le tiene non compresse: a comprimere il download pensa il negozio.
             useLegacyPackaging = project.findProperty("milanac.compressLibs") == "true"
         }
     }
@@ -83,6 +83,12 @@ android {
             }
         }
     }
+}
+
+// La condivisione dello schermo di Agora porta un permesso che Google Play non accetta senza
+// un video che la mostri (vedi AndroidManifest.xml): l'app usa solo la voce.
+configurations.all {
+    exclude(group = "io.agora.rtc", module = "full-screen-sharing")
 }
 
 kotlin {

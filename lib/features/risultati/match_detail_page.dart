@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/theme.dart';
@@ -134,6 +133,7 @@ class _MatchScaffold extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (isDirettivo) _UnknownScorers(match: match),
           if (match.timeline.isEmpty)
             _ScorersCard(match: match)
           else
@@ -194,6 +194,60 @@ class _MatchScaffold extends ConsumerWidget {
   }
 }
 
+/// Al Direttivo: i nomi dei marcatori che non sono di nessuno. Finché non li corregge, quei
+/// gol non contano per nessuna carta.
+class _UnknownScorers extends ConsumerWidget {
+  const _UnknownScorers({required this.match});
+  final ClubMatch match;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.pal;
+    final roster = ref.watch(rosaProvider).value;
+    final names = roster == null || match.outcome == MatchOutcome.daGiocare
+        ? const <String>[]
+        : unknownScorers(match, roster);
+    if (names.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        color: p.warningBg,
+        borderColor: p.warning,
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    names.length == 1
+                        ? '1 marcatore non riconosciuto'
+                        : '${names.length} marcatori non riconosciuti',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: p.warning,
+                    ),
+                  ),
+                  Text(
+                    names.join(', '),
+                    style: TextStyle(fontSize: 14, color: p.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => showMatchEditor(context, match: match),
+              child: const Text('Correggi'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Marcatori (con foto e gol) e la nota della partita.
 class _ScorersCard extends ConsumerWidget {
   const _ScorersCard({required this.match});
@@ -203,16 +257,8 @@ class _ScorersCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.pal;
     final played = match.outcome != MatchOutcome.daGiocare;
-    // I nomi si riconoscono tra i giocatori della squadra, come per i gol della carta.
-    final players = [
-      for (final m in ref.watch(rosaProvider).value ?? const <Member>[])
-        if (m.active &&
-            m.role != ClubRole.pending &&
-            m.teams.contains(match.team))
-          m,
-    ];
     final lines = played
-        ? scorerLines(match.scorers, players)
+        ? scorerLines(match, ref.watch(rosaProvider).value ?? const [])
         : const <(String, int, Member?)>[];
     final note = match.notes?.trim() ?? '';
     if (lines.isEmpty && note.isEmpty) return const SizedBox.shrink();

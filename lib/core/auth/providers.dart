@@ -40,6 +40,13 @@ final currentUserIdProvider = Provider<String?>((ref) {
   return ref.watch(sessionProvider.select((s) => s.value?.user.id));
 });
 
+/// Si sa se qualcuno è entrato. Nei primi istanti la sessione salvata non è ancora letta, e
+/// un profilo che manca non vuol dire "nessuno".
+final accountKnownProvider = Provider<bool>(
+  (ref) =>
+      AppConfig.isDemo || ref.watch(sessionProvider.select((s) => s.hasValue)),
+);
+
 /// true dopo aver aperto il link "password dimenticata": l'app chiede la nuova password.
 final passwordRecoveryProvider = NotifierProvider<PasswordRecovery, bool>(
   PasswordRecovery.new,

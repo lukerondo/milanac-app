@@ -1,6 +1,6 @@
 # MILANAC Pro Club – App
 
-App ufficiale del **MILANAC Pro Club** (EA SPORTS FC 27 – Pro Clubs) per **Android** e **iOS**,
+L'app di **MILANAC Pro Club**, un club amatoriale di calcio online, per **Android** e **iOS**,
 scritta in **Flutter** con backend **Supabase** (piano gratuito).
 
 - Architettura e roadmap: [`docs/ARCHITETTURA.md`](docs/ARCHITETTURA.md)
@@ -77,12 +77,13 @@ social (1080×1920) non sta nel repository. Se il video manca, l'intro resta su 
 
 `sito/audio/canzoni_autoprodotte.mp3` sono le **canzoni autoprodotte** del club: strumentali
 suonate da noi, un unico mp3 di 36 minuti (80 kbps, circa 22 MB, brani montati uno dopo l'altro).
-Sono la musica di sottofondo di partenza per tutti (Club → Colonna sonora); chi vuole sceglie
-invece un file dal telefono o toglie la musica, e il muto resta sempre in alto.
+Sono la musica di sottofondo di partenza (Club → Colonna sonora); chi vuole sceglie invece un
+file dal telefono o toglie la musica, e il muto resta sempre in alto. Se il telefono suona già
+altro, l'app resta zitta.
 
 Il file sta sul sito e non dentro l'app (APK e IPA crescerebbero di 22 MB, e l'IPA supererebbe i
-50 MB di Diawi): il telefono lo scarica la prima volta, di solito mentre scorre l'intro, e poi lo
-suona dal file anche senza rete; nella web app si ascolta dall'indirizzo e parte al primo tocco
+50 MB di Diawi): il telefono lo scarica solo dopo averlo chiesto ("Vuoi la musica del club?") e poi
+lo suona dal file anche senza rete; nella web app si ascolta dall'indirizzo e parte al primo tocco
 sulla pagina (i browser non fanno partire l'audio da soli). Per **cambiare le canzoni** basta
 sostituire l'mp3 con lo stesso nome e ripubblicare il sito: a ogni apertura l'app confronta il
 peso del file sul sito con quello della sua copia, scarica la versione nuova in silenzio e la
@@ -138,6 +139,14 @@ e link nella tabella `news` e cancella quelle più vecchie di 60 giorni.
 - Serve il secret **`SUPABASE_SECRET_KEY`** nel repository (vedi `docs/SETUP_SUPABASE.md`).
 - Prova manuale: Actions → *Notizie* → *Run workflow* (spunta "Prova senza salvare" per un test).
 - Aggiungere/togliere fonti: modifica `sources.json` (RSS o Atom; le fonti che non rispondono vengono saltate).
+
+## Copia dei dati
+
+Il workflow **Copia dei dati** (`.github/workflows/backup.yml`) salva ogni domenica tutte le tabelle
+in un file cifrato; il workflow **Ripristino** riporta il database a una di quelle copie.
+
+- Serve il secret **`BACKUP_PASSWORD`**, da conservare anche fuori da GitHub: finché manca non si
+  copia niente (vedi `docs/SETUP_SUPABASE.md`, § 9b).
 
 ## App per Mac
 

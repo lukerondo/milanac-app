@@ -108,8 +108,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: Color(0xFF151517),
     surfaceHigh: Color(0xFF1E1E21),
     surfaceHigher: Color(0xFF26262A),
-    border: Color(0xFF2B2B2F),
-    borderStrong: Color(0xFF3A3A3F),
+    border: Color(0xFF34343A),
+    borderStrong: Color(0xFF45454C),
     outline: Color(0xFF55555B),
     divider: Color(0xFF26262A),
     text: Color(0xFFF5F1E6),
@@ -177,6 +177,17 @@ extension AppPaletteX on BuildContext {
   AppPalette get pal =>
       Theme.of(this).extension<AppPalette>() ?? AppPalette.dark;
 }
+
+/// L'etichetta di un pulsante che va a capo (schermo stretto, testo grande) resta al centro e
+/// non tocca i bordi: il pulsante cresce. Su una riga non cambia niente.
+Widget _wrappedLabel(BuildContext _, Set<WidgetState> _, Widget? child) =>
+    DefaultTextStyle.merge(
+      textAlign: TextAlign.center,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: child,
+      ),
+    );
 
 /// Il tema dell'app, scuro (predefinito) o chiaro.
 ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
@@ -322,6 +333,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         disabledBackgroundColor: p.surfaceHigh,
         disabledForegroundColor: p.textDisabled,
         minimumSize: const Size(64, 48),
+        foregroundBuilder: _wrappedLabel,
         textStyle: buttonText,
         shape: rounded12,
       ),
@@ -332,6 +344,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         foregroundColor: p.onAccent,
         elevation: 0,
         minimumSize: const Size(64, 48),
+        foregroundBuilder: _wrappedLabel,
         textStyle: buttonText,
         shape: rounded12,
       ),
@@ -341,6 +354,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         foregroundColor: p.text,
         side: BorderSide(color: p.outline, width: 1.5),
         minimumSize: const Size(64, 48),
+        foregroundBuilder: _wrappedLabel,
         textStyle: buttonText,
         shape: rounded12,
       ),
@@ -440,9 +454,9 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         fontWeight: FontWeight.w600,
       ),
     ),
+    // Senza `textColor`: coprirebbe anche il grigio dei sottotitoli.
     listTileTheme: ListTileThemeData(
       iconColor: p.textMuted,
-      textColor: p.text,
       subtitleTextStyle: TextStyle(
         fontFamily: bodyFont,
         color: p.textMuted,

@@ -10,12 +10,14 @@ import '../../core/auth/auth_repository.dart';
 import '../../core/auth/notify_prefs.dart';
 import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
-import '../../core/config.dart';
+import '../../core/auth/terms.dart';
+import '../../core/clock.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
+import '../../core/push/alerts.dart';
 import '../../core/push/browser_notifications.dart';
 import '../../core/push/device_tokens.dart';
-import '../../core/push/local_reminders.dart';
+import '../../core/push/phone_notifications.dart';
 import '../../core/push/push_service.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
@@ -23,9 +25,14 @@ import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../../shared/update_card.dart';
+import '../auth/delete_account.dart';
 import '../auth/gate_ui.dart';
 import '../carta/carta_page.dart';
+import '../chat/chat_repository.dart' show blockedMembersProvider;
 import '../foto/photo_upload.dart';
+import '../intro/intro_settings.dart';
+import '../intro/intro_state.dart';
+import '../moderazione/blocked_page.dart';
 import '../privacy/privacy_page.dart';
 import '../registrazione/registration_repository.dart';
 import '../rosa/member.dart';
@@ -48,7 +55,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
 
   /// Preferenze appena toccate, mostrate subito mentre si salvano.
   NotifyPrefs? _pendingPrefs;
-  bool _deleting = false;
 
   /// L'interruttore delle notifiche nel browser è appena stato toccato.
   bool _browserBusy = false;
@@ -177,14 +183,17 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     }
   }
 
-  /// Approvazione dei nuovi iscritti: spegnendola si entra con la sola password.
+  /// Approvazione dei nuovi iscritti: spegnendola si entra con le sole password, anche nel
+  /// Direttivo.
   Future<void> _setApproval(bool on) async {
     try {
       await ref.read(signupGateRepositoryProvider).setApproval(on);
       ref.invalidate(signupApprovalProvider);
       if (mounted) {
         _toast(
-          on ? 'I nuovi giocatori entrano dopo che il Direttivo li accetta.' : 'I nuovi giocatori entrano subito con la password di iscrizione.',
+          on
+              ? 'Chi si iscrive entra dopo che il Direttivo lo accetta.'
+              : 'Chi si iscrive entra subito con le password.',
         );
       }
     } catch (e) {
@@ -216,45 +225,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     }
   }
 
-  Future<void> _deleteAccount() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Eliminare il tuo account?'),
-        content: const Text(
-          'Verranno cancellati definitivamente il tuo account, il profilo e lo storico '
-          'delle presenze. Per rientrare dovrai registrarti di nuovo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Annulla'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-              foregroundColor: Theme.of(c).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Elimina'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _deleting = true);
-    try {
-      // Dopo l'eliminazione la sessione si chiude e il router porta al login.
-      await ref.read(authRepositoryProvider).deleteAccount();
-    } catch (e) {
-      if (mounted) {
-        _toast(friendlyError(e, action: 'Eliminazione non riuscita'));
-      }
-    } finally {
-      if (mounted) setState(() => _deleting = false);
-    }
-  }
-
   Future<void> _setBrowserPush(bool on) async {
     // Senza attese prima: il browser mostra la richiesta del permesso solo dentro al clic.
     final notifications = ref.read(browserNotificationsProvider.notifier);
@@ -274,6 +244,8 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     final me = ref.watch(profileProvider).value;
     final rosa = ref.watch(rosaProvider);
     final browserPush = ref.watch(browserNotificationsProvider);
+    final phonePush = ref.watch(phoneNotificationsProvider);
+    final alerts = ref.watch(alertsProvider);
     final member = me == null
         ? null
         : rosa.value?.where((m) => m.id == me.id).firstOrNull;
@@ -361,6 +333,11 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           style: TextStyle(fontSize: 14, color: p.textMuted),
                         ),
                       ),
+                    if (phonePush == PhoneNotificationStatus.ask ||
+                        phonePush == PhoneNotificationStatus.off)
+                      _PhoneRemindersOff(
+                        canAsk: phonePush == PhoneNotificationStatus.ask,
+                      ),
                     for (final c in NotifyCategory.values)
                       SwitchListTile(
                         value: prefs.isOn(c),
@@ -374,15 +351,17 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           c.label,
                           style: const TextStyle(fontSize: 16),
                         ),
-                        subtitle: c == NotifyCategory.presenze
-                            ? Text(
-                                attendanceReminderHint(),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: p.textMuted,
-                                ),
-                              )
-                            : null,
+                        subtitle: switch (c) {
+                          NotifyCategory.presenze => Text(
+                            attendanceReminderHint(alerts),
+                            style: TextStyle(fontSize: 14, color: p.textMuted),
+                          ),
+                          NotifyCategory.partite => Text(
+                            matchReminderHint(alerts),
+                            style: TextStyle(fontSize: 14, color: p.textMuted),
+                          ),
+                          _ => null,
+                        },
                       ),
                   ],
                 ),
@@ -390,7 +369,7 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    alwaysOnHint(),
+                    alwaysOnHint(alerts, direttivo: me?.isDirettivo ?? false),
                     style: TextStyle(color: p.textMuted, fontSize: 14),
                   ),
                 ),
@@ -422,6 +401,11 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                       onChanged: (on) =>
                           ref.read(vibrationsProvider.notifier).set(on),
                     ),
+                    _Row(
+                      title: 'Intro del club',
+                      detail: ref.watch(introFrequencyProvider).value?.label,
+                      onTap: () => showIntroSettings(context, ref),
+                    ),
                   ],
                 ),
                 const _GroupLabel('Account'),
@@ -450,15 +434,35 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           title: const Text('Approvazione dei nuovi iscritti'),
                           subtitle: Text(
                             approval
-                                ? 'Chi si iscrive come giocatore entra solo dopo '
-                                      'che un membro del Direttivo lo accetta.'
-                                : 'Chi ha la password di iscrizione entra subito, '
-                                      'senza aspettare il Direttivo.',
+                                ? 'Chi si iscrive entra solo dopo che un membro del '
+                                      'Direttivo lo accetta. Vale anche per chi '
+                                      'chiede il Direttivo.'
+                                : 'Chi si iscrive entra subito. Chi conosce la '
+                                      'password del Direttivo entra nel Direttivo '
+                                      'senza che nessuno lo accetti.',
                           ),
                           value: approval,
                           onChanged: _setApproval,
                         ),
                     ],
+                    _Row(
+                      title: 'Persone bloccate',
+                      trailing: switch (ref
+                          .watch(blockedMembersProvider)
+                          .value
+                          ?.length) {
+                        null || 0 => null,
+                        final n => Text(
+                          '$n',
+                          style: TextStyle(fontSize: 14, color: p.textMuted),
+                        ),
+                      },
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BlockedMembersPage(),
+                        ),
+                      ),
+                    ),
                     _Row(
                       title: 'Privacy',
                       onTap: () => Navigator.of(context).push(
@@ -467,26 +471,21 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                         ),
                       ),
                     ),
+                    _Row(
+                      title: 'Termini d\'uso',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TermsPage(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-                // In demo non c'è un account da cui uscire.
-                if (!AppConfig.isDemo) ...[
+                if (ref.watch(hasAccountProvider)) ...[
                   const SizedBox(height: 16),
                   const LogoutTile(),
                   const SizedBox(height: 6),
-                  Center(
-                    child: TextButton(
-                      onPressed: _deleting ? null : _deleteAccount,
-                      style: TextButton.styleFrom(foregroundColor: p.danger),
-                      child: _deleting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: GoldLoader(size: 18),
-                            )
-                          : const Text('Elimina il mio account'),
-                    ),
-                  ),
+                  const DeleteAccountButton(),
                 ],
                 const UpdateCard(padding: EdgeInsets.only(top: 16)),
                 if (ref.watch(appVersionProvider) case final version?)
@@ -498,6 +497,15 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                       style: TextStyle(fontSize: 13, color: p.textMuted),
                     ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Non siamo affiliati a squadre, giochi, console o tornei: nomi e '
+                    'marchi sono dei rispettivi proprietari.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: p.textMuted),
+                  ),
+                ),
               ],
             ),
           ),
@@ -595,7 +603,12 @@ class _Row extends StatelessWidget {
               ),
               if (detail != null && detail!.isNotEmpty) ...[
                 const SizedBox(width: 12),
-                Flexible(
+                // Largo quanto serve: il resto della riga è del titolo, e la freccetta
+                // resta sul bordo.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .4,
+                  ),
                   child: Text(
                     detail!,
                     maxLines: 2,
@@ -615,6 +628,60 @@ class _Row extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Notifiche spente su questo telefono, con il pulsante per riaccenderle: con la domanda del
+/// sistema se non è mai stata fatta, altrimenti dalle impostazioni del telefono.
+class _PhoneRemindersOff extends ConsumerWidget {
+  const _PhoneRemindersOff({required this.canAsk});
+  final bool canAsk;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.pal;
+    final phone = ref.read(phoneNotificationsProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.notifications_off_rounded, color: p.warning),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Promemoria spenti su questo telefono',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: p.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  canAsk
+                      ? 'Attivali: ti avvisano di rispondere entro le 18:30 e di '
+                            'entrare in party.'
+                      : 'Le notifiche di MILANAC sono spente: accendile nelle '
+                            'impostazioni del telefono.',
+                  style: TextStyle(fontSize: 14, color: p.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: canAsk
+                      ? () async => showAppMessage(await phone.turnOn())
+                      : phone.openSettings,
+                  child: Text(canAsk ? 'Attiva' : 'Apri impostazioni'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -721,10 +788,17 @@ class _PersonalDataPageState extends ConsumerState<_PersonalDataPage> {
     }
     final yearText = _text(_birthYear);
     final year = yearText == null ? null : int.tryParse(yearText);
-    if (yearText != null &&
-        (year == null || year < 1940 || year > DateTime.now().year - 8)) {
-      _toast('Anno di nascita non valido.');
-      return;
+    // Chi è già nel club con un anno più recente salva gli altri dati senza toccarlo.
+    if (yearText != null && year != widget.member.birthYear) {
+      final thisYear = ref.read(clockProvider)().year;
+      if (year == null || year < 1940 || year > thisYear) {
+        _toast('Anno di nascita non valido.');
+        return;
+      }
+      if (year > thisYear - minimumAge) {
+        _toast('Per stare nel club servono almeno $minimumAge anni.');
+        return;
+      }
     }
     setState(() => _saving = true);
     // La versione più recente del membro (la foto potrebbe essere appena cambiata).
@@ -1042,7 +1116,8 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             controller: _next,
             obscureText: true,
             decoration: const InputDecoration(
-              labelText: 'Nuova password (almeno 8 caratteri)',
+              labelText: 'Nuova password',
+              helperText: 'Almeno 8 caratteri',
             ),
           ),
           const SizedBox(height: 10),
@@ -1131,7 +1206,8 @@ class _SignupPasswordDialogState extends State<_SignupPasswordDialog> {
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(
-                labelText: 'Nuova password (almeno 8 caratteri)',
+                labelText: 'Nuova password',
+                helperText: 'Almeno 8 caratteri',
                 suffixIcon: IconButton(
                   tooltip: _hidden ? 'Mostra' : 'Nascondi',
                   icon: Icon(

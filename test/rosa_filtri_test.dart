@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/theme.dart';
+import 'package:milanac/features/carta/mini_card.dart';
+import 'package:milanac/features/rosa/rosa_header.dart';
 import 'package:milanac/features/rosa/rosa_page.dart';
 import 'package:milanac/shared/ui.dart';
 
@@ -11,6 +13,14 @@ import 'helpers.dart';
 import 'home_test.dart';
 import 'rosa_view.dart';
 
+/// Un testo scritto sulle mini carte (la testata ha gli stessi numeri).
+Finder onCards(String text) =>
+    find.descendant(of: find.byType(MiniCard), matching: find.text(text));
+
+/// Il riquadro di un reparto nella testata.
+Finder reparto(String sigla) =>
+    find.descendant(of: find.byType(RosaHeader), matching: find.text(sigla));
+
 void main() {
   setUpAll(() => initializeDateFormatting('it'));
 
@@ -18,24 +28,25 @@ void main() {
     tester,
   ) async {
     await startAppAt(tester, todayAt(17));
+    // Alta quanto basta per avere in vista tutti i reparti.
+    tester.view.physicalSize = const Size(700, 2200);
+    tester.view.devicePixelRatio = 1;
     await goToSection(tester, 'Rosa completa');
 
-    // Vista predefinita: le mini carte di tutti (ordinate per overall).
+    // Vista predefinita: le mini carte di tutti.
     expect(find.text('MARCO ROSSI'), findsOneWidget);
     expect(find.text('ANDREA NERI'), findsOneWidget);
     expect(find.text('PAOLO VERDI'), findsOneWidget);
     // Chi ha la carta speciale la mostra anche in miniatura.
-    expect(find.text('91'), findsOneWidget); // Rossi 86 + 5
-    expect(find.text('75'), findsOneWidget); // Neri 70 + 5 (blu)
+    expect(onCards('91'), findsOneWidget); // Rossi 86 + 5
+    expect(onCards('75'), findsOneWidget); // Neri 70 + 5 (blu)
     expect(find.text('NERO/ORO'), findsNWidgets(3));
     expect(find.text('BLU ELETTRICO'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Tocca una carta per aprire il profilo del giocatore.'),
-      100,
-      scrollable: find.byType(Scrollable).at(1),
-    );
 
-    // Ricerca per nome, cognome o gamertag.
+    // Ricerca per nome, cognome o gamertag: si apre con la lente.
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byTooltip('Cerca nella rosa'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'neri');
     await tester.pumpAndSettle();
     expect(find.text('ANDREA NERI'), findsOneWidget);
@@ -44,17 +55,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('MARCO ROSSI'), findsOneWidget);
     expect(find.text('ANDREA NERI'), findsNothing);
-    await tester.tap(find.byTooltip('Cancella'));
+    await tester.tap(find.byTooltip('Chiudi la ricerca'));
     await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
     expect(find.text('ANDREA NERI'), findsOneWidget);
 
-    // Reparto: solo i portieri.
-    await tester.tap(find.widgetWithText(FilterPill, 'POR'));
+    // Reparto: solo i portieri. Un altro tocco li rimette tutti.
+    await tester.tap(reparto('POR'));
     await tester.pumpAndSettle();
     expect(find.text('ANDREA NERI'), findsOneWidget);
     expect(find.text('MARCO ROSSI'), findsNothing);
-    await tester.tap(find.widgetWithText(FilterPill, 'Tutti'));
+    await tester.tap(reparto('POR'));
     await tester.pumpAndSettle();
+    expect(find.text('MARCO ROSSI'), findsOneWidget);
 
     // Squadra: il Futuro ha Neri e Verdi.
     await tester.tap(find.widgetWithText(FilterPill, 'FUTURO · 2'));
@@ -66,10 +79,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Nessun risultato.
+    await tester.tap(find.byTooltip('Cerca nella rosa'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'zzz');
     await tester.pumpAndSettle();
     expect(find.text('Nessun membro corrisponde ai filtri.'), findsOneWidget);
-    await tester.tap(find.byTooltip('Cancella'));
+    await tester.tap(find.byTooltip('Chiudi la ricerca'));
     await tester.pumpAndSettle();
 
     // Elenco classico, diviso tra Direttivo e giocatori.

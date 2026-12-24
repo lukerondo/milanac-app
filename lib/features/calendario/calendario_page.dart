@@ -9,12 +9,17 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/ui.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../presenze/evening.dart';
+import '../risultati/event_results.dart';
 import '../risultati/match.dart';
-import '../risultati/match_detail_page.dart';
 import '../risultati/matches_repository.dart';
+import '../risultati/opponent_crest.dart';
+import '../risultati/result_ui.dart';
+import '../risultati/risultati_page.dart' show MatchList;
+import '../risultati/versus.dart';
 import 'breaks_page.dart';
 import 'club_break.dart';
 import 'club_event.dart';
@@ -75,10 +80,12 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isDirettivo
-          ? FloatingActionButton.extended(
-              onPressed: () => showEventEditor(context, day: today),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuovo evento'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                onPressed: () => showEventEditor(context, day: today),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuovo evento'),
+              ),
             )
           : null,
       body: Column(
@@ -152,17 +159,15 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                         )
                         .toList()
                       ..sort(newestMatchFirst);
+                // La prossima partita, ovunque sia nell'elenco.
+                final poster = [
+                  ...thisWeek,
+                  ...later,
+                ].where((e) => e.type.isMatch).firstOrNull;
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                   children: [
-                    Text(
-                      'Dal lunedì al venerdì allenamento, $eveningHours; '
-                      'sabato e domenica si gioca solo con un evento. '
-                      'Qui trovi solo ciò che cambia.',
-                      style: TextStyle(color: p.textSecondary, fontSize: 15),
-                    ),
                     if (pauses.isNotEmpty) ...[
-                      const SizedBox(height: 14),
                       AppCard(
                         important: true,
                         padding: EdgeInsets.zero,
@@ -180,12 +185,13 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 14),
                     ],
-                    const SizedBox(height: 14),
                     const SectionLabel('Questa settimana'),
                     const SizedBox(height: 10),
                     _EventList(
                       events: thisWeek,
+                      poster: poster,
                       showTeam: _team == null,
                       editable: isDirettivo,
                       empty: weekOff.isNotEmpty && !weekOff.contains(null)
@@ -198,6 +204,7 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                       const SizedBox(height: 10),
                       _EventList(
                         events: later,
+                        poster: poster,
                         showTeam: _team == null,
                         editable: isDirettivo,
                         showMonth: true,
@@ -214,23 +221,15 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      AppCard(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            for (final (i, m) in results.take(3).indexed) ...[
-                              if (i > 0)
-                                Divider(
-                                  indent: 16,
-                                  endIndent: 16,
-                                  color: p.divider,
-                                ),
-                              _ResultRow(match: m),
-                            ],
-                          ],
-                        ),
-                      ),
+                      MatchList(matches: results.take(3).toList()),
                     ],
+                    const SizedBox(height: 18),
+                    Text(
+                      'Dal lunedì al venerdì allenamento, $eveningHours; '
+                      'sabato e domenica si gioca solo con un evento. '
+                      'Qui trovi solo ciò che cambia.',
+                      style: TextStyle(color: p.textMuted, fontSize: 14),
+                    ),
                   ],
                 );
               },
@@ -248,10 +247,14 @@ class _EventList extends StatelessWidget {
     required this.events,
     required this.showTeam,
     required this.editable,
+    this.poster,
     this.showMonth = false,
     this.empty,
   });
   final List<ClubEvent> events;
+
+  /// La partita da mostrare come locandina, se è tra queste.
+  final ClubEvent? poster;
   final bool showTeam;
   final bool editable;
   final bool showMonth;
@@ -276,6 +279,7 @@ class _EventList extends StatelessWidget {
             if (i > 0) Divider(indent: 16, endIndent: 16, color: p.divider),
             EventRow(
               event: e,
+              poster: e == poster,
               showTeam: showTeam,
               showMonth: showMonth,
               onTap: e.id.isEmpty
@@ -295,11 +299,15 @@ class EventRow extends StatelessWidget {
   const EventRow({
     super.key,
     required this.event,
+    this.poster = false,
     this.showTeam = false,
     this.showMonth = false,
     this.onTap,
   });
   final ClubEvent event;
+
+  /// Come locandina, con gli stemmi (solo se il titolo dice l'avversario).
+  final bool poster;
   final bool showTeam;
 
   /// Il mese sotto il giorno (eventi lontani).
@@ -308,6 +316,12 @@ class EventRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (poster) {
+      final opponent = matchHeadline(event, Team.milanac).opponent;
+      if (opponent != null) {
+        return _MatchPoster(event: event, opponent: opponent, onTap: onTap);
+      }
+    }
     final p = context.pal;
     final official = event.type == EventType.torneo;
     final dateColor = official ? p.accentText : p.text;
@@ -326,7 +340,8 @@ class EventRow extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 48,
+                // Il giorno resta su una riga anche con il testo grande.
+                width: MediaQuery.textScalerOf(context).scale(28).clamp(48, 56),
                 child: Column(
                   children: [
                     Text(
@@ -402,17 +417,130 @@ class EventRow extends StatelessWidget {
   }
 }
 
+/// La prossima partita come locandina: gli stemmi ai lati di giorno e ora (o del risultato,
+/// appena c'è). Sempre scura, come in Home.
+class _MatchPoster extends ConsumerWidget {
+  const _MatchPoster({
+    required this.event,
+    required this.opponent,
+    required this.onTap,
+  });
+  final ClubEvent event;
+  final String opponent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final team =
+        event.team ??
+        mainTeam(
+          ref.watch(profileProvider).value?.teams ?? const {Team.milanac},
+        );
+    final result = ref.watch(eventResultsProvider)[event.id];
+    final played = hasResult(result);
+    final detail = [
+      matchHeadline(event, team).detail ?? event.type.label,
+      if (event.location != null && event.location!.isNotEmpty) event.location!,
+    ].join(' · ');
+    return Stack(
+      children: [
+        Positioned.fill(child: VersusBackdrop(opponent: opponent)),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Fixture(
+                    home: FixtureSide(team.label, const ClubCrest(size: 60)),
+                    away: FixtureSide(
+                      opponent,
+                      OpponentCrest(opponent, size: 60),
+                    ),
+                    middle: Column(
+                      children: [
+                        Text(
+                          DateFormat(
+                            'EEE d MMM',
+                            'it',
+                          ).format(event.startsAt).toUpperCase(),
+                          style: posterLabel,
+                        ),
+                        Text(
+                          played
+                              ? scoreText(result!)
+                              : DateFormat('HH:mm').format(event.startsAt),
+                          style: posterName.copyWith(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: HeroText.accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    detail,
+                    // Quello che sta tra gli stemmi il lettore di schermo non lo legge.
+                    semanticsLabel: [
+                      played
+                          ? 'Finale ${scoreText(result!)}'
+                          : DateFormat(
+                              "EEEE d MMMM 'alle' HH:mm",
+                              'it',
+                            ).format(event.startsAt),
+                      detail,
+                    ].join(', '),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: HeroText.secondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                  if (event.type == EventType.torneo)
+                    Center(
+                      child: _GoldPill(
+                        label: 'Vedi formazione',
+                        gold: true,
+                        onTap: () => context.push(formationPath(event.team)),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Pillola oro piena: l'azione principale della riga. Larga quanto il testo, alta 36
 /// punti, ma si tocca su 48.
 class _GoldPill extends StatelessWidget {
-  const _GoldPill({required this.label, required this.onTap});
+  const _GoldPill({
+    required this.label,
+    required this.onTap,
+    this.gold = false,
+  });
   final String label;
   final VoidCallback onTap;
+
+  /// Oro anche nel tema chiaro: sta su un fondo sempre scuro.
+  final bool gold;
 
   @override
   Widget build(BuildContext context) => FilledButton(
     onPressed: onTap,
     style: FilledButton.styleFrom(
+      backgroundColor: gold ? MilanacColors.gold : null,
+      foregroundColor: gold ? MilanacColors.ink : null,
       minimumSize: const Size(0, 36),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       tapTargetSize: MaterialTapTargetSize.padded,
@@ -425,89 +553,4 @@ class _GoldPill extends StatelessWidget {
     ),
     child: Text(label),
   );
-}
-
-/// Un risultato: esito (V, N, P), avversario, competizione e punteggio.
-class _ResultRow extends StatelessWidget {
-  const _ResultRow({required this.match});
-  final ClubMatch match;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final m = match;
-    final (letter, label, fg, bg) = switch (m.outcome) {
-      MatchOutcome.vittoria => ('V', 'Vittoria', p.success, p.successBg),
-      MatchOutcome.pareggio => ('N', 'Pareggio', p.textSecondary, p.border),
-      _ => ('P', 'Sconfitta', p.danger, p.dangerBg),
-    };
-    final subtitle = [
-      m.competition?.replaceAll(' – ', ' · ') ?? m.kind.label,
-      if (m.team == Team.futuro) Team.futuro.short,
-      if (!m.home) 'in trasferta',
-    ].join(' · ');
-    return InkWell(
-      onTap: () => Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(builder: (_) => MatchDetailPage(matchId: m.id)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Semantics(
-              label: label,
-              excludeSemantics: true,
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  letter,
-                  style: TextStyle(
-                    fontFamily: sportFont,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                    color: fg,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    m.opponent,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 14, color: p.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              '${m.goalsFor} – ${m.goalsAgainst}',
-              style: TextStyle(
-                fontFamily: sportFont,
-                fontWeight: FontWeight.w600,
-                fontSize: 22,
-                letterSpacing: .6,
-                color: p.text,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

@@ -198,10 +198,10 @@ void main() {
     expect(find.text('MATCH DAY · MILANAC'), findsOneWidget);
     expect(find.text('RIPOSO'), findsNothing);
     await tester.ensureVisible(
-      find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+      find.text('In party alle 21:00, in lobby alle 21:20'),
     );
     expect(
-      find.text('Promemoria: in party alle 21:00, in lobby alle 21:20'),
+      find.text('In party alle 21:00, in lobby alle 21:20'),
       findsOneWidget,
     );
   });
@@ -365,6 +365,7 @@ void main() {
       await tester.enterText(labeledField('Nome'), 'Mario');
       await tester.enterText(labeledField('Cognome'), 'Rossi');
       await tester.enterText(labeledField('Anno di nascita'), '1995');
+      await acceptTerms(tester);
       await tester.tap(find.text('Avanti'));
       await tester.pumpAndSettle();
       expect(find.text('Passo 2 di 3'), findsOneWidget);

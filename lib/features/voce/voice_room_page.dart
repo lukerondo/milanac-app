@@ -404,8 +404,8 @@ class _Empty extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         Text(
-          'Nessuno è in stanza. Aprila tu: chi è in #${channel.name} riceve '
-          'un avviso ed entra con un tocco.',
+          'Nessuno è in stanza. Aprila tu: chi è in #${channel.name} la vede '
+          'ed entra con un tocco.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4, color: p.textSecondary),
         ),

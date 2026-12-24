@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
 import '../../shared/gold_loader.dart';
+import '../../shared/rotation.dart';
 import 'match.dart';
 import 'matches_repository.dart';
 
@@ -83,7 +84,7 @@ class MediaGallery extends StatefulWidget {
   State<MediaGallery> createState() => _MediaGalleryState();
 }
 
-class _MediaGalleryState extends State<MediaGallery> {
+class _MediaGalleryState extends State<MediaGallery> with RotatesOnPhones {
   late final _pages = PageController(initialPage: widget.initial);
   late int _index = widget.initial;
 

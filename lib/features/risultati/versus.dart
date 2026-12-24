@@ -2,8 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../core/teams.dart';
 import '../../core/theme.dart';
-import '../../shared/ui.dart' show HeroText;
+import '../../shared/ui.dart' show AppCard, HeroText;
 import 'opponent_crest.dart';
 
 /// Le sfide disegnate come locandine: il fondo rossonero contro i colori
@@ -45,34 +46,130 @@ class Fixture extends StatelessWidget {
   final Widget middle;
 
   @override
-  Widget build(BuildContext context) {
-    Widget side(FixtureSide s) => Expanded(
-      child: Column(
-        children: [
-          s.crest,
-          const SizedBox(height: 8),
-          Text(
-            s.name.toUpperCase(),
-            textAlign: TextAlign.center,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: posterName,
-          ),
-        ],
-      ),
-    );
+  Widget build(BuildContext context) => Semantics(
     // Una voce sola per il lettore di schermo: gli stemmi sono solo un disegno.
-    return Semantics(
-      label: '${home.name} contro ${away.name}',
-      excludeSemantics: true,
+    label: '${home.name} contro ${away.name}',
+    excludeSemantics: true,
+    // Gli stemmi su una riga e i nomi sotto: restano allineati anche se un nome va a capo
+    // e l'altro no.
+    child: Table(
+      columnWidths: const {1: IntrinsicColumnWidth()},
+      children: [
+        TableRow(
+          children: [
+            _middle(Center(child: home.crest)),
+            _middle(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: middle,
+              ),
+            ),
+            _middle(Center(child: away.crest)),
+          ],
+        ),
+        TableRow(
+          children: [
+            TeamName(home.name.toUpperCase()),
+            const SizedBox.shrink(),
+            TeamName(away.name.toUpperCase()),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  static Widget _middle(Widget child) => TableCell(
+    verticalAlignment: TableCellVerticalAlignment.middle,
+    child: child,
+  );
+}
+
+/// Il nome sotto lo stemma: va a capo tra le parole, mai in mezzo. Se una parola non ci sta
+/// (schermo stretto, testo ingrandito) rimpicciolisce quanto basta, ma la riga resta alta
+/// uguale.
+class TeamName extends StatelessWidget {
+  const TeamName(this.name, {super.key, this.style = posterName});
+  final String name;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final word = TextPainter(
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        // Ogni parola su una riga: la larghezza è quella della più lunga.
+        text: TextSpan(text: name.replaceAll(' ', '\n'), style: style),
+      )..layout();
+      final fit = box.maxWidth / (word.width + 1);
+      word.dispose();
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          name,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: fit < 1
+              ? style.apply(
+                  fontSizeFactor: fit,
+                  letterSpacingFactor: fit,
+                  heightFactor: 1 / fit,
+                )
+              : style,
+        ),
+      );
+    },
+  );
+}
+
+/// Una sfida in poche righe, per i moduli: scudetto dell'avversario, squadre e sotto
+/// [lines] (competizione, giorno).
+class FixtureSummary extends StatelessWidget {
+  const FixtureSummary({
+    super.key,
+    required this.team,
+    required this.opponent,
+    required this.lines,
+    this.action,
+  });
+
+  /// null = ancora da scegliere.
+  final Team? team;
+  final String opponent;
+  final List<String> lines;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return AppCard(
+      padding: EdgeInsets.fromLTRB(12, 10, action == null ? 12 : 4, 10),
       child: Row(
         children: [
-          side(home),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: middle,
+          OpponentCrest(opponent, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  team == null ? 'vs $opponent' : '${team!.label} – $opponent',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: p.text,
+                  ),
+                ),
+                for (final line in lines)
+                  Text(
+                    '${line[0].toUpperCase()}${line.substring(1)}',
+                    style: TextStyle(fontSize: 14, color: p.textSecondary),
+                  ),
+              ],
+            ),
           ),
-          side(away),
+          ?action,
         ],
       ),
     );
@@ -87,7 +184,9 @@ class VersusBackdrop extends StatelessWidget {
     required this.opponent,
     this.usFirst = true,
   });
-  final String opponent;
+
+  /// null = non si sa ancora chi è: un colore neutro.
+  final String? opponent;
 
   /// Noi a sinistra (in casa) o a destra (in trasferta).
   final bool usFirst;
@@ -97,7 +196,9 @@ class VersusBackdrop extends StatelessWidget {
     child: CustomPaint(
       size: Size.infinite,
       painter: VersusPainter(
-        opponent: OpponentColors.of(opponent).field,
+        opponent: opponent == null
+            ? MilanacColors.surfaceHigh
+            : OpponentColors.of(opponent!).field,
         usFirst: usFirst,
       ),
     ),

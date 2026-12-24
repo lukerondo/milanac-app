@@ -49,6 +49,7 @@ out="$root/sito/app"
 rm -rf "$out"
 # --no-web-resources-cdn: il motore grafico si scarica dal nostro sito, non da Google.
 flutter build web --release --no-pub --no-wasm-dry-run --no-web-resources-cdn \
+  --build-number="$("$root/tools/numero_build.sh")" \
   --base-href /app/ --dart-define-from-file=env/prod.json --output "$out"
 
 # Simboli di debug del motore grafico: al browser non servono.

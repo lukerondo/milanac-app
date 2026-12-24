@@ -13,6 +13,7 @@ import 'package:milanac/features/chat/voice_recorder.dart';
 import 'package:milanac/features/club/club_tiles.dart';
 import 'package:milanac/features/home/home_page.dart';
 import 'package:milanac/features/intro/intro_state.dart';
+import 'package:milanac/features/rosa/rosa_page.dart';
 import 'package:milanac/features/voce/voice_room_sheet.dart';
 import 'package:milanac/main.dart';
 import 'package:milanac/shared/app_shell.dart';
@@ -69,6 +70,14 @@ MainTab currentTab(WidgetTester tester) =>
 Future<void> resize(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   await tester.pumpAndSettle();
+}
+
+/// Quante carte della Rosa stanno su una riga, tra i due margini uguali della pagina.
+int cardsPerRow(WidgetTester tester) {
+  final page = tester.getRect(find.byType(RosaPage));
+  final card = tester.getRect(find.byType(MiniCard).first);
+  final width = page.width - 2 * (card.left - page.left);
+  return ((width + 10) / (card.width + 10)).round();
 }
 
 void main() {
@@ -166,14 +175,8 @@ void main() {
     expect(find.byTooltip('Indietro'), findsOneWidget);
     expect(find.byType(SideMenu), findsOneWidget);
     expect(currentTab(tester), MainTab.club);
-    // Cinque carte sulla stessa riga (sui telefoni sono tre).
-    final cards = find.byType(MiniCard);
-    expect(cards, findsNWidgets(5));
-    final rows = {
-      for (final e in cards.evaluate())
-        tester.getTopLeft(find.byWidget(e.widget)).dy,
-    };
-    expect(rows, hasLength(1));
+    // Posto per cinque carte sulla stessa riga (sui telefoni sono tre).
+    expect(cardsPerRow(tester), 5);
     // L'elenco, invece, resta una colonna leggibile.
     await tester.tap(find.byTooltip('Mostra come elenco'));
     await tester.pumpAndSettle();
@@ -449,16 +452,10 @@ void main() {
         expect(find.byType(ChatListPage), findsOneWidget);
         expect(find.byType(NavigationBar), findsOneWidget);
 
-        // La Rosa: tre carte per riga.
+        // La Rosa va da un bordo all'altro: sul tablet ci sta una carta in più.
         await goToPath(tester, '/rosa');
-        final cards = find.byType(MiniCard);
-        final firstRow = tester.getTopLeft(cards.first).dy;
-        expect(
-          cards.evaluate().where(
-            (e) => tester.getTopLeft(find.byWidget(e.widget)).dy == firstRow,
-          ),
-          hasLength(3),
-        );
+        expect(tester.getSize(find.byType(RosaPage)).width, size.width);
+        expect(cardsPerRow(tester), size.width > 900 ? 4 : 3);
         expect(tester.takeException(), isNull);
       },
     );

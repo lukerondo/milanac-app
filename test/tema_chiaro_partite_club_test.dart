@@ -103,12 +103,10 @@ void main() {
     await showRosaAs(tester, RosaView.carte);
 
     await goToSection(tester, 'Carte speciali');
-    expectLight(tester, find.text('NERO/ORO DELLA SETTIMANA'));
+    expectLight(tester, find.text('BLU ELETTRICO · POR'));
     await scrollToEnd(tester);
     expectLight(tester, find.text('STORICO'));
-    await tester.tap(find.text('1ª giornata · Sporting Joypad 0 – 1'));
-    await tester.pumpAndSettle();
-    expectLight(tester, find.text('STORICO'));
+    expectLight(tester, find.text('1ª giornata · Sporting Joypad 0 – 1'));
 
     await goToSection(tester, 'La mia carta');
     expectLight(tester, find.text('Rivedi il walkout'));
@@ -119,7 +117,7 @@ void main() {
 
     // La carta di un compagno, dalla Rosa.
     await goToPath(tester, '/rosa');
-    await tester.tap(find.text('ANDREA NERI'));
+    await scrollAndTap(tester, find.text('ANDREA NERI'));
     await tester.pumpAndSettle();
     expectLight(tester, find.text('CARTA GIOCATORE'));
     expectLight(tester, find.text('Guarda il walkout'));

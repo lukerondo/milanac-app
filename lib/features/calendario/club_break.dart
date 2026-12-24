@@ -217,7 +217,10 @@ class _SupabaseBreaks implements BreaksRepository {
     if (b.id.isEmpty) {
       await table.insert(b.toMap());
     } else {
-      await table.update(b.toMap()).eq('id', b.id);
+      final saved = await table.update(b.toMap()).eq('id', b.id).select('id');
+      if (saved.isEmpty) {
+        throw const AppError('Questa pausa è stata appena tolta da un altro.');
+      }
     }
   });
 

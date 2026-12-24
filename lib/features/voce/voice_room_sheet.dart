@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/providers.dart';
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/ui.dart';
 import '../chat/chat_repository.dart';
 import '../rosa/member.dart';
@@ -226,7 +227,7 @@ class _LiveCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  maxLines: 2,
+                  maxLines: hasBigText(context) ? 4 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
@@ -239,7 +240,7 @@ class _LiveCard extends StatelessWidget {
                     fontSize: 14,
                     color: HeroText.secondary,
                   ),
-                  maxLines: 1,
+                  maxLines: hasBigText(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   child: subtitle,
                 ),

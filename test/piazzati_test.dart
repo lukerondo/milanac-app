@@ -644,7 +644,7 @@ void main() {
           // Si salva in "Piazzati" (già scelto).
           await tester.tap(find.text('Salva'));
           await tester.pumpAndSettle();
-          expect(find.text('Salva lo schema'), findsOneWidget);
+          expect(find.text('SALVA LO SCHEMA'), findsOneWidget);
           expect(
             find.descendant(
               of: find.byType(DropdownButtonFormField<String>),
@@ -652,7 +652,7 @@ void main() {
             ),
             findsOneWidget,
           );
-          await tester.tap(find.text('Annulla').last);
+          await tester.tap(find.byTooltip('Chiudi'));
           await tester.pumpAndSettle();
 
           // Annulla: via il passaggio, i due cross e poi lo schema.

@@ -113,6 +113,16 @@ class StandingRow {
   int get points => won * 3 + drawn;
   int get goalDiff => goalsFor - goalsAgainst;
 
+  StandingRow copyWith({required bool isUs}) => StandingRow(
+    teamName: teamName,
+    won: won,
+    drawn: drawn,
+    lost: lost,
+    goalsFor: goalsFor,
+    goalsAgainst: goalsAgainst,
+    isUs: isUs,
+  );
+
   factory StandingRow.fromMap(Map<String, dynamic> m) {
     int n(String k) => (m[k] as num?)?.toInt() ?? 0;
     return StandingRow(

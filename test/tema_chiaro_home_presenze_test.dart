@@ -164,14 +164,13 @@ void main() {
     await scrollToEnd(tester);
     expectLight(tester, find.text('Condividi PDF'));
 
-    // Sala Direttivo: da fare oggi, minuti voce e gestione.
+    // Sala Direttivo: stasera e le cose da fare oggi.
     await goToSection(tester, 'Sala Direttivo');
+    expectLight(tester, find.text('STASERA'));
     expectLight(tester, find.text('DA FARE OGGI'));
-    expectLight(tester, find.text('Minuti voce del mese'));
 
     // Presenze di stasera, con la correzione di un giocatore.
-    await tester.tap(find.text('Senza risposta stasera'));
-    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.text('Senza risposta stasera'));
     expectLight(tester, find.text('PRESENZE DI STASERA'));
     await tester.tap(find.text('Luca Bianchi'));
     await tester.pumpAndSettle();
@@ -184,10 +183,11 @@ void main() {
     // Gestione in fondo: avviso a tutti e Rosa e squadre (con i rimossi).
     await scrollToEnd(tester);
     expectLight(tester, find.text('Contatti social'));
+    expectLight(tester, find.text('Minuti voce del mese'));
     await tester.tap(find.text('Avviso a tutti'));
     await tester.pumpAndSettle();
-    expectLight(tester, find.text('Avviso a tutto il club'));
-    await tester.tap(find.text('Annulla'));
+    expectLight(tester, find.text('AVVISO A TUTTO IL CLUB'));
+    await tester.tap(find.byTooltip('Chiudi'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rosa e squadre'));
     await tester.pumpAndSettle();

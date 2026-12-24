@@ -94,16 +94,19 @@ List<Member> playingTonight(
 Team mainTeam(Set<Team> teams) =>
     teams.contains(Team.milanac) ? Team.milanac : Team.futuro;
 
-/// La squadra da mostrare il giorno [day] a chi gioca in [teams]: la principale, oppure
-/// l'altra se quel giorno solo l'altra ha la serata (la principale è in pausa, o nel fine
-/// settimana gioca solo il Futuro). Altrimenti chi deve rispondere leggerebbe che non c'è
-/// niente da segnare, e alle 18:30 risulterebbe assente.
+/// La squadra da mostrare il giorno [day] a chi gioca in [teams]: quella della sua serata
+/// (chi gioca in tutte e due e ha la partita del Futuro vede quella, non l'allenamento del
+/// MILANAC), altrimenti la principale, oppure l'altra se quel giorno solo l'altra ha la
+/// serata (la principale è in pausa). Se no chi deve rispondere leggerebbe che non c'è niente
+/// da segnare, e alle 18:30 risulterebbe assente.
 Team teamOn(
   List<ClubEvent> events,
   DateTime day, {
   required List<ClubBreak> breaks,
   required Set<Team> teams,
 }) {
+  final own = eveningEvent(events, day, breaks: breaks, teams: teams)?.team;
+  if (own != null) return own;
   final main = mainTeam(teams);
   return [main, ...teams].firstWhere(
     (t) => eveningEvent(events, day, breaks: breaks, teams: {t}) != null,

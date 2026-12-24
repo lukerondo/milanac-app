@@ -22,7 +22,8 @@ create table auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   -- Come in Supabase: {"provider": "email"} per gli account con email, "google"... per i social.
   raw_app_meta_data jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  last_sign_in_at timestamptz
 );
 -- Come in Supabase: l'utente corrente arriva dal JWT (qui: impostazione di sessione).
 create function auth.uid() returns uuid language sql stable as $$

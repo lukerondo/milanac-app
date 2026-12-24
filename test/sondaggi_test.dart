@@ -347,6 +347,39 @@ void main() {
     );
   });
 
+  testWidgets('Nuovo sondaggio a metà: trascinando non si chiude, e uscendo lo '
+      'chiede', (tester) async {
+    await startChat(tester);
+    await openChannel(tester, 'Generale');
+    final title = find.text('NUOVO SONDAGGIO');
+    await tester.tap(find.byTooltip('Crea un sondaggio'));
+    await tester.pumpAndSettle();
+    // Vuoto si chiude subito.
+    await tester.tap(find.byTooltip('Chiudi'));
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+
+    await tester.tap(find.byTooltip('Crea un sondaggio'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('sondaggio-risposta-0')),
+      'Martedì',
+    );
+    await tester.drag(title, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continua a scrivere'));
+    await tester.pumpAndSettle();
+    expect(find.text('Martedì'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Esci'));
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+  });
+
   /// Il sondaggio dei Lupi scritto da Marco Rossi (non da chi guarda), già votato da due.
   _Chat othersPoll({bool failVotes = false}) {
     final repo = _Chat(

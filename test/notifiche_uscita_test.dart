@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:milanac/core/local_flags.dart';
 import 'package:milanac/core/push/push_service.dart';
 
 /// FCM finto. Senza rete il token del telefono resta leggibile (è salvato sul telefono)
@@ -11,9 +12,6 @@ class _FakeFcm implements PushClient {
   int deletes = 0;
   final topics = <String>[];
   final refresh = StreamController<String>.broadcast();
-
-  @override
-  Future<bool> requestPermission() async => true;
 
   @override
   Future<String?> getToken() async => 'T$_token';
@@ -41,6 +39,54 @@ Future<void> _offline(String token) async =>
     throw Exception('SocketException: Failed host lookup');
 
 void main() {
+  test(
+    'le notifiche del server contano solo da quando il server ha il token di '
+    'questo telefono',
+    () async {
+      final fcm = _FakeFcm();
+      final flags = MemoryFlags();
+      final push = PushService.test(fcm, flags: flags);
+      addTearDown(push.dispose);
+      // Il server non risponde: restano i promemoria del telefono.
+      await push.subscribe(onToken: _offline);
+      expect(push.serverPushActive.value, isFalse);
+
+      // Token salvato: da qui in poi arrivano dal server.
+      await push.subscribe(onToken: (_) async {});
+      expect(push.serverPushActive.value, isTrue);
+      expect(await flags.getString(PushService.savedTokenKey), 'T1');
+
+      // Uscendo dall'account il token si toglie.
+      await push.unsubscribe(onRemoveToken: (_) async {});
+      expect(push.serverPushActive.value, isFalse);
+      expect(await flags.getString(PushService.savedTokenKey), isEmpty);
+    },
+  );
+
+  test('token cambiato e non salvato: tornano i promemoria del telefono; lo stesso '
+      'token senza rete no, il server ce l\'ha già', () async {
+    final fcm = _FakeFcm();
+    final push = PushService.test(fcm);
+    addTearDown(push.dispose);
+    var online = true;
+    Future<void> save(String token) async {
+      if (!online) await _offline(token);
+    }
+
+    await push.subscribe(onToken: save);
+    online = false;
+    fcm.refresh.add('T1');
+    await pumpEventQueue();
+    expect(push.serverPushActive.value, isTrue);
+    fcm.refresh.add('T2');
+    await pumpEventQueue();
+    expect(push.serverPushActive.value, isFalse);
+    online = true;
+    fcm.refresh.add('T2');
+    await pumpEventQueue();
+    expect(push.serverPushActive.value, isTrue);
+  });
+
   test('uscita senza rete: il token resta da cancellare e si cancella appena si '
       'può', () async {
     final fcm = _FakeFcm();

@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +12,8 @@ import 'home_test.dart' show startAppAt, weekdayInItalyAt;
 List<String> _reading(WidgetTester tester) => [
   for (final SemanticsNode n
       in tester.semantics.simulatedAccessibilityTraversal())
-    n.label.replaceAll('\n', ' '),
+    // Quello che riceve il telefono: con le parti riunite in una voce sola.
+    n.getSemanticsData().label.replaceAll('\n', ' '),
 ];
 
 void main() {
@@ -23,7 +26,14 @@ void main() {
     final question = spoken.indexWhere((s) => s.contains('Ci sei?'));
     expect(question, greaterThan(0), reason: '$spoken');
     expect(spoken[question], startsWith('STASERA'));
-    expect(spoken[question + 1], 'Presente');
+    expect(spoken.sublist(question + 1, question + 4), [
+      'Presente',
+      'In ritardo',
+      'Assente',
+    ]);
+    // Quanti siamo è una voce sua, da aprire: non sta dentro la domanda.
+    expect(spoken[question], isNot(contains('Apri le presenze')));
+    expect(spoken[question + 4], startsWith('Apri le presenze'));
     // Prima vengono il saluto e l'invito a caricare la foto.
     expect(
       spoken.indexWhere((s) => s.startsWith('CIAO')),
@@ -45,6 +55,31 @@ void main() {
     expect(spoken[at('Sala Direttivo')], isNot(contains('SEGUICI')));
     expect(at('Rosa'), greaterThan(at('Sala Direttivo')), reason: '$spoken');
     expect(at('SEGUICI'), greaterThan(at('Rosa')), reason: '$spoken');
+  });
+
+  testWidgets('Chat: il campo vuoto ha il suo nome, una volta sola; poi si '
+      'legge quello che si è scritto', (tester) async {
+    await startAppAt(tester, weekdayInItalyAt(17));
+    await goToPath(tester, '/chat/main');
+    List<SemanticsData> named() => [
+      for (final n in tester.semantics.simulatedAccessibilityTraversal())
+        if (n.getSemanticsData() case final d
+            when d.flagsCollection.isTextField || d.label == 'Messaggio')
+          d,
+    ];
+    expect(named().single.flagsCollection.isTextField, isTrue);
+    expect(named().single.label, 'Messaggio');
+    // Attorno non c'è un secondo punto senza nome dove fermarsi.
+    expect([
+      for (final n in tester.semantics.simulatedAccessibilityTraversal())
+        if (n.getSemanticsData() case final d
+            when d.flagsCollection.isFocused != Tristate.none &&
+                '${d.label}${d.value}${d.tooltip}'.isEmpty)
+          d,
+    ], isEmpty);
+    await tester.enterText(find.byType(TextField), 'Ci sono');
+    await tester.pumpAndSettle();
+    expect(named().single.value, 'Ci sono');
   });
 
   testWidgets('Home: i pulsanti nuovi sono abbastanza grandi', (tester) async {

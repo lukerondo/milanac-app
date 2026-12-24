@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/ui.dart';
 import '../carta/card_colors.dart';
+import '../carte/assign_cards_sheet.dart';
 import '../carte/special_cards_repository.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
@@ -28,9 +29,7 @@ import 'result_ui.dart';
 /// Il testo del risultato (per chi preferisce condividerlo scritto).
 String resultShareText(ClubMatch match, Iterable<Member> roster) {
   final played = match.outcome != MatchOutcome.daGiocare;
-  final scorers = played
-      ? scorerTicker(match, matchPlayers(roster, match))
-      : const <String>[];
+  final scorers = played ? scorerTicker(match, roster) : const <String>[];
   final against = [
     for (final g in match.timeline)
       if (!g.ours) "${g.minute}'",
@@ -47,16 +46,24 @@ String resultShareText(ClubMatch match, Iterable<Member> roster) {
   ].join('\n');
 }
 
-/// Apre la pagina con l'anteprima della grafica e i pulsanti per condividerla.
-Future<void> openResultPoster(BuildContext context, ClubMatch match) =>
-    Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push(MaterialPageRoute(builder: (_) => ResultPosterPage(match: match)));
+/// Apre la pagina con l'anteprima della grafica e i pulsanti per condividerla ([saved]:
+/// subito dopo aver scritto il risultato).
+Future<void> openResultPoster(
+  BuildContext context,
+  ClubMatch match, {
+  bool saved = false,
+}) => Navigator.of(context, rootNavigator: true).push(
+  MaterialPageRoute(
+    builder: (_) => ResultPosterPage(match: match, saved: saved),
+  ),
+);
 
 class ResultPosterPage extends ConsumerStatefulWidget {
-  const ResultPosterPage({super.key, required this.match});
+  const ResultPosterPage({super.key, required this.match, this.saved = false});
   final ClubMatch match;
+
+  /// Il risultato è appena stato salvato: lo dice, e propone anche le carte.
+  final bool saved;
 
   @override
   ConsumerState<ResultPosterPage> createState() => _ResultPosterPageState();
@@ -128,7 +135,10 @@ class _ResultPosterPageState extends ConsumerState<ResultPosterPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: p.hero,
-        title: const Text('CONDIVIDI IL RISULTATO'),
+        leading: widget.saved ? const CloseButton() : null,
+        title: Text(
+          widget.saved ? 'PARTITA SALVATA' : 'CONDIVIDI IL RISULTATO',
+        ),
         flexibleSpace: const Align(
           alignment: Alignment.topCenter,
           child: GoldRule(),
@@ -146,7 +156,10 @@ class _ResultPosterPageState extends ConsumerState<ResultPosterPage> {
                   child: FittedBox(
                     child: RepaintBoundary(
                       key: _posterKey,
-                      child: ResultPoster(match: widget.match),
+                      // Un'immagine: il testo grande del telefono non la cambia.
+                      child: MediaQuery.withNoTextScaling(
+                        child: ResultPoster(match: widget.match),
+                      ),
                     ),
                   ),
                 ),
@@ -169,10 +182,18 @@ class _ResultPosterPageState extends ConsumerState<ResultPosterPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _shareText,
-                    child: const Text('Condividi come testo'),
-                  ),
+                  if (widget.saved)
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          showAssignCardsSheet(context, widget.match),
+                      icon: const Icon(Icons.star_rounded),
+                      label: const Text('Assegna le carte'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: _shareText,
+                      child: const Text('Condividi come testo'),
+                    ),
                 ],
               ),
             ),
@@ -195,10 +216,9 @@ class ResultPoster extends ConsumerWidget {
     const dark = AppPalette.dark;
     final roster = ref.watch(rosaProvider).value ?? const <Member>[];
     final members = {for (final m in roster) m.id: m};
-    final players = matchPlayers(roster, match);
     final played = match.outcome != MatchOutcome.daGiocare;
     final (fg, bg) = outcomeColors(dark, match.outcome);
-    final scorers = played ? scorerTicker(match, players) : const <String>[];
+    final scorers = played ? scorerTicker(match, roster) : const <String>[];
     final against = [
       for (final g in match.timeline)
         if (!g.ours) "${g.minute}'",

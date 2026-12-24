@@ -46,13 +46,16 @@ class ChatDesktop extends ConsumerWidget {
   /// Larghezza massima della colonna dei messaggi dentro la conversazione.
   static const conversationWidth = 880.0;
 
-  void _open(BuildContext context, String slug) {
-    if (slug == selectedSlug) return;
-    final path = '/chat/$slug';
+  /// [path]: una conversazione, o un suo messaggio (dalla ricerca).
+  void _open(BuildContext context, String path) {
     // La prima conversazione si apre sopra le schede, che restano com'erano; le
     // successive ne prendono il posto (indietro riporta sempre all'elenco).
     if (conversation == null) {
       context.push(path);
+    } else if (Uri.parse(path).path == '/chat/$selectedSlug') {
+      // Un messaggio del canale già aperto: la pagina resta la stessa, con quello che
+      // si stava scrivendo. Il numero cambia ogni volta: si può ricercare lo stesso.
+      context.replace(path, extra: DateTime.now().microsecondsSinceEpoch);
     } else {
       context.pushReplacement(path);
     }
@@ -73,8 +76,8 @@ class ChatDesktop extends ConsumerWidget {
               title: const Text('CHAT'),
               actions: [
                 ChatSearchButton(
-                  onOpen: (slug) {
-                    if (context.mounted) _open(context, slug);
+                  onOpen: (path) {
+                    if (context.mounted) _open(context, path);
                   },
                 ),
                 // Il muto della colonna sonora resta sempre in alto (se c'è un brano).
@@ -90,7 +93,9 @@ class ChatDesktop extends ConsumerWidget {
             ),
             body: ChatListPage(
               selectedSlug: selectedSlug,
-              onOpen: (c) => _open(context, c.slug),
+              onOpen: (c) {
+                if (c.slug != selectedSlug) _open(context, '/chat/${c.slug}');
+              },
             ),
           ),
         ),

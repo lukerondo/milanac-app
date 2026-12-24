@@ -100,6 +100,8 @@ void main() {
     // Filtro FUTURO in Rosa: Neri (entrambe), Verdi e ora Rossi.
     await openSection(tester, 'Rosa completa');
     await showRosaAs(tester, RosaView.elenco);
+    await tester.ensureVisible(find.widgetWithText(FilterPill, 'FUTURO · 3'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilterPill, 'FUTURO · 3'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 import '../../shared/gold_loader.dart';
+import '../../shared/scene.dart';
 import '../../shared/ui.dart';
 
 /// Pezzi comuni delle pagine a schermo intero di accesso, registrazione, regolamento
@@ -19,7 +21,10 @@ AppBar gateAppBar({
   leading: leading,
   leadingWidth: leadingWidth,
   automaticallyImplyLeading: automaticallyImplyLeading,
-  title: Text(title),
+  // Senza freccia il titolo parte dove parte la pagina, non attaccato al bordo.
+  titleSpacing: leading == null && !automaticallyImplyLeading ? 16 : null,
+  // Un titolo lungo con il testo grande si stringe invece di finire con i puntini.
+  title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
   actions: [...actions, if (actions.isNotEmpty) const SizedBox(width: 4)],
   flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
   // La barra è sempre scura: il filo sotto usa il bordo del tema scuro.
@@ -137,6 +142,63 @@ class GateTitle extends StatelessWidget {
     ),
   );
 }
+
+/// Pagina senza barra in alto (accesso, attesa). Orologio e batteria si leggono anche quando la
+/// copertina è scorsa via o non c'è: nel tema chiaro diventano scuri.
+class GateScaffold extends StatelessWidget {
+  const GateScaffold({super.key, required this.body});
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: context.pal.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
+    child: Scaffold(body: body),
+  );
+}
+
+/// Copertina in cima alla pagina: lo stadio di notte fino ai bordi dello schermo, scuro nei due
+/// temi (sopra di lei orologio e batteria sono chiari).
+class StadiumCover extends StatelessWidget {
+  const StadiumCover({
+    super.key,
+    required this.padding,
+    this.fadeFrom = .8,
+    required this.child,
+  });
+  final EdgeInsets padding;
+
+  /// Da dove sfuma nella pagina (frazione dell'altezza): le scritte stanno sopra.
+  final double fadeFrom;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: StadiumBackdrop(
+            centered: true,
+            fadeInto: context.pal.bg,
+            fadeFrom: fadeFrom,
+            alignment: const Alignment(0, -.1),
+          ),
+        ),
+        Padding(
+          padding:
+              padding + EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          child: child,
+        ),
+      ],
+    ),
+  );
+}
+
+/// Ombra delle scritte sopra allo stadio.
+const coverShadows = [Shadow(blurRadius: 14, color: Colors.black)];
 
 /// Pulsante dell'azione principale: oro pieno, alto 52.
 class PrimaryButton extends StatelessWidget {

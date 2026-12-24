@@ -7,6 +7,7 @@ import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
 import '../news/news_page.dart';
@@ -40,11 +41,15 @@ class MondoPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: selected == 1
-          ? FloatingActionButton.extended(
-              heroTag: 'video',
-              onPressed: () => proposeVideo(context, ref),
-              icon: const Icon(Icons.add_link_rounded),
-              label: Text(isDirettivo ? 'Aggiungi video' : 'Proponi un video'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                heroTag: 'video',
+                onPressed: () => proposeVideo(context, ref),
+                icon: const Icon(Icons.add_link_rounded),
+                label: Text(
+                  isDirettivo ? 'Aggiungi video' : 'Proponi un video',
+                ),
+              ),
             )
           : null,
       body: Column(
@@ -67,15 +72,15 @@ class MondoPage extends ConsumerWidget {
   }
 }
 
-/// Finestra per proporre (giocatori) o aggiungere (Direttivo) un video.
+/// Foglio per proporre (giocatori) o aggiungere (Direttivo) un video.
 Future<void> proposeVideo(
   BuildContext context,
   WidgetRef ref, {
   SharedLink? link,
-}) async {
+}) {
   final isDirettivo = ref.read(profileProvider).value?.isDirettivo ?? false;
   final messenger = ScaffoldMessenger.of(context);
-  final edited = await showSharedLinkEditor(
+  return showSharedLinkEditor(
     context,
     category: LinkCategory.video,
     link: link?.copyWith(tag: link.tag ?? _anyRole),
@@ -87,47 +92,42 @@ Future<void> proposeVideo(
         : 'Proponi un video',
     titleHint: 'es. La build da ATT più forte',
     noteLabel: 'Creator (facoltativo)',
-  );
-  if (edited == null) return;
-  final tag = edited.tag == _anyRole ? null : edited.tag;
-  final toSave = link == null
-      ? SharedLink(
-          id: '',
-          category: LinkCategory.video,
-          title: edited.title,
-          url: edited.url,
-          note: edited.note,
-          tag: tag,
-          status: isDirettivo ? LinkStatus.pubblicato : LinkStatus.proposto,
-        )
-      : SharedLink(
-          id: link.id,
-          category: link.category,
-          title: edited.title,
-          url: edited.url,
-          note: edited.note,
-          tag: tag,
-          createdBy: link.createdBy,
-          createdAt: link.createdAt,
-          sortOrder: link.sortOrder,
-          status: link.status,
-          publishedBy: link.publishedBy,
-          publishedAt: link.publishedAt,
+    onSave: (edited) async {
+      final tag = edited.tag == _anyRole ? null : edited.tag;
+      final toSave = link == null
+          ? SharedLink(
+              id: '',
+              category: LinkCategory.video,
+              title: edited.title,
+              url: edited.url,
+              note: edited.note,
+              tag: tag,
+              status: isDirettivo ? LinkStatus.pubblicato : LinkStatus.proposto,
+            )
+          : SharedLink(
+              id: link.id,
+              category: link.category,
+              title: edited.title,
+              url: edited.url,
+              note: edited.note,
+              tag: tag,
+              createdBy: link.createdBy,
+              createdAt: link.createdAt,
+              sortOrder: link.sortOrder,
+              status: link.status,
+              publishedBy: link.publishedBy,
+              publishedAt: link.publishedAt,
+            );
+      await ref.read(sharedLinksRepositoryProvider).save(toSave);
+      if (link == null && !isDirettivo) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Proposta inviata: il Direttivo la pubblicherà.'),
+          ),
         );
-  try {
-    await ref.read(sharedLinksRepositoryProvider).save(toSave);
-    if (link == null && !isDirettivo) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Proposta inviata: il Direttivo la pubblicherà.'),
-        ),
-      );
-    }
-  } catch (e) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(friendlyError(e, action: 'Non salvato'))),
-    );
-  }
+      }
+    },
+  );
 }
 
 /// Esegue un'azione su un video (pubblica, scarta, elimina…) e, se non riesce,

@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/scene.dart';
 import '../../shared/sections.dart';
 import '../../shared/ui.dart';
@@ -35,6 +36,7 @@ class ClubPage extends ConsumerWidget {
     final isDirettivo = me?.isDirettivo ?? false;
 
     return ListView(
+      clipBehavior: ColumnSides.clipOf(context),
       padding: const EdgeInsets.only(bottom: 32),
       children: [
         _ClubHeader(title: clubTitleFor(me), members: count),
@@ -56,15 +58,15 @@ class ClubPage extends ConsumerWidget {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: MediaQuery.sizeOf(context).width > 560
-                      ? 3
+                  // Due o quattro: le otto tessere riempiono sempre le righe.
+                  crossAxisCount: MediaQuery.sizeOf(context).width >= 712
+                      ? 4
                       : 2,
                   mainAxisSpacing: 10,
                   crossAxisSpacing: 10,
                   // Altezza fissa che cresce con la dimensione del testo scelta sul
                   // telefono.
-                  mainAxisExtent:
-                      98 + MediaQuery.textScalerOf(context).scale(54),
+                  mainAxisExtent: 98 + ClubTile.textScalerOf(context).scale(54),
                 ),
                 children: [
                   for (final s in clubSections)
@@ -167,8 +169,11 @@ class _ClubHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
     children: [
       Positioned.fill(
+        left: -ColumnSides.of(context),
+        right: -ColumnSides.of(context),
         child: StadiumBackdrop(
           fadeInto: context.pal.bg,
           fadeFrom: .66,
@@ -187,6 +192,9 @@ class _ClubHeader extends StatelessWidget {
                 children: [
                   Text(
                     title,
+                    // Più grande di così "MILANAC" si spezzerebbe a metà.
+                    textScaler: MediaQuery.textScalerOf(context)
+                        .clamp(maxScaleFactor: 1.6),
                     style: const TextStyle(
                       fontFamily: sportFont,
                       fontWeight: FontWeight.w700,

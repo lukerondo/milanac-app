@@ -10,6 +10,8 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
 import '../../shared/update_card.dart';
@@ -17,15 +19,18 @@ import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../carte/special_cards_repository.dart';
+import '../carte/week_strip.dart';
 import '../formazione/formazione_page.dart' show formationPath;
+import '../formazione/lineup_news.dart' show HomeLineup;
 import '../news/news_item.dart';
 import '../news/news_page.dart';
 import '../news/news_repository.dart';
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
-import '../presenze/attendance_ui.dart';
+import '../presenze/attendance_ui.dart' show statusIcon;
 import '../presenze/evening.dart';
-import '../presenze/presenze_page.dart';
+import '../presenze/my_answer.dart';
+import '../presenze/squad_count.dart';
 import '../risultati/match.dart';
 import '../risultati/match_detail_page.dart';
 import '../risultati/matches_repository.dart';
@@ -34,8 +39,10 @@ import '../risultati/result_ui.dart' show ClubCrest;
 import '../risultati/versus.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'closing_pill.dart';
 import 'home_hero.dart';
 import 'match_day.dart';
+import 'rest_day_answer.dart';
 
 /// La Home: lo stadio con il saluto e la tua carta, la serata di oggi, poi la prossima
 /// partita, l'ultimo risultato e Mondo Proclub.
@@ -44,17 +51,27 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
+    clipBehavior: ColumnSides.clipOf(context),
     padding: const EdgeInsets.only(bottom: 32),
     // Ogni card è un elemento dell'elenco: una colonna sola con tutte dentro manda in
     // errore il lettore di schermo quando esce per metà dalla vista (Flutter 3.47).
     children: const [
-      // Lo stadio arriva ai bordi; la card della serata sta sul prato.
-      HomeHero(child: TonightCard()),
-      UpdateCard(padding: EdgeInsets.fromLTRB(16, 16, 16, 0)),
+      // Lo stadio arriva ai bordi; la card della serata sta sul prato. La versione nuova viene
+      // prima: chi ha l'APK del link non ha altro modo di saperlo, e più in basso non si vede.
+      HomeHero(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            UpdateCard(padding: EdgeInsets.only(bottom: 12)),
+            HomeLineup(child: TonightCard()),
+          ],
+        ),
+      ),
       Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: NextMatchCard(),
       ),
+      WeekStrip(),
       Padding(
         padding: EdgeInsets.symmetric(horizontal: 16),
         child: LastResultCard(),
@@ -107,6 +124,9 @@ class TonightCard extends ConsumerWidget {
         event.team ?? teamOn(events, today, breaks: breaks, teams: myTeams);
     // Giorno di partita: la card diventa il Match Day.
     final matchDay = event.type.isMatch && event.id.isNotEmpty;
+    final answered = attendance.value?.any(
+      (e) => e.playerId == me?.id && e.date == today,
+    );
 
     void retry() {
       ref.invalidate(rosaProvider);
@@ -118,9 +138,19 @@ class TonightCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionLabel(
-            '${matchDay ? 'Match day' : 'Stasera'} · ${team.label}',
-            gold: true,
+          // Sui telefoni stretti "Chiude tra 1 h 30" va sotto, non stringe il titolo.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              SectionLabel(
+                '${matchDay ? 'Match day' : 'Stasera'} · ${team.label}',
+                gold: true,
+              ),
+              if (answered == false) ClosingPill(day: today),
+            ],
           ),
           const SizedBox(height: 2),
           if (matchDay) ...[
@@ -154,7 +184,7 @@ class TonightCard extends ConsumerWidget {
                         m.role != ClubRole.pending &&
                         m.teams.contains(team))
                       m,
-                ];
+                ]..sort((a, b) => a.displayName.compareTo(b.displayName));
                 final tonight = {
                   for (final e in entries.where((e) => e.date == today))
                     e.playerId: e,
@@ -164,11 +194,13 @@ class TonightCard extends ConsumerWidget {
                   children: [
                     _Tonight(
                       me: me,
+                      team: team,
                       members: members,
                       tonight: tonight,
                       today: today,
-                      open: answersOpen(today, now),
+                      now: now,
                       event: event,
+                      matchDay: matchDay,
                     ),
                     if (matchDay)
                       MatchDayExtras(
@@ -233,17 +265,11 @@ class _NoEvening extends StatelessWidget {
           const SizedBox(height: 14),
           Divider(color: p.border, height: 1),
           Semantics(
+            container: true,
             button: true,
             label: 'Apri la prossima serata',
             child: InkWell(
-              onTap: () => context.go(
-                Uri(
-                  path: '/presenze',
-                  queryParameters: {
-                    'giorno': DateFormat('yyyy-MM-dd').format(next.day),
-                  },
-                ).toString(),
-              ),
+              onTap: () => context.go('/presenze?giorno=${dateKey(next.day)}'),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Padding(
@@ -269,6 +295,9 @@ class _NoEvening extends StatelessWidget {
               ),
             ),
           ),
+          // Alla partita si risponde dalla sua locandina, qui sotto.
+          if (pause == null && !event.type.isMatch)
+            RestDayAnswer(day: next.day),
         ],
       ),
     );
@@ -276,29 +305,33 @@ class _NoEvening extends StatelessWidget {
 }
 
 /// La propria risposta per stasera e i conteggi della squadra.
-class _Tonight extends ConsumerWidget {
+class _Tonight extends StatelessWidget {
   const _Tonight({
     required this.me,
+    required this.team,
     required this.members,
     required this.tonight,
     required this.today,
-    required this.open,
+    required this.now,
     required this.event,
+    required this.matchDay,
   });
   final Profile? me;
+  final Team team;
   final List<Member> members;
   final Map<String, AttendanceEntry> tonight;
   final DateTime today;
-  final bool open;
+  final DateTime now;
   final ClubEvent event;
+  final bool matchDay;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final p = context.pal;
     final me = this.me;
     final mine = me == null ? null : tonight[me.id];
     final isMember = me != null && members.any((m) => m.id == me.id);
-    final counts = DayCounts(members.map((m) => m.id), tonight);
+    final open = answersOpen(today, now);
 
     final status = !isMember
         ? null
@@ -309,11 +342,6 @@ class _Tonight extends ConsumerWidget {
         ? 'Ci sei? Rispondi entro le $attendanceDeadlineLabel.'
         : 'Risposte chiuse alle $attendanceDeadlineLabel: chi non ha risposto risulta assente.';
 
-    TextSpan number(int n) => TextSpan(
-      text: '$n',
-      style: TextStyle(color: p.text, fontWeight: FontWeight.w700),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -321,59 +349,41 @@ class _Tonight extends ConsumerWidget {
           Text(status, style: TextStyle(color: p.textSecondary, fontSize: 15)),
         if (isMember) ...[
           const SizedBox(height: 14),
-          AttendanceButtons(
-            selected: mine?.status,
-            onAnswer: open
-                ? (s) => answerAttendance(
-                    context,
-                    ref,
-                    playerId: me.id,
-                    day: today,
-                    status: s,
-                    current: mine,
-                    event: event,
-                  )
-                : null,
+          MyAnswer(
+            playerId: me.id,
+            day: today,
+            now: now,
+            event: event,
+            mine: mine,
           ),
         ],
         const SizedBox(height: 14),
         Divider(color: p.border, height: 1),
         Semantics(
+          container: true,
           button: true,
           label: 'Apri le presenze',
           child: InkWell(
             onTap: () => context.go('/presenze'),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 15,
-                          ),
-                          children: [
-                            number(counts.present),
-                            const TextSpan(text: ' presenti · '),
-                            number(counts.late),
-                            const TextSpan(text: ' in ritardo · '),
-                            if (counts.absent > 0) ...[
-                              number(counts.absent),
-                              const TextSpan(text: ' assenti · '),
-                            ],
-                            number(counts.waiting),
-                            const TextSpan(text: ' senza risposta'),
-                          ],
-                        ),
-                      ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SquadCount(
+                      team: team,
+                      day: today,
+                      now: now,
+                      members: members,
+                      answers: tonight,
+                      myId: me?.id,
+                      small: true,
+                      faces: !matchDay,
                     ),
-                    Icon(Icons.chevron_right_rounded, color: p.textSecondary),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+                ],
               ),
             ),
           ),
@@ -433,6 +443,19 @@ class NextMatchCard extends ConsumerWidget {
         competition ??
         (event.type == EventType.torneo ? 'Torneo' : 'Amichevole');
     final opponent = headline.opponent;
+    final day = dayOnly(event.startsAt);
+    final answer = ref.watch(
+      attendanceProvider.select(
+        (entries) => entries.value
+            ?.where((e) => e.playerId == me?.id && e.date == day)
+            .firstOrNull,
+      ),
+    );
+    // Per oggi si risponde già qui sopra; per una partita troppo lontana non ancora.
+    final canTell =
+        me != null &&
+        day != dayOnly(now) &&
+        canAnswer(day, ref.watch(clockProvider)());
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: _PosterCard(
@@ -515,31 +538,44 @@ class NextMatchCard extends ConsumerWidget {
               style: const TextStyle(color: HeroText.secondary, fontSize: 15),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: _posterButton,
-                    // La formazione della squadra che gioca la partita.
-                    onPressed: () => context.go(formationPath(team)),
-                    child: const Text('Formazione'),
-                  ),
+            if (canTell) ...[
+              FilledButton.icon(
+                style: answer == null ? _posterGold : _posterAnswer,
+                onPressed: () => context.go('/presenze?giorno=${dateKey(day)}'),
+                icon: Icon(
+                  answer == null
+                      ? Icons.how_to_reg_rounded
+                      : statusIcon(answer.status),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      foregroundColor: HeroText.accent,
-                      textStyle: const TextStyle(
-                        fontFamily: bodyFont,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                label: Text(
+                  answer == null
+                      ? 'Ci sei?'
+                      : 'La tua risposta: ${answer.status.label}',
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            FieldRow(
+              fields: [
+                OutlinedButton(
+                  style: _posterButton,
+                  // La formazione della squadra che gioca la partita.
+                  onPressed: () => context.go(formationPath(team)),
+                  child: const Text('Formazione'),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    foregroundColor: HeroText.accent,
+                    textStyle: const TextStyle(
+                      fontFamily: bodyFont,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
-                    onPressed: () => context.go('/partite?scheda=calendario'),
-                    child: const Text('Calendario'),
                   ),
+                  onPressed: () => context.go('/partite?scheda=calendario'),
+                  child: const Text('Calendario'),
                 ),
               ],
             ),
@@ -550,8 +586,22 @@ class NextMatchCard extends ConsumerWidget {
   }
 }
 
+/// "Ci sei?": l'invito in oro; dopo la risposta resta la scelta, più discreta.
+final _posterGold = FilledButton.styleFrom(
+  minimumSize: const Size(0, 48),
+  foregroundColor: MilanacColors.ink,
+  backgroundColor: MilanacColors.gold,
+);
+final _posterAnswer = FilledButton.styleFrom(
+  minimumSize: const Size(0, 48),
+  foregroundColor: HeroText.primary,
+  backgroundColor: MilanacColors.ivory.withValues(alpha: .14),
+);
+
 final _posterButton = OutlinedButton.styleFrom(
   minimumSize: const Size(0, 44),
+  // Stretti ai lati: su un telefono piccolo la parola deve starci intera.
+  padding: const EdgeInsets.symmetric(horizontal: 6),
   foregroundColor: HeroText.primary,
   backgroundColor: MilanacColors.black.withValues(alpha: .35),
   side: BorderSide(color: MilanacColors.ivory.withValues(alpha: .55)),
@@ -665,7 +715,7 @@ class LastResultCard extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       'ULTIMO RISULTATO · ${round.toUpperCase()}',
-                      maxLines: 1,
+                      maxLines: hasBigText(context) ? 4 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: posterLabel,
                     ),
@@ -695,15 +745,18 @@ class LastResultCard extends ConsumerWidget {
               Fixture(
                 home: home,
                 away: away,
-                middle: Text(
-                  score,
-                  style: const TextStyle(
-                    fontFamily: sportFont,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 42,
-                    height: 1.1,
-                    letterSpacing: 2,
-                    color: HeroText.accent,
+                // Già grande di suo: ingrandito toglierebbe spazio ai nomi.
+                middle: LimitedText(
+                  child: Text(
+                    score,
+                    style: const TextStyle(
+                      fontFamily: sportFont,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 42,
+                      height: 1.1,
+                      letterSpacing: 2,
+                      color: HeroText.accent,
+                    ),
                   ),
                 ),
               ),
@@ -712,7 +765,7 @@ class LastResultCard extends ConsumerWidget {
                 Text(
                   details.join(' · '),
                   textAlign: TextAlign.center,
-                  maxLines: 2,
+                  maxLines: hasBigText(context) ? 5 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: HeroText.secondary,

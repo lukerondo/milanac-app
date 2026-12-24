@@ -239,11 +239,32 @@ void main() {
     test('Sala Direttivo solo per il Direttivo; le porte superate tornano alla Home', () {
       expect(gate('/direttivo'), '/');
       expect(gate('/direttivo/stasera'), '/');
+      expect(gate('/direttivo/segnalazioni'), '/');
       expect(gate('/rosa'), isNull);
       expect(gate('/login'), goHome);
       expect(gate('/registrazione'), goHome);
     });
   });
+
+  test(
+    'notifica con un vecchio indirizzo, ad app chiusa: si apre la sezione di '
+    'adesso',
+    () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final pending = container.read(pendingRouteProvider.notifier);
+      for (final (old, now) in [
+        ('/calendario', '/partite?scheda=calendario'),
+        ('/carta', '/profilo'),
+        ('/partita/m1', '/partita/m1'),
+        ('/chat/main?messaggio=x', '/chat/main?messaggio=x'),
+      ]) {
+        pending.set(old);
+        expect(pending.take(), now);
+        expect(pending.take(), isNull);
+      }
+    },
+  );
 
   testWidgets('vecchi indirizzi delle notifiche: portano alla nuova sezione', (
     tester,

@@ -92,7 +92,8 @@ Chi si registra scegliendo "Faccio parte del Direttivo" deve inserire la **passw
 Nel database c'è solo il suo hash (`app_config`, chiave `direttivo_password_hash`).
 
 > **Cambiala subito.** La password iniziale impostata dalla migrazione `0016` è scritta nella
-> storia del repository (pubblico): chiunque la conosca può registrarsi come Direttivo.
+> storia del repository (pubblico): chiunque la conosca può chiedere di entrare nel Direttivo.
+> Dalla migrazione `0052` qualcuno del Direttivo lo deve accettare, ma cambiala lo stesso.
 
 - Dall'app (serve la password attuale): Impostazioni → Account → *Password del Direttivo*.
 - Dall'SQL Editor di Supabase (anche senza conoscere quella attuale):
@@ -118,16 +119,66 @@ dà a voce a chi entra (migrazione `0037`). Nel database c'è solo cifrata (`app
   iscrizione*. Da lì si possono anche chiudere le iscrizioni. Almeno 8 caratteri.
 - Chi si registra con email la scrive nella schermata di accesso, creando l'account. Chi entra
   con Google, Microsoft, Yahoo o Apple la scrive al primo passo della registrazione.
-- Dopo 5 errori dalla stessa origine si aspettano 15 minuti.
+- Dopo 5 errori dalla stessa origine si aspettano 15 minuti. Se in un'ora ci sono 40 errori in
+  tutto si ferma, al primo errore, solo chi sbaglia: chi ha la password giusta entra lo stesso.
 - Se gira troppo, cambiala: chi ha già l'account non deve riscriverla.
 - Solo in emergenza, dall'SQL Editor: `insert into public.app_config (key, value) values
   ('signup_mode', 'aperte')` toglie il controllo; cancellando quella riga torna.
+
+## 8c. Versione minima dell'app
+Nei negozi le versioni vecchie restano sui telefoni a lungo. Se una non può più funzionare (è
+cambiato qualcosa sul server), le si dice di aggiornarsi: chi ha un numero di build più basso
+del minimo vede solo la pagina "Aggiorna l'app", con il pulsante giusto. Di serie il minimo non
+c'è e non si ferma nessuno; il browser, il Mac e le build di sviluppo non si fermano mai.
+
+Il numero è quello tra parentesi in fondo alle Impostazioni: 9 cifre, cioè anno, giorno dell'anno,
+ore e minuti in cui è stata compilata l'app.
+Dall'SQL Editor, uno per Android e uno per iPhone (`min_build_ios`):
+
+```sql
+insert into public.app_config (key, value) values ('min_build_android', '263581412')
+on conflict (key) do update set value = excluded.value;
+```
+
+- Prima di metterlo controlla che la versione nuova **si possa già scaricare**: Google e Apple
+  ci mettono ore, a volte giorni, e intanto chi è sotto il minimo resta fuori.
+- Quello di Android vale anche per l'APK di prova: metti il più basso tra i numeri che vanno bene.
+- Per toglierlo: `delete from public.app_config where key = 'min_build_android';`. Chi era fermo
+  rientra appena riapre l'app.
+- Su iPhone il pulsante apre TestFlight. Quando l'app sarà nell'App Store si mette in
+  `env/prod.json` il suo numero (`"APP_STORE_ID": "1234567890"`, quello nel link della pagina)
+  e il pulsante porta lì.
 
 ## 9. Azzeramento dei dati
 La migrazione `0016` svuota presenze, formazioni, eventi, risultati, trofei, tattiche, chat e tornei,
 e riporta tutti i profili alla registrazione: ogni membro ripassa dai tre passi e dal regolamento.
 I file nei bucket (foto, clip, trofei) non vengono cancellati: se servono spazio, svuotali da
 **Storage** nel pannello di Supabase.
+
+## 9b. Copia dei dati (GitHub Actions)
+Il piano gratuito di Supabase non fa copie: le fa il workflow **Copia dei dati** ogni domenica notte,
+e **Azzeramento** prima di cancellare. Ogni copia contiene tutte le tabelle e gli account (non le
+foto, i vocali e le clip), è cifrata e resta 90 giorni in fondo alla pagina dell'esecuzione
+(*Artifacts*). La cifratura è obbligatoria perché il repository è pubblico: chiunque può scaricare
+il file, solo chi ha la password lo apre.
+
+**Da fare una volta sola:**
+1. Scegli una password lunga e casuale (almeno 16 caratteri, meglio 30: falla generare al gestore di
+   password) e **conservala fuori da GitHub**. Se si perde, le copie fatte fino a quel momento non
+   si aprono più, e da GitHub non si può rileggere.
+2. Repository → **Settings → Secrets and variables → Actions → New repository secret**, nome
+   `BACKUP_PASSWORD`. Finché manca, la copia (e l'azzeramento) si ferma con un errore.
+3. **Actions → Copia dei dati → Run workflow** per provarla subito.
+
+**Tornare a una copia:** apri l'esecuzione che ti interessa (di *Copia dei dati* o di *Azzeramento*)
+e copia le cifre in fondo al suo indirizzo; poi **Actions → Ripristino → Run workflow**, incolla il
+numero e scrivi `RIPRISTINA`. Prima si salva com'è adesso, poi i dati tornano quelli di quel giorno:
+quello che è stato scritto dopo si perde e chi si era iscritto dopo deve rifarlo. Chi nel frattempo
+aveva eliminato l'account ritorna: va eliminato di nuovo. Le foto e i vocali già cancellati no.
+
+Ogni tanto apri **Actions** e guarda che l'ultima copia sia verde (se fallisce, di solito GitHub
+manda anche un'email). Copia, svuotamento e ripristino si provano a ogni modifica
+(`tools/db/test/copia_test.py`, lanciato da `tools/db/test/run.sh`).
 
 ## 10. Notizie automatiche (GitHub Actions)
 1. Su GitHub apri il repository **milanac-app** → **Settings → Secrets and variables → Actions**
@@ -146,7 +197,8 @@ Sulle carte il giocatore compare senza lo sfondo della sua foto. Il ritaglio lo 
 **Ritagli** (`tools/ritaglio_foto/ritaglia.py`), con lo stesso secret `SUPABASE_SECRET_KEY`
 delle notizie: non c'è altro da configurare.
 
-- Parte da solo ogni 15 minuti. Se non ci sono foto nuove finisce in pochi secondi; se ce ne
+- Parte da solo ogni 15 minuti, solo per chi è già stato accettato nel club.
+  Se non ci sono foto nuove finisce in pochi secondi; se ce ne
   sono le ritaglia (una ventina di secondi a foto, al massimo 20 per esecuzione) e salva il
   risultato accanto alla foto, nel bucket `avatars` (`profiles.avatar_cutout_path`).
 - Nel frattempo, e per le foto che non si riescono a ritagliare bene (nessuna persona
@@ -179,9 +231,12 @@ toglie gli allegati scaduti dai messaggi, mette i file nella tabella `storage_cl
 la funzione `notify` con l'evento `cleanup`, che li elimina dal bucket `chat` con la chiave di
 servizio (nessun segreto in più da configurare). I file dei messaggi eliminati seguono la stessa
 strada. Se una notte la rimozione fallisce, le righe restano in coda e si riprova la notte dopo.
+Dalla `0053`, alle 3:05, il lavoro `pulizia-notturna` mette in coda anche i file delle persone che
+nessuno usa più (foto vecchie, allegati di messaggi mai partiti) e cancella le iscrizioni lasciate
+a metà da 30 giorni.
 Per controllare: SQL Editor → `select * from storage_cleanup;` (vuota = tutto pulito) e
-`select jobname, schedule from cron.job;` (devono esserci `presenze`, `pulizia-cron` e
-`allegati-scaduti`).
+`select jobname, schedule from cron.job;` (devono esserci `presenze`, `pulizia-cron`,
+`pulizia-notturna` e `allegati-scaduti`).
 
 ## 13. Stanza vocale (Agora)
 La voce non passa da Supabase: usa Agora (piano gratuito, 10.000 minuti-partecipante al mese;

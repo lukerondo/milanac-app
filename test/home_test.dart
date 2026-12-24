@@ -175,6 +175,7 @@ void main() {
       300,
       scrollable: home,
     );
+    await tester.pumpAndSettle();
     expect(find.text('MONDO PROCLUB'), findsOneWidget);
     expect(find.text('Aggiorna FC 27 prima della partita'), findsOneWidget);
     expect(

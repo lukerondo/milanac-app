@@ -83,18 +83,13 @@ class MusicaPage extends ConsumerWidget {
     }
 
     Future<void> edit([SharedLink? link]) async {
-      final result = await showSharedLinkEditor(
+      await showSharedLinkEditor(
         context,
         category: LinkCategory.musica,
+        onSave: ref.read(sharedLinksRepositoryProvider).save,
         link: link,
-        titleHint: 'es. FIFA 07 – colonna sonora',
+        titleHint: 'es. La carica prima della partita',
       );
-      if (result == null) return;
-      try {
-        await ref.read(sharedLinksRepositoryProvider).save(result);
-      } catch (e) {
-        failed(e, 'Non salvato');
-      }
     }
 
     final wide = OutlinedButton.styleFrom(
@@ -360,12 +355,15 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
           _Artwork(club: s.isClub),
           const SizedBox(height: 16),
           if (s.source == SoundtrackSource.none && !s.hasTrack) ...[
-            const Text('Nessuna musica', style: title),
+            const Text(
+              'Nessuna musica',
+              textAlign: TextAlign.center,
+              style: title,
+            ),
             const SizedBox(height: 6),
             const Text(
               'Rimetti la colonna sonora del club, le nostre canzoni '
-              'strumentali, o scegli un file audio dal tuo telefono (per esempio '
-              'la compilation di canzoni FIFA che hai nei Download).',
+              'strumentali, o scegli un file audio dal tuo telefono.',
               textAlign: TextAlign.center,
               style: body,
             ),
@@ -392,7 +390,11 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
               label: const Text('Scegli il file audio'),
             ),
           ] else if (!s.hasTrack && s.downloadFailed) ...[
-            const Text(ClubTrack.title, style: title),
+            const Text(
+              ClubTrack.title,
+              textAlign: TextAlign.center,
+              style: title,
+            ),
             const SizedBox(height: 6),
             const Text(
               'La colonna sonora del club non si è scaricata. Controlla la '
@@ -408,7 +410,11 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
               label: const Text('Riprova'),
             ),
           ] else if (!s.hasTrack) ...[
-            const Text(ClubTrack.title, style: title),
+            const Text(
+              ClubTrack.title,
+              textAlign: TextAlign.center,
+              style: title,
+            ),
             const SizedBox(height: 2),
             Text(
               s.download == null

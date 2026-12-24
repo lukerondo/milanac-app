@@ -25,13 +25,12 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import secrets
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import blocchi  # noqa: E402
-from migrate_api import query  # noqa: E402
+from migrate_api import letterale, query  # noqa: E402
 
 # Righe di ogni tabella di public e auth e file di ogni bucket (un'unica istruzione SQL).
 CONTEGGI = r"""
@@ -79,16 +78,6 @@ def corpo(testo: str) -> str:
     if dopo:
         raise SystemExit("azzera.sql: dopo 'commit;' non deve esserci altro")
     return "\n".join(righe[inizi[0] + 1:fini[0]])
-
-
-def letterale(valore: str) -> str:
-    """Stringa SQL tra dollari con un'etichetta casuale (nessun carattere da proteggere)."""
-    if "\x00" in valore:
-        raise SystemExit("Valore non valido")
-    while True:
-        tag = f"$v{secrets.token_hex(6)}$"
-        if tag not in valore:
-            return f"{tag}{valore}{tag}"
 
 
 def componi(modo: str, togli: set[str], password: str | None) -> str:

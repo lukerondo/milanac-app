@@ -7,8 +7,8 @@ import 'package:path_provider/path_provider.dart';
 /// 36 minuti (circa 22 MB) pubblicato con il sito in `sito/audio/`.
 ///
 /// Non sta dentro l'app: APK e IPA crescerebbero di 22 MB (l'IPA supererebbe i 50 MB
-/// di Diawi). Il telefono la scarica la prima volta e poi la suona dal file, anche
-/// senza rete; nel browser si ascolta direttamente dall'indirizzo.
+/// di Diawi). Il telefono la scarica la prima volta, dopo averlo chiesto, e poi la suona dal
+/// file, anche senza rete; nel browser si ascolta direttamente dall'indirizzo.
 abstract final class ClubTrack {
   static const title = 'Canzoni autoprodotte';
   static const url =
@@ -54,6 +54,9 @@ class ClubTrackCache {
     }
     return (await _fetch(dir, onProgress)).path;
   }
+
+  /// È già sul telefono?
+  Future<bool> onPhone() async => await _cached(await _directory()) != null;
 
   /// La copia più recente; le altre (versioni vecchie, download interrotti) si
   /// cancellano, se non c'è un download in corso.
