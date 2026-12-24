@@ -440,7 +440,6 @@ news          + platform (ps5|xbox) per la categoria console
 messages      + reply_to (stesso canale), audio_path, duration_s(<=120), expires_at, expired_at
               (foto e vocali scadono dopo 60 giorni: resta "Allegato scaduto")
 storage_cleanup bucket, path, queued_at              -- file da togliere dallo Storage (solo server)
-action_counts user_id, action, since, n              -- quante volte, da quando (solo server, 0053)
 matches       + goalkeeper_id (dalla formazione pubblicata al primo risultato)
 special_cards id, player_id, kind(nero_oro|blu), reparto(POR|DIF|CEN|ATT), bonus(1-5), reason,
               match_id, team, starts_at, ends_at(+7 giorni), assigned_by
@@ -483,6 +482,9 @@ formations    + set_pieces (jsonb, bozza) e published_set_pieces (jsonb, congela
               ogni ruolo facoltativo; nella bozza solo titolari della bozza, in quella
               pubblicata solo titolari pubblicati (trigger formations_set_pieces);
               save_formation(..., p_set_pieces) li salva con modulo e posti
+-- dalla migrazione 0053
+action_counts user_id, action(message|video), since, n: quante volte e da quando, per i limiti
+              di ritmo; nessuna policy (solo il server)
 -- dalla migrazione 0030
 messages      un sondaggio è un messaggio con meta {type: poll, options [2-10, 1-80
               caratteri, diverse], multiple, closed_at?} e la domanda nel testo (max 300)

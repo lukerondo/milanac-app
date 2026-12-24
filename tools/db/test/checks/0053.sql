@@ -414,7 +414,7 @@ select set_config('milanac.now', '2026-12-24 20:00:00+01', true);
 delete from net.calls where true;
 -- Con l'id del canale già in mano: chi attacca non passa dall'elenco dei canali che vede.
 select set_config('prova53.main', id::text, true) from channels where slug = 'main';
-create function pg_temp.scrivi(p_testo text, p_meta jsonb default null, p_quando timestamptz default now()) returns void
+create function pg_temp.scrivi_in_main(p_testo text, p_meta jsonb default null, p_quando timestamptz default now()) returns void
 language sql as $$
   insert into messages (channel_id, body, meta, created_at)
   values (current_setting('prova53.main')::uuid, p_testo, p_meta, p_quando)
@@ -423,7 +423,7 @@ set local role authenticated;
 
 -- La data è quella del server.
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e3');
-select pg_temp.scrivi('Dal futuro', null, '2099-01-01');
+select pg_temp.scrivi_in_main('Dal futuro', null, '2099-01-01');
 do $$ begin
   assert (select created_at = now() from messages where body = 'Dal futuro'), 'niente messaggi del 2099';
 end $$;
@@ -434,38 +434,38 @@ declare t text;
 begin
   foreach t in array array['results_reminder', 'join_request', 'new_member', 'special_cards', 'formation', 'club_break',
                            'account_deleted', 'direttivo', 'event_cancelled', 'late_change', 'report', 'altro', ''] loop
-    perform pg_temp.expect_error(format('select pg_temp.scrivi(%L, %L)', 'finto', jsonb_build_object('type', t)),
+    perform pg_temp.expect_error(format('select pg_temp.scrivi_in_main(%L, %L)', 'finto', jsonb_build_object('type', t)),
                                  'non si può scrivere dall''app');
   end loop;
 end $$;
-select pg_temp.expect_error($q$select pg_temp.scrivi('finto', '{"type": ["join_request"]}')$q$, 'non si può scrivere dall''app');
-select pg_temp.expect_error($q$select pg_temp.scrivi('finto', '{"type": "announcement"}')$q$, 'row-level security');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('finto', '{"type": ["join_request"]}')$q$, 'non si può scrivere dall''app');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('finto', '{"type": "announcement"}')$q$, 'row-level security');
 select pg_temp.expect_error($q$insert into messages (channel_id, kind, body) select id, 'system', 'finto' from channels where slug = 'main'$q$, 'row-level security');
 
 -- 30 al minuto (uno c'è già), anche eliminandoli subito; gli altri continuano a scrivere.
-select pg_temp.scrivi('raffica ' || n) from generate_series(1, 28) n;
-select pg_temp.scrivi('Chi viene?', '{"type": "poll", "options": ["Io", "No"], "multiple": false}');
-select pg_temp.expect_error($q$select pg_temp.scrivi('di troppo')$q$, 'Stai scrivendo troppo in fretta');
+select pg_temp.scrivi_in_main('raffica ' || n) from generate_series(1, 28) n;
+select pg_temp.scrivi_in_main('Chi viene?', '{"type": "poll", "options": ["Io", "No"], "multiple": false}');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('di troppo')$q$, 'Stai scrivendo troppo in fretta');
 delete from messages where author_id = auth.uid();
-select pg_temp.expect_error($q$select pg_temp.scrivi('di troppo')$q$, 'Stai scrivendo troppo in fretta');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('di troppo')$q$, 'Stai scrivendo troppo in fretta');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e4');
-select pg_temp.scrivi('Io invece posso');
+select pg_temp.scrivi_in_main('Io invece posso');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e3');
 select set_config('milanac.now', '2026-12-24 20:01:01+01', true);
-select pg_temp.scrivi('Dopo un minuto');
+select pg_temp.scrivi_in_main('Dopo un minuto');
 
 -- Il Direttivo continua a fare annunci; chi è sospeso, in attesa o non è entrato non scrive niente.
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053d1');
-select pg_temp.scrivi('Annuncio vero', '{"type": "announcement"}');
-select pg_temp.expect_error($q$select pg_temp.scrivi('finto', '{"type": "join_request"}')$q$, 'non si può scrivere dall''app');
+select pg_temp.scrivi_in_main('Annuncio vero', '{"type": "announcement"}');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('finto', '{"type": "join_request"}')$q$, 'non si può scrivere dall''app');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e1');
-select pg_temp.expect_error($q$select pg_temp.scrivi('in attesa')$q$, 'row-level security');
-select pg_temp.expect_error($q$select pg_temp.scrivi('in attesa', '{"type": "join_request"}')$q$, 'row-level security');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('in attesa')$q$, 'row-level security');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('in attesa', '{"type": "join_request"}')$q$, 'row-level security');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e2');
-select pg_temp.expect_error($q$select pg_temp.scrivi('sospeso')$q$, 'row-level security');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('sospeso')$q$, 'row-level security');
 set local role anon;
 select pg_temp.as_user(null);
-select pg_temp.expect_error($q$select pg_temp.scrivi('senza accesso')$q$, 'row-level security');
+select pg_temp.expect_error($q$select pg_temp.scrivi_in_main('senza accesso')$q$, 'row-level security');
 select pg_temp.expect_error($q$select within_limit('message', 1000, interval '1 minute')$q$, 'permission denied');
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e3');
