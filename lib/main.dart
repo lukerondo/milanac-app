@@ -26,6 +26,11 @@ Future<void> main() async {
     await Supabase.initialize(
       url: AppConfig.supabaseUrl,
       publishableKey: AppConfig.supabaseAnonKey,
+      // Uscire un attimo (scegliere una foto, rispondere a un messaggio) non chiude il
+      // collegamento: al ritorno non si riscarica tutto da capo.
+      realtimeLifecycleOptions: const RealtimeLifecycleOptions(
+        disconnectAfterPause: Duration(seconds: 90),
+      ),
     );
   }
   await PushService.instance.init();

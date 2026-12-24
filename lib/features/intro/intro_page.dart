@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/config.dart';
 import '../../core/local_flags.dart';
 import '../../core/theme.dart';
+import '../../shared/scene.dart';
 import '../../shared/gold_loader.dart';
 import 'intro_state.dart';
 
@@ -72,7 +73,10 @@ class _IntroPageState extends ConsumerState<IntroPage>
         await controller.dispose();
       }
     }
-    if (mounted) unawaited(_progress.forward());
+    if (!mounted) return;
+    unawaited(_progress.forward());
+    // La prima cosa che si vede dopo l'intro è lo stadio della Home: intanto si prepara.
+    unawaited(StadiumBackdrop.precache(context));
   }
 
   Future<bool> _hasVideo() async {

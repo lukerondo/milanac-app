@@ -23,6 +23,7 @@ import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'answer_stamp.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
 import 'attendance_ui.dart';
@@ -991,11 +992,17 @@ class AttendanceAnswer {
   AttendanceAnswer(BuildContext context, WidgetRef ref)
     : _repository = ref.read(attendanceRepositoryProvider),
       _myId = ref.read(currentUserIdProvider),
+      _entries = ref.read(attendanceProvider).value ?? const [],
+      _today = italianDay(ref.read(clockProvider)()),
       _messenger = ScaffoldMessenger.of(context),
       _navigator = Navigator.of(context, rootNavigator: true);
 
   final AttendanceRepository _repository;
   final String? _myId;
+
+  /// Le risposte di prima e oggi: servono per le serate di fila.
+  final List<AttendanceEntry> _entries;
+  final DateTime _today;
   final ScaffoldMessengerState _messenger;
   final NavigatorState _navigator;
 
@@ -1014,17 +1021,33 @@ class AttendanceAnswer {
       eventStart: event?.startsAt,
     );
     if (input == null) return;
+    final entry = AttendanceEntry(
+      playerId: playerId,
+      date: day,
+      status: status,
+      arrivalTime: input.time,
+      note: input.note,
+    );
     try {
-      await _repository.save(
-        AttendanceEntry(
-          playerId: playerId,
-          date: day,
+      await _repository.save(entry);
+      Haptics.confirm();
+      // La propria risposta si festeggia; quella data per un altro no.
+      if (playerId == _myId && _navigator.mounted) {
+        showAnswerStamp(
+          _navigator.overlay!,
           status: status,
           arrivalTime: input.time,
-          note: input.note,
-        ),
-      );
-      Haptics.confirm();
+          // Solo per stasera: rispondere per un altro giorno non allunga la serie di oggi.
+          streak: day != _today
+              ? 0
+              : attendanceStreak(playerId, [
+                  ..._entries.where(
+                    (e) => e.playerId == playerId && e.date != day,
+                  ),
+                  entry,
+                ], _today),
+        );
+      }
     } catch (e) {
       _messenger.showSnackBar(
         SnackBar(content: Text(answerErrorText(e, mine: playerId == _myId))),

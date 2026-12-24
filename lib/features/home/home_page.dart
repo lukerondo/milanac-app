@@ -27,52 +27,41 @@ import '../presenze/presenze_page.dart';
 import '../risultati/match.dart';
 import '../risultati/match_detail_page.dart';
 import '../risultati/matches_repository.dart';
+import '../risultati/opponent_crest.dart';
+import '../risultati/result_ui.dart' show ClubCrest;
+import '../risultati/versus.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'home_hero.dart';
 import 'match_day.dart';
 
-/// La Home: la serata di oggi per prima, poi la prossima partita, l'ultimo
-/// risultato e Mondo Proclub.
-class HomePage extends ConsumerWidget {
+/// La Home: lo stadio con il saluto e la tua carta, la serata di oggi, poi la prossima
+/// partita, l'ultimo risultato e Mondo Proclub.
+class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
-    final me = ref.watch(profileProvider).value;
-    // La data di oggi in Italia.
-    final today = italianDay(ref.watch(clockProvider)());
-    final date = DateFormat('EEEE d MMMM', 'it').format(today);
-    final name = (me?.firstName?.trim().isNotEmpty ?? false)
-        ? me!.firstName!.trim()
-        : (me?.displayName.trim().split(' ').first ?? '');
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        Text(
-          '${date[0].toUpperCase()}${date.substring(1)}',
-          style: TextStyle(color: p.textMuted, fontSize: 15),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          name.isEmpty ? 'CIAO' : 'CIAO, ${name.toUpperCase()}',
-          style: TextStyle(
-            fontFamily: sportFont,
-            fontWeight: FontWeight.w600,
-            fontSize: 28,
-            letterSpacing: .8,
-            color: p.text,
-          ),
-        ),
-        const SizedBox(height: 16),
-        const TonightCard(),
-        const SizedBox(height: 16),
-        const NextMatchCard(),
-        const LastResultCard(),
-        const MondoPanel(),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.only(bottom: 32),
+    // Ogni card è un elemento dell'elenco: una colonna sola con tutte dentro manda in
+    // errore il lettore di schermo quando esce per metà dalla vista (Flutter 3.47).
+    children: const [
+      // Lo stadio arriva ai bordi; la card della serata sta sul prato.
+      HomeHero(child: TonightCard()),
+      Padding(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: NextMatchCard(),
+      ),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16),
+        child: LastResultCard(),
+      ),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16),
+        child: MondoPanel(),
+      ),
+    ],
+  );
 }
 
 /// Titolo di una card (Oswald 18-24, maiuscolo).
@@ -385,7 +374,6 @@ class NextMatchCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.pal;
     final me = ref.watch(profileProvider).value;
     // Gli orari degli eventi sono in ora italiana.
     final now = italianClock(ref.watch(clockProvider)());
@@ -426,68 +414,94 @@ class NextMatchCard extends ConsumerWidget {
     final kind =
         competition ??
         (event.type == EventType.torneo ? 'Torneo' : 'Amichevole');
+    final opponent = headline.opponent;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: AppCard(
+      child: _PosterCard(
+        opponent: opponent ?? headline.title,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionLabel(
-              'Prossima partita · $kind',
-              // Quanto manca, a colpo d'occhio.
-              trailing: Container(
-                margin: const EdgeInsets.only(left: 8),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: p.accentTint,
-                  border: Border.all(color: p.accentTintBorder),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  countdownLabel(now, event.startsAt),
-                  style: TextStyle(
-                    color: p.accentText,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
             Row(
               children: [
-                Image.asset('assets/images/stemma_256.png', height: 44),
-                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(headline.title.toUpperCase(), style: _cardTitle(p)),
-                      Text(
-                        [?round, when].join(' · '),
-                        style: TextStyle(color: p.textSecondary, fontSize: 15),
-                      ),
-                    ],
+                  child: Text(
+                    'PROSSIMA PARTITA · ${kind.toUpperCase()}',
+                    style: posterLabel,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Quanto manca, a colpo d'occhio.
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: MilanacColors.gold,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    countdownLabel(now, event.startsAt),
+                    style: const TextStyle(
+                      color: MilanacColors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            if (opponent == null)
+              Row(
+                children: [
+                  const ClubCrest(size: 60),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      headline.title.toUpperCase(),
+                      style: posterName,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Fixture(
+                home: FixtureSide(team.label, const ClubCrest(size: 66)),
+                away: FixtureSide(opponent, OpponentCrest(opponent, size: 66)),
+                middle: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'VS',
+                      style: TextStyle(
+                        fontFamily: sportFont,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 30,
+                        height: 1.1,
+                        color: HeroText.accent,
+                      ),
+                    ),
+                    Text(
+                      DateFormat('HH:mm').format(event.startsAt),
+                      style: posterName.copyWith(fontSize: 18),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              [?round, when].join(' · '),
+              textAlign: opponent == null ? TextAlign.start : TextAlign.center,
+              style: const TextStyle(color: HeroText.secondary, fontSize: 15),
             ),
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      textStyle: const TextStyle(
-                        fontFamily: bodyFont,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    style: _posterButton,
                     // La formazione della squadra che gioca la partita.
                     onPressed: () => context.go(formationPath(team)),
                     child: const Text('Formazione'),
@@ -498,6 +512,7 @@ class NextMatchCard extends ConsumerWidget {
                   child: TextButton(
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 44),
+                      foregroundColor: HeroText.accent,
                       textStyle: const TextStyle(
                         fontFamily: bodyFont,
                         fontSize: 15,
@@ -515,6 +530,48 @@ class NextMatchCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+final _posterButton = OutlinedButton.styleFrom(
+  minimumSize: const Size(0, 44),
+  foregroundColor: HeroText.primary,
+  backgroundColor: MilanacColors.black.withValues(alpha: .35),
+  side: BorderSide(color: MilanacColors.ivory.withValues(alpha: .55)),
+  textStyle: const TextStyle(
+    fontFamily: bodyFont,
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
+  ),
+);
+
+/// Una partita come locandina: il fondo della sfida (rossonero contro i colori
+/// dell'avversario) e il contenuto sopra.
+class _PosterCard extends StatelessWidget {
+  const _PosterCard({
+    required this.opponent,
+    required this.child,
+    this.usFirst = true,
+    this.onTap,
+  });
+  final String opponent;
+  final bool usFirst;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    hero: true,
+    padding: EdgeInsets.zero,
+    onTap: onTap,
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: VersusBackdrop(opponent: opponent, usFirst: usFirst),
+        ),
+        Padding(padding: const EdgeInsets.all(16), child: child),
+      ],
+    ),
+  );
 }
 
 /// L'ultimo risultato delle squadre del membro, in evidenza: punteggio, marcatori e
@@ -552,8 +609,8 @@ class LastResultCard extends ConsumerWidget {
     final round = m.competition == null
         ? m.kind.label
         : m.competition!.split('–').last.trim();
-    final us = m.team.label.toUpperCase();
-    final them = m.opponent.toUpperCase();
+    final us = FixtureSide(m.team.label, const ClubCrest(size: 58));
+    final them = FixtureSide(m.opponent, OpponentCrest(m.opponent, size: 58));
     final (home, away) = m.home ? (us, them) : (them, us);
     final score = m.home
         ? '${m.goalsFor} – ${m.goalsAgainst}'
@@ -563,20 +620,25 @@ class LastResultCard extends ConsumerWidget {
       if (cards == 1) '1 carta speciale assegnata',
       if (cards > 1) '$cards carte speciali assegnate',
     ];
+    void open() => Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(builder: (_) => MatchDetailPage(matchId: m.id)),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Semantics(
         button: true,
-        label:
-            'Ultimo risultato: ${m.team.label} ${m.goalsFor}, '
-            '${m.opponent} ${m.goalsAgainst}',
-        child: AppCard(
-          hero: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).push(
-            MaterialPageRoute<void>(
-              builder: (_) => MatchDetailPage(matchId: m.id),
-            ),
-          ),
+        label: [
+          'Ultimo risultato, $round: ${m.team.label} ${m.goalsFor}, '
+              '${m.opponent} ${m.goalsAgainst}',
+          label,
+          ...details,
+        ].join('. '),
+        excludeSemantics: true,
+        onTap: open,
+        child: _PosterCard(
+          opponent: m.opponent,
+          usFirst: m.home,
+          onTap: open,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -587,12 +649,7 @@ class LastResultCard extends ConsumerWidget {
                       'ULTIMO RISULTATO · ${round.toUpperCase()}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: HeroText.secondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.3,
-                      ),
+                      style: posterLabel,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -616,30 +673,27 @@ class LastResultCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: _teamName(home)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      score,
-                      style: const TextStyle(
-                        fontFamily: sportFont,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 40,
-                        letterSpacing: 2,
-                        color: HeroText.accent,
-                      ),
-                    ),
+              const SizedBox(height: 14),
+              Fixture(
+                home: home,
+                away: away,
+                middle: Text(
+                  score,
+                  style: const TextStyle(
+                    fontFamily: sportFont,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 42,
+                    height: 1.1,
+                    letterSpacing: 2,
+                    color: HeroText.accent,
                   ),
-                  Expanded(child: _teamName(away, end: true)),
-                ],
+                ),
               ),
               if (details.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
                   details.join(' · '),
+                  textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -654,20 +708,6 @@ class LastResultCard extends ConsumerWidget {
       ),
     );
   }
-
-  static Widget _teamName(String name, {bool end = false}) => Text(
-    name,
-    textAlign: end ? TextAlign.right : TextAlign.left,
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-    style: const TextStyle(
-      fontFamily: sportFont,
-      fontWeight: FontWeight.w600,
-      fontSize: 18,
-      letterSpacing: .4,
-      color: HeroText.primary,
-    ),
-  );
 }
 
 // ------------------------------------------------------------------ Mondo Proclub

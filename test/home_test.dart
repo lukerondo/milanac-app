@@ -170,13 +170,19 @@ void main() {
   ) async {
     await startAppAt(tester, todayInItalyAt(17));
     final home = find.byType(Scrollable).first;
+    // La locandina: gli stemmi e i nomi ai lati, l'orario in mezzo.
     await tester.scrollUntilVisible(
-      find.text('MILANAC – ATLETICO VIRTUALE'),
+      find.text('ATLETICO VIRTUALE'),
       200,
       scrollable: home,
     );
     // La competizione nell'etichetta, la giornata sotto il titolo.
     expect(find.text('PROSSIMA PARTITA · FVPA'), findsOneWidget);
+    expect(find.text('Tra 2 giorni'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('MILANAC contro Atletico Virtuale')),
+      findsOneWidget,
+    );
     expect(find.textContaining('3ª giornata · '), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('carte speciali assegnate'),

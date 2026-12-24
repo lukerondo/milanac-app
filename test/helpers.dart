@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:milanac/features/club/club_tiles.dart';
 
 /// Schede della barra in basso.
 const _tabs = {'Home', 'Presenze', 'Partite', 'Chat', 'Club'};
@@ -61,7 +62,11 @@ Future<void> goToSection(WidgetTester tester, String title) async {
     return;
   }
   await tapTab(tester, 'Club');
-  final item = find.text(_clubAliases[title] ?? title);
+  final name = _clubAliases[title] ?? title;
+  // Le tessere del Club hanno il titolo in maiuscolo; la Sala Direttivo sta sopra.
+  final item = title == 'Sala Direttivo'
+      ? find.text(name)
+      : find.widgetWithText(ClubTile, name.toUpperCase());
   await tester.scrollUntilVisible(
     item,
     150,

@@ -46,6 +46,9 @@ class _SupabaseAttendanceRepository implements AttendanceRepository {
       .from('attendance')
       .stream(primaryKey: ['id'])
       .gte('date', dateKey(from))
+      // Dalla più nuova: il server manda al massimo 1000 righe per volta e, con più di
+      // venti membri, 60 giorni sono di più. Così restano fuori le più vecchie, mai stasera.
+      .order('date', ascending: false)
       .map((rows) => rows.map(AttendanceEntry.fromMap).toList());
 
   @override

@@ -15,7 +15,9 @@ import '../carta/card_stats.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 import 'match.dart';
+import 'opponent_crest.dart';
 import 'result_ui.dart';
+import 'versus.dart';
 
 /// La partita come in una diretta TV: il tabellone in testa e la cronaca minuto per
 /// minuto. Sempre scuri (come la grafica delle dirette), anche nel tema chiaro.
@@ -98,51 +100,53 @@ class TvScoreHeader extends ConsumerWidget {
       for (final g in match.timeline)
         if (!g.ours) "${g.minute}'",
     ];
-    return ColoredBox(
-      color: context.pal.hero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
-        child: Column(
-          children: [
-            Text(
-              label.toUpperCase(),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.3,
-                color: HeroText.secondary,
+    return Stack(
+      children: [
+        Positioned.fill(child: VersusBackdrop(opponent: match.opponent)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          child: Column(
+            children: [
+              Text(
+                label.toUpperCase(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.3,
+                  color: HeroText.secondary,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _TeamSide(
-                    name: match.team.label,
-                    badge: const ClubCrest(),
-                    scorers: played ? scorerTicker(match, players) : const [],
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _TeamSide(
+                      name: match.team.label,
+                      badge: const ClubCrest(),
+                      scorers: played ? scorerTicker(match, players) : const [],
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: _ScoreBoxes(match: match),
-                ),
-                Expanded(
-                  child: _TeamSide(
-                    name: match.opponent,
-                    badge: _OpponentBadge(name: match.opponent),
-                    scorers: against.isEmpty ? const [] : [against.join(' ')],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: _ScoreBoxes(match: match),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            StatusPill(when, color: fg, background: bg, fontSize: 14),
-          ],
+                  Expanded(
+                    child: _TeamSide(
+                      name: match.opponent,
+                      badge: OpponentCrest(match.opponent),
+                      scorers: against.isEmpty ? const [] : [against.join(' ')],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              StatusPill(when, color: fg, background: bg, fontSize: 14),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -205,32 +209,6 @@ class _TeamSide extends StatelessWidget {
           ),
         ),
     ],
-  );
-}
-
-/// Il tondo con le iniziali dell'avversario.
-class _OpponentBadge extends StatelessWidget {
-  const _OpponentBadge({required this.name});
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 60,
-    height: 60,
-    alignment: Alignment.center,
-    decoration: const BoxDecoration(
-      shape: BoxShape.circle,
-      color: CardColors.portrait,
-    ),
-    child: Text(
-      initialsOf(name),
-      style: const TextStyle(
-        fontFamily: sportFont,
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
-        color: HeroText.secondary,
-      ),
-    ),
   );
 }
 

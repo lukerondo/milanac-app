@@ -98,6 +98,22 @@ List<AttendanceEntry> historyOf(
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
+/// Le serate di fila a cui [playerId] c'è stato (anche in ritardo), contate all'indietro da
+/// [today]. Un'assenza, anche automatica, chiude la serie; stasera senza ancora una
+/// risposta non la chiude, e nemmeno i giorni senza serata (nessuna presenza scritta).
+int attendanceStreak(
+  String playerId,
+  Iterable<AttendanceEntry> entries,
+  DateTime today,
+) {
+  var streak = 0;
+  for (final e in historyOf(playerId, entries, today)) {
+    if (!e.isPresent) break;
+    streak++;
+  }
+  return streak;
+}
+
 /// Presenti, in ritardo, assenti e senza risposta di una serata tra [memberIds]:
 /// le risposte degli altri (l'altra squadra, chi non è più nella rosa) non contano.
 class DayCounts {

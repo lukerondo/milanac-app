@@ -14,13 +14,11 @@ import '../../shared/async_view.dart';
 import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
 import '../../shared/member_photo.dart';
-import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
 import '../calendario/club_event.dart';
 import '../calendario/event_editor.dart';
 import '../calendario/events_repository.dart';
 import '../chat/chat_repository.dart';
-import '../formazione/formation_repository.dart';
 import '../formazione/formazione_page.dart';
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
@@ -34,6 +32,7 @@ import '../rosa/member_editor.dart';
 import '../rosa/rosa_repository.dart';
 import '../regolamento/rules_repository.dart';
 import '../voce/voice_repository.dart';
+import 'direttivo_todo.dart';
 
 /// Sala Direttivo: la stanza riservata dove si gestisce il club. In alto le cose da
 /// fare oggi, poi i minuti voce del mese e la gestione.
@@ -43,50 +42,7 @@ class DirettivoPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(rosaProvider).value;
-    final members = (all ?? const <Member>[])
-        .where((m) => m.active && m.role != ClubRole.pending)
-        .toList();
-    // Stasera in Italia, come sul server.
-    final today = italianDay(ref.watch(clockProvider)());
-    final attendance = ref.watch(attendanceProvider).value;
-    final events = ref.watch(eventsProvider).value ?? const <ClubEvent>[];
-    final answered = {
-      for (final e in attendance ?? const [])
-        if (e.date == today) e.playerId,
-    };
-    // Chi ha la serata stasera: tutti dal lunedì al venerdì; sabato e domenica solo chi
-    // gioca nella squadra di un evento.
-    final expected = playingTonight(members, events, today);
-    // Finché i dati non arrivano i numeri restano vuoti (non "tutti senza risposta").
-    final missing = all == null || attendance == null
-        ? null
-        : expected.where((m) => !answered.contains(m.id)).length;
-    final noEvening = all != null && expected.isEmpty;
-    final formations = {
-      for (final t in Team.values) t: ref.watch(formationProvider(t)).value,
-    };
-    // Solo le squadre che stasera hanno la serata (nel fine settimana: una partita).
-    final toPublish = formations.containsValue(null)
-        ? null
-        : formations.entries
-              .where((e) => eveningEvent(events, today, teams: {e.key}) != null)
-              .map((e) => e.value!)
-              .where((f) => !f.isPublishedOn(today) || f.hasUnpublishedChanges)
-              .length;
-    final proposals =
-        (ref.watch(sharedLinksProvider(LinkCategory.video)).value ??
-                const <SharedLink>[])
-            .where((l) => !l.isPublished)
-            .length;
-
-    // Chi ha chiesto di entrare e aspetta il Direttivo.
-    final requests = (all ?? const <Member>[])
-        .where(
-          (m) => m.active && m.role == ClubRole.pending && m.entryRequested,
-        )
-        .length;
-
+    final todo = ref.watch(direttivoTodoProvider);
     final voiceMinutes = ref.watch(voiceMinutesProvider).value ?? 0;
     final rules = ref.watch(latestRulesProvider);
     final noRules = rules.hasValue && rules.value == null;
@@ -115,10 +71,10 @@ class DirettivoPage extends ConsumerWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              if (requests > 0) ...[
+              if (todo.requests > 0) ...[
                 _TodoRow(
-                  value: requests,
-                  title: requests == 1
+                  value: todo.requests,
+                  title: todo.requests == 1
                       ? 'Richiesta d\'ingresso'
                       : 'Richieste d\'ingresso',
                   subtitle: 'Accetta o rifiuta i nuovi iscritti',
@@ -127,24 +83,26 @@ class DirettivoPage extends ConsumerWidget {
                 const Divider(indent: 74),
               ],
               _TodoRow(
-                value: missing,
+                value: todo.missing,
                 title: 'Senza risposta stasera',
-                subtitle: noEvening
+                subtitle: todo.noEvening
                     ? 'Stasera niente serata (lunedì-venerdì)'
                     : 'Correggi anche dopo le $attendanceDeadlineLabel',
                 onTap: () => push(const TonightAttendancePage()),
               ),
               const Divider(indent: 74),
               _TodoRow(
-                value: toPublish,
+                value: todo.toPublish,
                 title: 'Formazioni da pubblicare',
                 subtitle: 'MILANAC e FUTURO',
                 onTap: () => push(const FormationEditorPage()),
               ),
               const Divider(indent: 74),
               _TodoRow(
-                value: proposals,
-                title: proposals == 1 ? 'Video proposto' : 'Video proposti',
+                value: todo.proposals,
+                title: todo.proposals == 1
+                    ? 'Video proposto'
+                    : 'Video proposti',
                 subtitle: 'Pubblica o scarta',
                 onTap: () => context.go('/mondo'),
               ),
