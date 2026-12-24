@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milanac/core/audio_focus.dart';
+import 'package:milanac/core/phone_audio.dart';
 import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/musica/club_track.dart';
 import 'package:milanac/features/musica/soundtrack.dart';
@@ -67,6 +69,9 @@ class _Store extends MemorySoundtrackStore {
 
   var next = ('/telefono/fifa.mp3', 'fifa.mp3');
   final deleted = <String>[];
+
+  /// La colonna sonora del club è già sul telefono.
+  var onPhone = false;
   var instantClub = true;
   var clubRequests = 0;
   Completer<String>? download;
@@ -77,6 +82,8 @@ class _Store extends MemorySoundtrackStore {
   @override
   Future<void> deleteTrack(String path) async => deleted.add(path);
   @override
+  Future<bool> hasClubTrack() async => onPhone;
+  @override
   Future<String> clubTrack({void Function(double progress)? onProgress}) {
     clubRequests++;
     if (instantClub) return Future.value(_club);
@@ -85,16 +92,37 @@ class _Store extends MemorySoundtrackStore {
   }
 }
 
-ProviderContainer _container(_Engine engine, _Store store) {
+ProviderContainer _container(
+  _Engine engine,
+  _Store store, {
+  Future<PhoneAudio> Function()? phone,
+}) {
   final c = ProviderContainer(
     overrides: [
       soundtrackEngineProvider.overrideWithValue(engine),
       soundtrackStoreProvider.overrideWithValue(store),
+      if (phone != null) phoneAudioProvider.overrideWithValue(phone),
     ],
   );
   addTearDown(c.dispose);
   c.read(introDoneProvider.notifier).complete();
   return c;
+}
+
+/// L'app va in secondo piano e poi ci si torna.
+Future<void> _leaveAndReturn() async {
+  final binding = TestWidgetsFlutterBinding.instance;
+  for (final s in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    binding.handleAppLifecycleStateChanged(s);
+    await pumpEventQueue();
+  }
 }
 
 void main() {
@@ -168,18 +196,32 @@ void main() {
     expect(store.clubRequests, 0);
   });
 
-  test('colonna sonora del club: alla prima apertura si scarica (con '
-      "l'avanzamento) e parte da sola dopo l'intro", () async {
+  test('colonna sonora del club: alla prima apertura si chiede; con il sì si '
+      "scarica (con l'avanzamento) e parte da sola", () async {
     final engine = _Engine();
     final store = _Store()..instantClub = false;
     final c = _container(engine, store);
-    c.read(soundtrackProvider.notifier);
+    final ctrl = c.read(soundtrackProvider.notifier);
     await pumpEventQueue();
 
+    // Niente 22 MB senza un sì, neanche tornando nell'app.
     var s = c.read(soundtrackProvider);
+    expect(s.toAsk, isTrue);
+    expect(s.source, SoundtrackSource.none);
+    expect(s.busy, isFalse);
+    expect(store.clubRequests, 0);
+    await _leaveAndReturn();
+    expect(store.clubRequests, 0);
+    expect(store.values['source'], isNull);
+
+    unawaited(ctrl.useClubTrack(offered: true));
+    await pumpEventQueue();
+    s = c.read(soundtrackProvider);
+    expect(s.toAsk, isFalse);
     expect(s.source, SoundtrackSource.club);
     expect(s.hasTrack, isFalse);
     expect(store.clubRequests, 1);
+    expect(store.values['source'], 'club');
     store.progress!(.42);
     s = c.read(soundtrackProvider);
     expect(s.download, .42);
@@ -200,7 +242,7 @@ void main() {
     final engine = _Engine();
     final store = _Store()
       ..instantClub = false
-      ..values['ms'] = 61000;
+      ..values.addAll({'source': 'club', 'ms': 61000});
     final c = _container(engine, store);
     final ctrl = c.read(soundtrackProvider.notifier);
     await pumpEventQueue();
@@ -279,6 +321,7 @@ void main() {
     () async {
       final engine = _Engine()..broken.add('/telefono/sparito.mp3');
       final store = _Store()
+        ..onPhone = true
         ..values.addAll({
           'source': 'file',
           'path': '/telefono/sparito.mp3',
@@ -298,7 +341,7 @@ void main() {
   test('colonna sonora: se il browser blocca la musica, riparte al primo '
       'tocco', () async {
     final engine = _Engine()..blocked = true;
-    final store = _Store();
+    final store = _Store()..onPhone = true;
     final c = _container(engine, store);
     c.read(soundtrackProvider.notifier);
     await pumpEventQueue();
@@ -315,5 +358,118 @@ void main() {
     await pumpEventQueue();
     expect(engine.playing, isTrue);
     expect(c.read(soundtrackProvider).playing, isTrue);
+  });
+
+  test(
+    'chi aggiorna l\'app e ha già la colonna sonora sul telefono la ritrova '
+    'senza domande; chi l\'aveva messa in muto non viene interrogato',
+    () async {
+      var store = _Store()..onPhone = true;
+      var c = _container(_Engine(), store);
+      c.read(soundtrackProvider.notifier);
+      await pumpEventQueue();
+      expect(c.read(soundtrackProvider).toAsk, isFalse);
+      expect(c.read(soundtrackProvider).trackName, ClubTrack.title);
+      expect(c.read(soundtrackProvider).playing, isTrue);
+
+      // Telefono nuovo con le vecchie preferenze: il file non c'è, la risposta sì.
+      store = _Store()..values['muted'] = true;
+      c = _container(_Engine(), store);
+      c.read(soundtrackProvider.notifier);
+      await pumpEventQueue();
+      expect(c.read(soundtrackProvider).toAsk, isFalse);
+      expect(c.read(soundtrackProvider).source, SoundtrackSource.none);
+      expect(store.clubRequests, 0);
+    },
+  );
+
+  test('un file del telefono sparito, senza quella del club sul telefono: si '
+      'chiede, non si scarica', () async {
+    final store = _Store()
+      ..values.addAll({
+        'source': 'file',
+        'path': '/telefono/sparito.mp3',
+        'name': 'sparito.mp3',
+      });
+    final c = _container(_Engine()..broken.add('/telefono/sparito.mp3'), store);
+    c.read(soundtrackProvider.notifier);
+    await pumpEventQueue();
+    expect(c.read(soundtrackProvider).toAsk, isTrue);
+    expect(store.clubRequests, 0);
+    expect(store.values['source'], isNull);
+  });
+
+  test('se il telefono suona già altro l\'app resta zitta, all\'apertura e a '
+      'ogni ritorno, senza cambiare la scelta salvata', () async {
+    PhoneAudio phone = (busy: true, silenced: false);
+    final engine = _Engine();
+    final store = _Store()..onPhone = true;
+    final c = _container(engine, store, phone: () async => phone);
+    final ctrl = c.read(soundtrackProvider.notifier);
+    await pumpEventQueue();
+    // Pronta ma in muto: il pulsante in alto la accende.
+    expect(c.read(soundtrackProvider).trackName, ClubTrack.title);
+    expect(c.read(soundtrackProvider).muted, isTrue);
+    expect(engine.playing, isFalse);
+    expect(store.values['muted'], isNull);
+
+    // Tornando con il telefono libero, la musica del club riparte.
+    phone = (busy: false, silenced: false);
+    await _leaveAndReturn();
+    expect(c.read(soundtrackProvider).muted, isFalse);
+    expect(engine.playing, isTrue);
+
+    // Uscito a mettere la sua: al ritorno di nuovo zitta, finché non la accende lui.
+    phone = (busy: true, silenced: false);
+    await _leaveAndReturn();
+    expect(engine.playing, isFalse);
+    await ctrl.toggleMute();
+    expect(engine.playing, isTrue);
+
+    // Con un vocale in corso il telefono "suona", ma siamo noi: niente muto.
+    c.read(audioFocusProvider.notifier).claim(AudioUse.vocale);
+    await _leaveAndReturn();
+    expect(c.read(soundtrackProvider).muted, isFalse);
+  });
+
+  test('con la suoneria spenta non parte da sola; accesa a mano resta accesa '
+      'anche tornando nell\'app', () async {
+    final engine = _Engine();
+    final store = _Store()..onPhone = true;
+    final c = _container(
+      engine,
+      store,
+      phone: () async => (busy: false, silenced: true),
+    );
+    final ctrl = c.read(soundtrackProvider.notifier);
+    await pumpEventQueue();
+    expect(engine.playing, isFalse);
+    await ctrl.toggleMute();
+    expect(engine.playing, isTrue);
+    await _leaveAndReturn();
+    expect(engine.playing, isTrue);
+    // E spenta a mano resta spenta.
+    await ctrl.toggleMute();
+    await _leaveAndReturn();
+    expect(engine.playing, isFalse);
+  });
+
+  test('il "sì" alla domanda non ferma la musica del telefono', () async {
+    final engine = _Engine();
+    final store = _Store();
+    final c = _container(
+      engine,
+      store,
+      phone: () async => (busy: true, silenced: false),
+    );
+    final ctrl = c.read(soundtrackProvider.notifier);
+    await pumpEventQueue();
+    await ctrl.useClubTrack(offered: true);
+    expect(c.read(soundtrackProvider).trackName, ClubTrack.title);
+    expect(engine.playing, isFalse);
+    // Dalla pagina Colonna sonora invece la si sta chiedendo adesso.
+    await ctrl.removeTrack();
+    await ctrl.useClubTrack();
+    expect(engine.playing, isTrue);
   });
 }

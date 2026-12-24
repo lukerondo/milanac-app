@@ -20,6 +20,7 @@ import '../features/lavagna/board_page.dart';
 import '../features/mondo/mondo_page.dart';
 import '../features/partite/partite_page.dart';
 import '../features/musica/musica_page.dart';
+import '../features/novita/startup_sheets.dart';
 import '../features/presenze/presenze_page.dart';
 import '../features/profilo/profilo_page.dart';
 import '../features/regolamento/regolamento_page.dart';
@@ -204,7 +205,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Le cinque schede della barra in basso: ognuna ricorda dove eri rimasto.
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => MainShell(shell: shell),
+        builder: (_, _, shell) => StartupSheets(child: MainShell(shell: shell)),
         branches: [
           StatefulShellBranch(routes: [_section('/', (_) => const HomePage())]),
           StatefulShellBranch(

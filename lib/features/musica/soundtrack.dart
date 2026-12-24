@@ -12,19 +12,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/audio_focus.dart';
 import '../../core/config.dart';
+import '../../core/phone_audio.dart';
 import '../intro/intro_state.dart';
 import 'club_track.dart';
 
 /// Da dove arriva la musica di sottofondo.
 enum SoundtrackSource {
-  /// La colonna sonora del club (canzoni strumentali suonate da noi): la scelta
-  /// di partenza per tutti.
+  /// La colonna sonora del club (canzoni strumentali suonate da noi): la prima volta si
+  /// chiede se scaricarla.
   club,
 
   /// Un file audio scelto dal proprio telefono.
   file,
 
-  /// Musica tolta da chi usa l'app.
+  /// Musica tolta da chi usa l'app, o non ancora scelta ([SoundtrackState.toAsk]).
   none,
 }
 
@@ -45,10 +46,14 @@ class SoundtrackState {
     this.source = SoundtrackSource.club,
     this.download,
     this.downloadFailed = false,
+    this.toAsk = false,
   });
 
   /// Nome del brano nel lettore (null = nessuna musica pronta).
   final String? trackName;
+
+  /// Spenta con il pulsante, oppure zitta da sola perché il telefono suona già altro o è in
+  /// silenzioso.
   final bool muted;
   final bool playing;
   final double volume;
@@ -63,6 +68,10 @@ class SoundtrackState {
 
   /// La colonna sonora del club non si è potuta scaricare (niente rete).
   final bool downloadFailed;
+
+  /// Nessuna scelta ancora, e la colonna sonora del club non è sul telefono: sono 22 MB,
+  /// quindi prima si chiede (una volta sola, vedi `soundtrack_offer.dart`).
+  final bool toAsk;
 
   bool get hasTrack => trackName != null;
   bool get isClub => source == SoundtrackSource.club;
@@ -79,6 +88,7 @@ class SoundtrackState {
     double? download,
     bool clearDownload = false,
     bool? downloadFailed,
+    bool? toAsk,
   }) => SoundtrackState(
     trackName: clearTrack ? null : trackName ?? this.trackName,
     muted: muted ?? this.muted,
@@ -89,6 +99,7 @@ class SoundtrackState {
     source: source ?? this.source,
     download: clearDownload ? null : download ?? this.download,
     downloadFailed: downloadFailed ?? this.downloadFailed,
+    toAsk: toAsk ?? this.toAsk,
   );
 }
 
@@ -191,6 +202,10 @@ abstract class SoundtrackStore {
   /// (con l'avanzamento da 0 a 1 in [onProgress]), o nel browser l'indirizzo da cui
   /// si ascolta.
   Future<String> clubTrack({void Function(double progress)? onProgress});
+
+  /// La colonna sonora del club si può sentire senza scaricarla? (È già sul telefono, o nel
+  /// browser si ascolta dal sito.)
+  Future<bool> hasClubTrack();
 }
 
 class DeviceSoundtrackStore implements SoundtrackStore {
@@ -282,6 +297,9 @@ class DeviceSoundtrackStore implements SoundtrackStore {
   Future<String> clubTrack({
     void Function(double progress)? onProgress,
   }) async => kIsWeb ? ClubTrack.url : _club.path(onProgress: onProgress);
+
+  @override
+  Future<bool> hasClubTrack() async => kIsWeb || await _club.onPhone();
 }
 
 /// Versione in memoria per la demo e i test.
@@ -305,6 +323,8 @@ class MemorySoundtrackStore implements SoundtrackStore {
   Future<String> clubTrack({
     void Function(double progress)? onProgress,
   }) async => '/demo/canzoni_autoprodotte.mp3';
+  @override
+  Future<bool> hasClubTrack() async => false;
 }
 
 final soundtrackEngineProvider = Provider<SoundtrackEngine>((ref) {
@@ -328,6 +348,13 @@ class SoundtrackController extends Notifier<SoundtrackState> {
 
   /// Punto da cui riprendere la colonna sonora del club appena è pronta.
   Duration? _resumeAt;
+
+  /// Il muto scelto da chi usa l'app: [SoundtrackState.muted] può essere vero anche solo
+  /// perché adesso il telefono suona altro.
+  bool _muted = false;
+
+  /// L'ha accesa lui da quando ha aperto l'app: vale anche con la suoneria spenta.
+  bool _wanted = false;
   bool _inForeground = true;
   bool _retryOnTap = false;
   Timer? _savePosition;
@@ -355,12 +382,7 @@ class SoundtrackController extends Notifier<SoundtrackState> {
       },
       onShow: () {
         _inForeground = true;
-        // Colonna sonora del club non scaricata (mancava la rete): si riprova.
-        if (state.isClub && state.downloadFailed) {
-          unawaited(retryClubTrack());
-        } else {
-          _sync();
-        }
+        unawaited(_backInForeground());
       },
     );
     ref.onDispose(() {
@@ -384,9 +406,41 @@ class SoundtrackController extends Notifier<SoundtrackState> {
     return result;
   }
 
+  /// La musica del club non ferma mai quella del telefono: se sta già suonando altro resta
+  /// zitta (la si accende con il pulsante), e così con la suoneria spenta.
+  void _listenToPhone(PhoneAudio phone) => state = state.copyWith(
+    muted: _muted || phone.busy || phone.silenced && !_wanted,
+  );
+
+  /// Accesa o spenta a mano.
+  void _choose({required bool muted}) {
+    _muted = muted;
+    _wanted = !muted;
+    state = state.copyWith(muted: muted);
+  }
+
+  Future<void> _backInForeground() async {
+    // Dentro la coda: prima si ferma la nostra musica, poi si chiede al telefono se suona
+    // altro. Con un vocale o la stanza vocale in corso risponderebbe il nostro suono.
+    await _serialized(() async {
+      if (!ref.mounted || ref.read(audioFocusProvider).isNotEmpty) return;
+      final phone = await ref.read(phoneAudioProvider)();
+      if (ref.mounted) _listenToPhone(phone);
+    });
+    if (!ref.mounted) return;
+    // Colonna sonora del club non scaricata (mancava la rete): si riprova.
+    if (state.isClub && state.downloadFailed) {
+      await retryClubTrack();
+    } else {
+      await _sync();
+    }
+  }
+
   Future<void> _restore() async {
     await _serialized(() async {
       if (!ref.mounted) return;
+      // Chiesto prima che parta il video dell'intro.
+      final launchAudio = ref.read(launchAudioProvider);
       Map<String, Object?> saved;
       try {
         saved = await _store.read();
@@ -398,20 +452,28 @@ class SoundtrackController extends Notifier<SoundtrackState> {
       final autoplay = saved['autoplay'] as bool? ?? true;
       final ms = saved['ms'] as int?;
       _resumeAt = ms == null ? null : Duration(milliseconds: ms);
+      // All'apertura riparte solo con l'avvio automatico attivo.
+      _muted = (saved['muted'] as bool? ?? false) || !autoplay;
+      final phone = await launchAudio;
+      final source = switch (saved['source']) {
+        'club' => SoundtrackSource.club,
+        'file' => SoundtrackSource.file,
+        'none' => SoundtrackSource.none,
+        // Salvato prima della colonna sonora del club: chi aveva scelto un file lo ritrova.
+        _ => path != null ? SoundtrackSource.file : null,
+      };
+      final club = source != null || await _hasClubTrack();
+      if (!ref.mounted) return;
       state = state.copyWith(
         volume: volume,
         autoplay: autoplay,
-        // All'apertura riparte solo con l'avvio automatico attivo.
-        muted: (saved['muted'] as bool? ?? false) || !autoplay,
-        source: switch (saved['source']) {
-          'club' => SoundtrackSource.club,
-          'file' => SoundtrackSource.file,
-          'none' => SoundtrackSource.none,
-          // Salvato prima della colonna sonora del club: chi aveva scelto un file
-          // lo ritrova, gli altri sentono quella del club.
-          _ => path != null ? SoundtrackSource.file : SoundtrackSource.club,
-        },
+        source:
+            source ?? (club ? SoundtrackSource.club : SoundtrackSource.none),
+        // Chi l'aveva già messa in muto (telefono nuovo, dati ripresi dalla copia) ha già
+        // risposto.
+        toAsk: !club && saved['muted'] != true,
       );
+      _listenToPhone(phone);
       if (state.source != SoundtrackSource.file) return;
       try {
         if (path == null) throw StateError('Nessun file salvato');
@@ -422,21 +484,41 @@ class SoundtrackController extends Notifier<SoundtrackState> {
         _path = path;
         state = state.copyWith(trackName: saved['name'] as String? ?? 'Musica');
       } catch (_) {
-        // File sparito o non leggibile: torna la colonna sonora del club.
-        _path = null;
-        _resumeAt = null;
-        state = state.copyWith(clearTrack: true, source: SoundtrackSource.club);
-        await _saveQuietly({
-          'source': 'club',
-          'path': null,
-          'name': null,
-          'ms': null,
-        });
+        // File sparito o non leggibile.
+        await _backToClub();
       }
     });
     if (!ref.mounted) return;
     state = state.copyWith(busy: false);
     await _settle();
+  }
+
+  Future<bool> _hasClubTrack() async {
+    try {
+      return await _store.hasClubTrack();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// La musica che c'era non si legge più: torna la colonna sonora del club, se chi usa
+  /// l'app l'ha già scelta o se è già sul telefono; altrimenti si chiede.
+  Future<void> _backToClub() async {
+    _path = null;
+    _resumeAt = null;
+    final club = state.isClub || await _hasClubTrack();
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      clearTrack: true,
+      source: club ? SoundtrackSource.club : SoundtrackSource.none,
+      toAsk: !club,
+    );
+    await _saveQuietly({
+      'source': club ? 'club' : null,
+      'path': null,
+      'name': null,
+      'ms': null,
+    });
   }
 
   /// Dopo un cambio: se tocca alla colonna sonora del club e non è ancora nel
@@ -569,7 +651,7 @@ class SoundtrackController extends Notifier<SoundtrackState> {
   /// Pulsante muto. Restituisce false se non c'è ancora una musica pronta.
   Future<bool> toggleMute() async {
     if (!state.hasTrack) return false;
-    state = state.copyWith(muted: !state.muted);
+    _choose(muted: !state.muted);
     await _store.write({'muted': state.muted});
     await _sync();
     return true;
@@ -622,17 +704,18 @@ class SoundtrackController extends Notifier<SoundtrackState> {
       'ms': 0,
       'muted': false,
     });
+    _choose(muted: false);
     state = state.copyWith(
       source: SoundtrackSource.file,
       trackName: name,
-      muted: false,
       clearDownload: true,
       downloadFailed: false,
+      toAsk: false,
     );
   }
 
   /// Rimette la musica di prima dopo un file nuovo che non si riesce a leggere;
-  /// se non si può, torna la colonna sonora del club (da riscaricare).
+  /// se non si può, torna la colonna sonora del club.
   Future<void> _reload(String? old, Duration at) async {
     if (old == null) return;
     try {
@@ -640,21 +723,15 @@ class SoundtrackController extends Notifier<SoundtrackState> {
       await _engine.setVolume(state.volume);
       await _engine.seek(at);
     } catch (_) {
-      _path = null;
       await _deleteQuietly(old);
-      await _store.write({
-        'source': 'club',
-        'path': null,
-        'name': null,
-        'ms': null,
-      });
-      state = state.copyWith(clearTrack: true, source: SoundtrackSource.club);
+      await _backToClub();
     }
   }
 
   /// Torna alla colonna sonora del club (dopo un file del telefono o dopo averla
-  /// tolta) e la fa partire.
-  Future<void> useClubTrack() async {
+  /// tolta) e la fa partire. Con [offered] (il "Sì" alla domanda dell'app) resta zitta se il
+  /// telefono suona già altro.
+  Future<void> useClubTrack({bool offered = false}) async {
     await _serialized(() async {
       if (!ref.mounted || state.isClub) return;
       final oldFile = state.source == SoundtrackSource.file ? _path : null;
@@ -665,12 +742,13 @@ class SoundtrackController extends Notifier<SoundtrackState> {
       _resumeAt = null;
       _savePosition?.cancel();
       _savePosition = null;
+      if (!offered) _choose(muted: false);
       state = state.copyWith(
         source: SoundtrackSource.club,
         clearTrack: true,
         playing: false,
-        muted: false,
         downloadFailed: false,
+        toAsk: false,
       );
       await _store.write({
         'source': 'club',
@@ -707,6 +785,7 @@ class SoundtrackController extends Notifier<SoundtrackState> {
       source: SoundtrackSource.none,
       clearDownload: true,
       downloadFailed: false,
+      toAsk: false,
     );
     if (oldFile != null) await _deleteQuietly(oldFile);
     await _store.write({
