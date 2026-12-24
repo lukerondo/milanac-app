@@ -430,7 +430,7 @@ news          + platform (ps5|xbox) per la categoria console
 messages      + reply_to (stesso canale), audio_path, duration_s(<=120), expires_at, expired_at
               (foto e vocali scadono dopo 60 giorni: resta "Allegato scaduto")
 storage_cleanup bucket, path, queued_at              -- file da togliere dallo Storage (solo server)
-matches       + goalkeeper_id (dalla formazione pubblicata al primo risultato)
+matches       + goalkeeper_id (al primo risultato, dalla formazione pubblicata quel giorno: 0048)
 special_cards id, player_id, kind(nero_oro|blu), reparto(POR|DIF|CEN|ATT), bonus(1-5), reason,
               match_id, team, starts_at, ends_at(+7 giorni), assigned_by
               (per partita: una carta per giocatore e tipo, una nero/oro per reparto)
@@ -479,6 +479,11 @@ poll_votes    message_id(→ messages), user_id(→ profiles), options smallint[
               ritirato), voted_at; una riga per chi vota, aggiornata se cambia idea (il tempo
               reale filtrato riceve le modifiche, non le eliminazioni). RLS: la legge chi
               vede il canale; si scrive solo con vote_poll
+-- dalla migrazione 0048
+matches       + scorer_ids (jsonb: {"nome scritto, minuscolo": id del giocatore, o null se
+              il Direttivo ha confermato che non è della rosa}; un nome che manca non è
+              riconosciuto; i gol restano contati nel testo scorers). event_id (0001) collega
+              il risultato alla partita del calendario
 ```
 
 Funzioni e trigger: `notify_push` (chiama la funzione Edge `notify` tramite pg_net),
@@ -493,12 +498,20 @@ Carte speciali: `assign_special_cards(partita, premi)` (solo Direttivo: una nero
 reparto, sostituisce l'elenco precedente, aggiorna l'annuncio in *Comunicazioni* con
 `announce_special_cards` e manda gli avvisi `special_card` / `special_cards_week`);
 `award_blue_cards` gira dal trigger del risultato e legge i marcatori con `scorer_goals`
-(nome sulla carta, cognome o gamertag, "Rossi (3)" / "x3") e la serie del portiere;
+("Rossi (3)" / "x3") e la serie del portiere. Di chi è ogni nome lo dice `matches.scorer_ids`
+(migrazione `0048`): lo riempie `resolve_scorers` prima del salvataggio (nome sulla carta,
+cognome o gamertag nella squadra della partita, omonimi a nessuno; valgono gli id mandati
+dall'app) e chi cambia nome o squadra tiene gol e carte;
 `match_number` numera le giornate (partite ufficiali con risultato dal 1° agosto). Eliminare
 una partita toglie le sue carte e il loro annuncio e ricontrolla la serie del portiere delle
 due partite ufficiali successive; la blu ha sempre la precedenza sulla nero/oro della stessa
 partita; correggere un bonus o un reparto non manda nuovi avvisi. La formazione pubblicata
-prende l'ora del server e il portiere del risultato viene dalla formazione pubblicata.
+prende l'ora del server; il portiere del risultato viene dalla formazione solo se è stata
+pubblicata il giorno della partita (`match_goalkeeper`, `0048`), altrimenti resta da scegliere.
+Partita spostata, annullata, con un altro avversario o di un'altra squadra (`0048`,
+`on_match_event_changed`): messaggio di sistema `event_moved` / `event_cancelled` nel canale
+della squadra (in *Comunicazioni* se è di tutti o cambia squadra), che porta la notifica; niente
+per le partite passate e per quelle create da meno di dieci minuti.
 `save_standings` e `save_club_links` (solo Direttivo) salvano classifica e contatti in una
 transazione. Richiesta d'ingresso (regolamento accettato da un giocatore) → messaggio nella
 Sala Direttivo (`post_entry_request`); nuovo ingresso (`pending` → giocatore/Direttivo) →
