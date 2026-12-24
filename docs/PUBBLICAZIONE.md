@@ -56,10 +56,12 @@ Prove manuali: Actions → *Notizie* o *Promemoria presenze* → Run workflow co
 
 1. In `env/prod.json` c'è `CONTACT_EMAIL` (milanacproclub@gmail.com): è il contatto
    dell'informativa nell'app e nella pagina pubblica.
-2. **URL dell'informativa privacy** da mettere negli store: <https://milanacproclub.vercel.app/privacy>.
-   La pagina (`sito/privacy.html`) si genera da `assets/legal/privacy.md` con
-   `python3 tools/web/privacy_page.py`; la CI controlla che sia aggiornata. La stessa
-   informativa è nell'app: foto in alto a destra → Impostazioni → **Privacy**.
+2. **URL dell'informativa privacy** da mettere negli store: <https://milanacproclub.vercel.app/privacy>;
+   **Termini d'uso**: <https://milanacproclub.vercel.app/termini>. Le pagine (`sito/privacy.html`,
+   `sito/termini.html`) si generano da `assets/legal/` con `python3 tools/web/privacy_page.py`; la CI
+   controlla che siano aggiornate. Gli stessi testi sono nell'app: nella schermata di accesso e in
+   Impostazioni → **Privacy** e **Termini d'uso**. Se cambiano i Termini si cambia anche
+   `termsVersion` (`lib/core/auth/terms.dart`): il server la segna con la data a chi si iscrive.
 3. Nell'app è presente **Elimina il mio account** (richiesto da Apple) – Impostazioni → Account.
 4. **Servizio in primo piano di tipo microfono** (stanza vocale con lo schermo spento): su Google
    Play va dichiarato in *Play Console → Contenuti dell'app → Servizi in primo piano* scegliendo
@@ -111,8 +113,9 @@ Actions → **Rilascio Android** → Run workflow → scarica l'artifact `milana
 1. **Crea app** → nome "MILANAC Pro Club", lingua italiano, App, Gratuita.
 2. **Scheda dello store**: testi qui sotto, icona 512×512 (`assets/icon/icon.png` ridimensionata),
    grafica in primo piano 1024×500, almeno 2 screenshot del telefono.
-3. **Contenuti dell'app**: informativa privacy (link Gist), nessuna pubblicità, classificazione dei contenuti
-   (questionario), pubblico di destinazione (13+ consigliato), **Sicurezza dei dati** (vedi sotto).
+3. **Contenuti dell'app**: informativa privacy (link sopra), nessuna pubblicità, classificazione dei contenuti
+   (questionario), pubblico di destinazione (dalla fascia 13-15 in su: per iscriversi servono
+   14 anni), **Sicurezza dei dati** (vedi sotto).
 4. **Test chiuso**: carica l'.aab. ⚠️ Gli account sviluppatore personali creati dopo novembre 2023 devono
    fare un test chiuso con **almeno 12 tester per 14 giorni consecutivi** prima di poter pubblicare in
    produzione: invita i giocatori del club come tester (via email Google).

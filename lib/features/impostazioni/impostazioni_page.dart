@@ -10,6 +10,8 @@ import '../../core/auth/auth_repository.dart';
 import '../../core/auth/notify_prefs.dart';
 import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
+import '../../core/auth/terms.dart';
+import '../../core/clock.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
@@ -467,6 +469,14 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                         ),
                       ),
                     ),
+                    _Row(
+                      title: 'Termini d\'uso',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TermsPage(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 // In demo non c'è un account da cui uscire.
@@ -721,10 +731,17 @@ class _PersonalDataPageState extends ConsumerState<_PersonalDataPage> {
     }
     final yearText = _text(_birthYear);
     final year = yearText == null ? null : int.tryParse(yearText);
-    if (yearText != null &&
-        (year == null || year < 1940 || year > DateTime.now().year - 8)) {
-      _toast('Anno di nascita non valido.');
-      return;
+    // Chi è già nel club con un anno più recente salva gli altri dati senza toccarlo.
+    if (yearText != null && year != widget.member.birthYear) {
+      final thisYear = ref.read(clockProvider)().year;
+      if (year == null || year < 1940 || year > thisYear) {
+        _toast('Anno di nascita non valido.');
+        return;
+      }
+      if (year > thisYear - minimumAge) {
+        _toast('Per stare nel club servono almeno $minimumAge anni.');
+        return;
+      }
     }
     setState(() => _saving = true);
     // La versione più recente del membro (la foto potrebbe essere appena cambiata).

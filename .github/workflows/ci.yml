@@ -65,8 +65,8 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME_CHANNEL=chrome \
             node tools/web/test/modulo_test.js
-      # L'informativa privacy pubblica del sito (link per gli store) = quella dell'app.
-      - name: Pagina privacy del sito
+      # Privacy e termini d'uso pubblici del sito (link per gli store) = quelli dell'app.
+      - name: Privacy e termini sul sito
         run: python3 tools/web/privacy_page.py --check
       - name: Test raccoglitore notizie
         run: python3 -m unittest discover -s tools/news_fetcher/tests

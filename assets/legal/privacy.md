@@ -1,5 +1,5 @@
 # Informativa sulla privacy
-Ultimo aggiornamento: 12 ottobre 2026
+Ultimo aggiornamento: 24 dicembre 2026
 
 L'app MILANAC Pro Club è l'app interna del club amatoriale di EA SPORTS FC "MILANAC Pro Club". Non ha scopi commerciali, non mostra pubblicità e non vende dati a terzi.
 
@@ -7,7 +7,7 @@ L'app MILANAC Pro Club è l'app interna del club amatoriale di EA SPORTS FC "MIL
 Il Direttivo del MILANAC Pro Club. Contatto: {{EMAIL}}
 
 ## Quali dati raccogliamo
-- Accesso: il tuo indirizzo email e la password (il server ne conserva solo una versione cifrata), oppure l'account Google, Microsoft, Yahoo o Apple con cui entri, che ci passa email, nome e foto.
+- Accesso: il tuo indirizzo email e la password (il server ne conserva solo una versione cifrata), oppure l'account Google, Microsoft, Yahoo o Apple con cui entri, che ci passa email, nome e foto. Quando ti iscrivi segniamo quale versione dei Termini d'uso hai accettato e quando.
 - Dati anagrafici: nome, cognome e anno di nascita. Oltre a te li vede solo il Direttivo.
 - Profilo nel club, visibile ai membri: nome sulla carta, foto del profilo (quella che carichi tu dalla galleria, inquadrata sulla carta), motto, gamertag, squadra, ruolo nel club e in campo, numero di maglia, piattaforma di gioco e carta del giocatore (overall, statistiche e stile di gioco). Se li indichi nelle Impostazioni, anche città, nazionalità e piede preferito.
 - Presenze: le risposte per le serate (presente, in ritardo con la nota, assente) e il loro storico.
@@ -38,7 +38,7 @@ Puoi chiedere accesso, correzione o cancellazione dei tuoi dati usando il contat
 I tuoi dati li cambi da Profilo (la tua foto in alto a destra) → Impostazioni → Dati personali. In fondo alle Impostazioni c'è "Elimina il mio account": cancella in qualsiasi momento account, profilo e presenze; i messaggi e i contenuti del club che hai creato (es. eventi) restano senza il tuo nome.
 
 ## Minori
-L'app è destinata ai membri del club. I minori di 14 anni possono usarla solo con il consenso dei genitori.
+L'app è destinata ai membri del club. Per iscriversi bisogna avere almeno 14 anni.
 
 ## Modifiche
 Eventuali modifiche a questa informativa saranno pubblicate in questa pagina.

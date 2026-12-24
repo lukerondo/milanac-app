@@ -92,3 +92,12 @@ Future<void> scrollAndTap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+/// Spunta la casella dei Termini d'uso (account con l'email, passo 1 della registrazione).
+Future<void> acceptTerms(WidgetTester tester) async {
+  final box = find.byKey(const ValueKey('casella-termini'));
+  await tester.ensureVisible(box);
+  await tester.pumpAndSettle();
+  await tester.tap(box);
+  await tester.pumpAndSettle();
+}

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import '../errors.dart';
+import 'terms.dart';
 
 /// Metodi di accesso social offerti nella schermata di login.
 enum LoginMethod { google, microsoft, yahoo, apple }
@@ -100,6 +101,8 @@ class SupabaseAuthRepository implements AuthRepository {
       email: email.trim(),
       password: password,
       emailRedirectTo: _redirect,
+      // Il modulo parte solo con la casella dei Termini spuntata.
+      data: {'terms_version': termsVersion},
     );
     return signUpResultOf(res);
   }

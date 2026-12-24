@@ -16,6 +16,7 @@ import 'package:milanac/features/rosa/member.dart';
 import 'package:milanac/main.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'helpers.dart';
 import 'labeled_field.dart';
 
 void main() {
@@ -82,6 +83,7 @@ void main() {
     await tester.enterText(labeledField('Nome'), 'Mario');
     await tester.enterText(labeledField('Cognome'), 'Rossi');
     await tester.enterText(labeledField('Anno di nascita'), '1995');
+    await acceptTerms(tester);
     await next(tester);
     expect(find.text('Passo 2 di 3'), findsOneWidget);
     await next(tester);
@@ -156,6 +158,7 @@ void main() {
       await tester.enterText(labeledField('Nome'), 'Mario');
       await tester.enterText(labeledField('Cognome'), 'Rossi');
       await tester.enterText(labeledField('Anno di nascita'), '1995');
+      await acceptTerms(tester);
       await next(tester);
 
       // Passo 2: la foto, niente volto disegnato. Si può caricare anche dopo.
@@ -348,6 +351,7 @@ void main() {
     await tester.enterText(labeledField('Nome'), 'Luca');
     await tester.enterText(labeledField('Cognome'), 'Bianchi');
     await tester.enterText(labeledField('Anno di nascita'), '2000');
+    await acceptTerms(tester);
     await next(tester);
     await next(tester);
     expect(find.text('Password del Direttivo'), findsNothing);
@@ -459,6 +463,7 @@ void main() {
     expect(find.text('Paolo'), findsOneWidget);
     expect(find.text('Verdi'), findsOneWidget);
     expect(find.text('1993'), findsOneWidget);
+    await acceptTerms(tester);
     await next(tester);
     await next(tester);
     expect((await preview(tester)).displayName, 'IL BOMBER');

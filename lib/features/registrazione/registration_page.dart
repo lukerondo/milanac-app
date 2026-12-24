@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
+import '../../core/auth/terms.dart';
+import '../../core/clock.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
@@ -19,6 +21,7 @@ import '../../shared/silhouette.dart';
 import '../../shared/ui.dart';
 import '../../shared/wide_layout.dart';
 import '../auth/gate_ui.dart';
+import '../auth/terms_checkbox.dart';
 import '../carta/card_colors.dart';
 import '../carta/card_stats.dart';
 import '../carta/fut_card.dart';
@@ -59,6 +62,11 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _birthYear = TextEditingController();
+
+  bool _terms = false;
+
+  /// Si è provato ad andare avanti senza la casella dei Termini.
+  bool _termsMissing = false;
 
   // Passo 2: la foto caricata (facoltativa: si può mettere anche dopo).
   String? _photoPath;
@@ -139,8 +147,13 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         if (_lastName.text.trim().isEmpty) return 'Scrivi il tuo cognome.';
         final year = int.tryParse(_birthYear.text.trim());
         if (year == null) return 'Scrivi il tuo anno di nascita.';
-        if (year < 1940 || year > DateTime.now().year - 8) {
+        final thisYear = ref.read(clockProvider)().year;
+        if (year < 1940 || year > thisYear) {
           return 'Anno di nascita non valido.';
+        }
+        if (year > thisYear - minimumAge) return tooYoungText;
+        if (!_terms && !ref.read(termsAcceptedProvider)) {
+          return termsMissingText;
         }
       case 1:
         // La foto è facoltativa; se sta salendo si aspetta che finisca.
@@ -171,10 +184,16 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     return null;
   }
 
+  /// Dice che cosa manca; la casella dei Termini si vede anche in rosso.
+  void _refuse(String error) {
+    if (error == termsMissingText) setState(() => _termsMissing = true);
+    _toast(error);
+  }
+
   void _next() {
     final error = _validateStep(_step);
     if (error != null) {
-      _toast(error);
+      _refuse(error);
       return;
     }
     FocusScope.of(context).unfocus();
@@ -222,7 +241,7 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     for (final s in [0, 1, 2]) {
       final error = _validateStep(s);
       if (error != null) {
-        _toast(error);
+        _refuse(error);
         setState(() => _step = s);
         _pages.jumpToPage(s);
         return;
@@ -467,7 +486,15 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
           decoration: const InputDecoration(hintText: 'Es. 1998'),
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
+      // Chi ha creato l'account con l'email l'ha già spuntata.
+      if (!ref.watch(termsAcceptedProvider))
+        TermsCheckbox(
+          value: _terms,
+          error: _termsMissing && !_terms,
+          onChanged: (on) => setState(() => _terms = on),
+        ),
+      const SizedBox(height: 8),
       const _Help(
         'Poi la tua foto e il tuo giocatore: in fondo ti aspetta la tua carta.',
       ),

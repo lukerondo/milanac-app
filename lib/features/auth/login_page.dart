@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/ui.dart';
 import 'gate_ui.dart';
+import 'terms_checkbox.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -31,6 +32,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// Password del club rifiutata dal server: evidenziata sul campo.
   String? _clubError;
   _EmailMode _mode = _EmailMode.signIn;
+
+  /// La casella dei Termini di chi crea l'account; [_termsMissing]: ha provato senza.
+  bool _terms = false;
+  bool _termsMissing = false;
 
   /// Email a cui è stato inviato il link di conferma (mostra l'avviso di attesa).
   String? _sentTo;
@@ -78,6 +83,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         signUp && ref.read(signupStatusProvider).value == SignupStatus.password;
     if (needsClubPassword && _clubPassword.text.isEmpty) {
       _toast('Scrivi la password del club: te la dà il Direttivo.');
+      return;
+    }
+    if (signUp && !_terms) {
+      setState(() => _termsMissing = true);
+      _toast(termsMissingText);
       return;
     }
     setState(() => _emailBusy = true);
@@ -301,8 +311,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(height: 14),
+                                    const SizedBox(height: 6),
                                   ],
+                                  if (signUp)
+                                    TermsCheckbox(
+                                      value: _terms,
+                                      error: _termsMissing && !_terms,
+                                      onChanged: (on) =>
+                                          setState(() => _terms = on),
+                                    ),
                                   const SizedBox(height: 4),
                                   PrimaryButton(
                                     label: signUp
@@ -364,6 +381,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       ),
                                     ],
                                   ),
+                                // Creando l'account stanno sotto la casella.
+                                if (!signUp || closed || _sentTo != null)
+                                  const LegalLinks(),
                               ],
                             ),
                           ),
