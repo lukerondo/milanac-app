@@ -70,14 +70,25 @@ final pendingRouteProvider = NotifierProvider<PendingRoute, String?>(
 );
 
 class PendingRoute extends Notifier<String?> {
+  /// Il valore buono. Il router lo cambia anche mentre si costruisce la prima pagina (app
+  /// aperta da un link), quando lo stato di un provider non si può toccare: quello segue
+  /// subito dopo.
+  String? _route;
+
   @override
-  String? build() => PushService.instance.takeLaunchRoute();
-  void set(String? route) => state = route;
+  String? build() => _route = PushService.instance.takeLaunchRoute();
+
+  void set(String? route) {
+    _route = route;
+    scheduleMicrotask(() {
+      if (ref.mounted) state = _route;
+    });
+  }
 
   /// La sezione in sospeso, una volta sola.
   String? take() {
-    final route = state;
-    if (route != null) state = null;
+    final route = _route;
+    if (route != null) set(null);
     return route;
   }
 }

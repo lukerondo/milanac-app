@@ -15,6 +15,7 @@ import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
+import '../auth/gate_ui.dart' show BackArrow;
 import '../calendario/breaks_page.dart';
 import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
@@ -494,12 +495,34 @@ class _AnnouncementDialogState extends State<_AnnouncementDialog> {
   );
 }
 
-/// Barra in alto delle pagine a schermo intero della Sala Direttivo: indietro,
-/// titolo e il filo d'oro.
-AppBar _fullScreenBar(String title) => AppBar(
-  title: Text(title),
-  flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
-);
+/// Le pagine a schermo intero della Sala Direttivo: freccia indietro, titolo e il filo
+/// d'oro. Aperte da una notifica non hanno niente sotto: si torna alla Sala Direttivo,
+/// l'app non si chiude.
+class _FullScreenPage extends StatelessWidget {
+  const _FullScreenPage({required this.title, required this.body});
+  final String title;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: Navigator.canPop(context),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go('/direttivo');
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: BackArrow(onPressed: () => Navigator.maybePop(context)),
+        title: Text(title),
+        flexibleSpace: const Align(
+          alignment: Alignment.topCenter,
+          child: GoldRule(),
+        ),
+      ),
+      body: ContentWidth(child: body),
+    ),
+  );
+}
 
 /// Le squadre di un giocatore ("MILANAC · FUTURO").
 String _teamsLabel(Set<Team> teams) => [
@@ -592,14 +615,12 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: _fullScreenBar('ROSA E SQUADRE'),
-      body: ContentWidth(
-        child: AsyncView(
-          value: ref.watch(rosaProvider),
-          onRetry: () => ref.invalidate(rosaProvider),
-          data: _page,
-        ),
+    return _FullScreenPage(
+      title: 'ROSA E SQUADRE',
+      body: AsyncView(
+        value: ref.watch(rosaProvider),
+        onRetry: () => ref.invalidate(rosaProvider),
+        data: _page,
       ),
     );
   }
@@ -874,25 +895,23 @@ class TonightAttendancePage extends ConsumerWidget {
       ref.invalidate(attendanceProvider);
     }
 
-    return Scaffold(
-      appBar: _fullScreenBar('PRESENZE DI STASERA'),
-      body: ContentWidth(
-        child: AsyncView(
-          value: rosa,
+    return _FullScreenPage(
+      title: 'PRESENZE DI STASERA',
+      body: AsyncView(
+        value: rosa,
+        onRetry: retry,
+        data: (all) => AsyncView(
+          value: attendance,
           onRetry: retry,
-          data: (all) => AsyncView(
-            value: attendance,
-            onRetry: retry,
-            data: (entries) => _list(
-              context,
-              ref,
-              all: all,
-              entries: entries,
-              events: events,
-              breaks: breaks,
-              today: today,
-              now: now,
-            ),
+          data: (entries) => _list(
+            context,
+            ref,
+            all: all,
+            entries: entries,
+            events: events,
+            breaks: breaks,
+            today: today,
+            now: now,
           ),
         ),
       ),

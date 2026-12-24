@@ -445,8 +445,8 @@ class _RemindersState extends ConsumerState<_Reminders> {
       builder: (c) => AlertDialog(
         title: const Text('Chiamare la squadra in lobby?'),
         content: const Text(
-          'Compare nella chat della squadra, con una notifica per chi le riceve. '
-          'Dopo puoi mandarla anche nel gruppo, per chi ha l\'app chiusa.',
+          'Compare in chat, con una notifica per chi le riceve. Dopo puoi '
+          'mandarla anche nel gruppo, per chi ha l\'app chiusa.',
         ),
         actions: [
           TextButton(
