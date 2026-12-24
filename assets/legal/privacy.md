@@ -33,7 +33,7 @@ Non usiamo i dati per profilazione, pubblicità o statistiche di terze parti.
 - Un'iscrizione lasciata a metà: dopo 30 giorni l'account si cancella da solo. Se hai chiesto di entrare e aspetti il Direttivo, la tua richiesta resta.
 - Foto e vocali della chat: 60 giorni. Replay della lavagna: 3 giorni. Notizie: 60 giorni.
 - La voce della stanza vocale non viene mai registrata.
-- Copia di sicurezza: una volta a settimana copiamo i dati del club, senza foto né vocali, in un file cifrato che resta su GitHub per 90 giorni e si apre solo con la password del Direttivo. Chi elimina l'account può restare in queste copie finché scadono.
+- Copia di sicurezza: una volta a settimana copiamo i dati del club, senza foto né vocali, in un file cifrato che resta su GitHub per 90 giorni. La password per aprirlo ce l'ha solo chi gestisce l'app. Chi elimina l'account può restare in queste copie finché scadono.
 
 ## I tuoi diritti
 Puoi chiedere accesso, correzione o cancellazione dei tuoi dati usando il contatto qui sopra.

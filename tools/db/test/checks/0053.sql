@@ -328,7 +328,7 @@ do $$ begin
 end $$;
 
 -- Foto: sei file, poi basta finché non se ne toglie uno. Solo nella propria cartella.
-insert into storage.objects (bucket_id, name) select 'avatars', auth.uid() || '/foto_' || n || '.jpg' from generate_series(1, 1) n;
+insert into storage.objects (bucket_id, name) values ('avatars', auth.uid() || '/foto_1.jpg');
 insert into storage.objects (bucket_id, name) values ('avatars', auth.uid() || '/foto_2.jpg');
 insert into storage.objects (bucket_id, name) values ('avatars', auth.uid() || '/foto_3.jpg');
 insert into storage.objects (bucket_id, name) values ('avatars', auth.uid() || '/foto_4.jpg');

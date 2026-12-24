@@ -69,8 +69,11 @@ create table auth.identities (id uuid primary key default gen_random_uuid(),
   email text generated always as (lower(identity_data->>'email')) stored);
 create table auth.sessions (id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users on delete cascade);
+create table auth.refresh_tokens (id bigserial primary key, session_id uuid references auth.sessions on delete cascade);
 insert into auth.identities (user_id, identity_data) select id, jsonb_build_object('email', email) from auth.users;
 insert into auth.sessions (user_id) select id from auth.users;
+-- In qualche versione il proprietario di un file è legato all'account.
+alter table storage.objects add constraint objects_owner_fkey foreign key (owner) references auth.users;
 create table public.tolta_dopo (id int primary key, x double precision, n numeric, d bytea, a text[], t text);
 insert into public.tolta_dopo values (1, 0.1, 1, null, null, null);
 create table public.difficile (id int generated always as identity primary key, x double precision, n numeric,
@@ -120,6 +123,9 @@ with tempfile.TemporaryDirectory() as cartella:
         insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000c0d1', 'dopo@example.com');
         insert into public.profiles (id, display_name) values ('00000000-0000-0000-0000-00000000c0d1', 'DOPO');
         insert into auth.sessions (user_id) values ('00000000-0000-0000-0000-00000000c0d1');
+        insert into auth.refresh_tokens (session_id) select id from auth.sessions;
+        insert into storage.objects (bucket_id, name, owner)
+          values ('chat', 'dopo.jpg', '00000000-0000-0000-0000-00000000c0d1');
         drop table public.tolta_dopo;
         alter table public.channels add column nuova int not null default 7;""")
     del prima["public.tolta_dopo"]
@@ -154,7 +160,10 @@ assert dopo == prima, f"diverse dopo il ripristino: {[t for t in prima if dopo.g
 assert sql("select bool_and(nuova = 7) from channels") == "t", "la colonna nuova ha il valore di serie"
 assert sql("""select count(*) from auth.sessions s where not exists
               (select 1 from auth.users u where u.id = s.user_id)""") == "0", "via la sessione di chi si è iscritto dopo"
-assert int(sql("select count(*) from auth.sessions")) == int(prima["auth.users"].split("|")[0]) - 1, "le altre restano"
+quante = str(int(prima["auth.users"].split("|")[0]) - 1)
+assert sql("select count(*) from auth.sessions") == quante, "le altre restano"
+assert sql("select count(*) from auth.refresh_tokens") == quante, "e così i loro codici"
+assert sql("select owner is null from storage.objects where name = 'dopo.jpg'") == "t", "del file va via il proprietario"
 assert sql("select string_agg(id || case when autore is null then '' else ' con autore' end, ', ' order by id) "
            "from appesa") == "1, 3 con autore", "chi non c'è più: via l'autore, o via la riga"
 assert sql("insert into difficile (t) values ('dopo') returning id") == "1204", "i numeri automatici ripartono dall'ultimo"

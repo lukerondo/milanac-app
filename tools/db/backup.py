@@ -71,7 +71,7 @@ def accesso() -> tuple[str, str]:
 def chiedi(ref: str, token: str, sql: str, cosa: str) -> list:
     """query(), ma se va male dice solo dove: i log sono pubblici e nel messaggio di Postgres
     possono esserci le righe. Se le richieste sono troppe aspetta il minuto dopo."""
-    for tentativo in range(5):
+    for _ in range(5):
         try:
             return query(ref, token, sql)
         except SystemExit as e:

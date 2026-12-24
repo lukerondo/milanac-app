@@ -54,21 +54,29 @@ begin
     end loop;
   end loop;
   -- Righe che puntano a qualcosa che nella copia non c'è: le sessioni di chi si è iscritto dopo, o
-  -- quello che è stato scritto mentre la copia si faceva. Come se l'altra riga fosse stata eliminata.
+  -- quello che è stato scritto mentre la copia si faceva. Come se l'altra riga fosse stata
+  -- eliminata; di un file dello Storage si svuota solo il proprietario. Le tabelle di Supabase su
+  -- cui non si ha il permesso restano come sono.
   loop
     tolte := 0;
     for c in
-      select k.conrelid::regclass as figlia, k.confrelid::regclass as madre, k.confdeltype as regola,
+      select figlia, madre, svuotare,
              string_agg(format('f.%I = m.%I', a.attname, b.attname), ' and ') as uguali,
              string_agg(format('f.%I is not null', a.attname), ' and ') as piene,
              string_agg(format('%I = null', a.attname), ', ') as svuota
-      from pg_constraint k cross join lateral unnest(k.conkey, k.confkey) u(da, a)
-      join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.da
-      join pg_attribute b on b.attrelid = k.confrelid and b.attnum = u.a
-      where k.contype = 'f' and k.confrelid in (select to_regclass(tabella) from ripristino.blocchi)
-      group by k.oid, k.conrelid, k.confrelid, k.confdeltype
+      from (select oid, conrelid::regclass as figlia, confrelid::regclass as madre, conkey, confkey,
+                   confdeltype = 'n' or connamespace = to_regnamespace('storage') as svuotare
+            from pg_constraint
+            where contype = 'f' and confrelid in (select oid from pg_class where relnamespace in (
+                                                    to_regnamespace('public'), to_regnamespace('auth')))) k
+      cross join lateral unnest(conkey, confkey) u(da, a)
+      join pg_attribute a on a.attrelid = figlia and a.attnum = u.da
+      join pg_attribute b on b.attrelid = madre and b.attnum = u.a
+      where has_table_privilege(figlia, 'select') and has_table_privilege(madre, 'select')
+        and has_table_privilege(figlia, case when svuotare then 'update' else 'delete' end)
+      group by k.oid, figlia, madre, svuotare
     loop
-      execute format(case when c.regola = 'n' then 'update %1$s f set %4$s' else 'delete from %1$s f' end
+      execute format(case when c.svuotare then 'update %1$s f set %4$s' else 'delete from %1$s f' end
                      || ' where %3$s and not exists (select 1 from %2$s m where %5$s)',
                      c.figlia, c.madre, c.piene, c.svuota, c.uguali);
       get diagnostics n = row_count;
