@@ -126,10 +126,19 @@ class TonightCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionLabel(
-            '${matchDay ? 'Match day' : 'Stasera'} · ${team.label}',
-            gold: true,
-            trailing: answered == false ? ClosingPill(day: today) : null,
+          // Sui telefoni stretti "Chiude tra 1 h 30" va sotto, non stringe il titolo.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              SectionLabel(
+                '${matchDay ? 'Match day' : 'Stasera'} · ${team.label}',
+                gold: true,
+              ),
+              if (answered == false) ClosingPill(day: today),
+            ],
           ),
           const SizedBox(height: 2),
           if (matchDay) ...[

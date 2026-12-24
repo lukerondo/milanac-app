@@ -57,12 +57,14 @@ class _ClosingPillState extends ConsumerState<ClosingPill> {
         children: [
           Icon(Icons.timer_outlined, size: 16, color: p.warning),
           const SizedBox(width: 4),
-          Text(
-            closesIn(left),
-            style: TextStyle(
-              color: p.warning,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              closesIn(left),
+              style: TextStyle(
+                color: p.warning,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
