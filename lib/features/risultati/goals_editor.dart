@@ -144,10 +144,16 @@ class MatchGoals {
 
   /// Toglie il nome dalla riga [g]; se le righe sono più dei gol se ne va tutta la riga.
   void _clear(_Goal g, int goalsFor) {
-    if (_rows(goalsFor).length > goalsFor) {
+    final rows = _rows(goalsFor);
+    if (rows.length > goalsFor) {
       _ours.remove(g);
       _removed.add(g);
     } else {
+      // Le righe nascoste vanno in fondo: senza nome, questa cederebbe il posto a loro.
+      final hidden = [..._ours.where((x) => !rows.contains(x))];
+      _ours
+        ..clear()
+        ..addAll([...rows, ...hidden]);
       g.scorer = null;
     }
   }

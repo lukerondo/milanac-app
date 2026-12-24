@@ -233,7 +233,9 @@ select pg_temp.dimentica();
 -- Quello che non cambia né quando né con chi si gioca non avvisa.
 update events set description = 'portate la divisa nuova', location = 'Stadio', party_code = 'ABC123'
   where id = '00000000-0000-0000-0000-0000000480e1';
-update events set title = 'FVPA Serie B – 4ª giornata vs real  prova!', type = 'amichevole'
+update events set title = 'FVPA Serie B – 4ª giornata vs Réal Provà', type = 'amichevole'
+  where id = '00000000-0000-0000-0000-0000000480e1';
+update events set title = 'FVPA Serie B – 4ª giornata vs real  prova!'
   where id = '00000000-0000-0000-0000-0000000480e1';
 update events set starts_at = starts_at, team = team where id = '00000000-0000-0000-0000-0000000480e1';
 delete from auth.users where id = '00000000-0000-0000-0000-0000000480a2';

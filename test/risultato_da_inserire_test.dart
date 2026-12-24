@@ -105,6 +105,14 @@ void main() {
     });
     // Un'altra partita della stessa sera: quella in calendario resta da giocare.
     expect(of([_match('1', 'Lupi Grigi'), _match('2', 'Altri')]), {'b': '1'});
+    // Un accento in più o in meno non è un altro avversario.
+    expect(
+      resultsByEvent(
+        [_event('e', 'FVPA vs Città di Prova')],
+        [_match('1', "Citta' di Prova")],
+      ).values.single.id,
+      '1',
+    );
     // Se il titolo non dice contro chi, è la partita di quella sera.
     expect(
       resultsByEvent(

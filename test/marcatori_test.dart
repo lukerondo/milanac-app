@@ -331,6 +331,31 @@ void main() {
     },
   );
 
+  testWidgets('Tolto un nome a punteggio abbassato resta il suo minuto, non '
+      'quello della riga nascosta', (tester) async {
+    final container = await startAppAt(tester, italyAt(2026, 12, 21, 23));
+    await _newMatch(tester, '3');
+    for (final name in ['Rossi', 'Neri', 'Bianchi']) {
+      await _tapVisible(tester, _scorer(name));
+    }
+    for (final (i, minute) in ['10', '30', '70'].indexed) {
+      await tester.ensureVisible(find.byKey(Key('minuto-noi-$i')));
+      await tester.enterText(find.byKey(Key('minuto-noi-$i')), minute);
+    }
+    await _tapVisible(tester, find.byTooltip('Togli Andrea Neri'));
+    await tester.ensureVisible(_field('MILANAC'));
+    await tester.enterText(_field('MILANAC'), '2');
+    await tester.pumpAndSettle();
+    // Il gol al 70' era di Neri, non di Bianchi.
+    await _tapVisible(tester, find.byTooltip('Togli Luca Bianchi'));
+    await _tapVisible(tester, _scorer('Neri'));
+    await _tapVisible(tester, find.text('Salva partita'));
+    expect(_saved(container).timeline, const [
+      MatchGoal(minute: 10, ours: true, scorer: 'Marco Rossi'),
+      MatchGoal(minute: 70, ours: true, scorer: 'Andrea Neri'),
+    ]);
+  });
+
   testWidgets('Un nome fuori rosa o gol che non tornano: avvisa prima di '
       'salvare; confermato, non lo segnala più', (tester) async {
     final container = await startAppAt(tester, italyAt(2026, 12, 21, 23));
@@ -429,7 +454,7 @@ void main() {
     await tester.tap(find.text('Modifica partita'));
     await tester.pumpAndSettle();
     expect(find.text('Andrea Neri (POR)'), findsOneWidget);
-    expect(find.text('Nessuno'), findsNothing);
+    expect(find.text('Nessuno', skipOffstage: false), findsNothing);
     await tester.tap(find.byTooltip('Chiudi'));
     await tester.pumpAndSettle();
     await goToPath(tester, '/partite?scheda=risultati');

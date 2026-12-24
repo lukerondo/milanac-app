@@ -124,15 +124,25 @@ begin
   return new;
 end $$;
 
+-- Il nome di una squadra per i confronti, come nell'app (event_results.dart): senza maiuscole,
+-- accenti, spazi né punteggiatura.
+create or replace function public.opponent_key(p_name text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select regexp_replace(translate(lower(p_name),
+                                  'àáâãäåèéêëìíîïòóôõöùúûüçñÀÁÂÃÄÅÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÇÑ',
+                                  'aaaaaaeeeeiiiiooooouuuucnaaaaaaeeeeiiiiooooouuuucn'),
+                        '[^[:alnum:]]', '', 'g')
+$$;
+revoke all on function public.opponent_key(text) from public, anon, authenticated;
+
 -- I risultati di questa settimana già salvati così, una volta sola: solo se la sera prima c'è
 -- proprio quella partita in calendario, e la sera scritta no.
 with partite as (
-  select id, team, starts_at at time zone 'Europe/Rome' as quando,
-         lower(regexp_replace(title, '[^[:alnum:]]', '', 'g')) as titolo
+  select id, team, starts_at at time zone 'Europe/Rome' as quando, opponent_key(title) as titolo
   from public.events where type in ('torneo', 'amichevole')
 ), sbagliate as (
   select m.id, m.team, (m.played_at at time zone 'Europe/Rome')::date as giorno,
-         '%vs' || lower(regexp_replace(m.opponent, '[^[:alnum:]]', '', 'g')) as avversario
+         '%vs' || opponent_key(m.opponent) as avversario
   from public.matches m
   where m.event_id is null and m.goals_for is not null and m.goals_against is not null
     and m.created_at > now() - interval '8 days' and m.played_at > m.created_at
@@ -279,9 +289,7 @@ begin
     nuovo := event_opponent(new.title);
     -- Un accento o una maiuscola corretti non sono un altro avversario; un titolo che non lo
     -- diceva (o non lo dice più) nemmeno.
-    if nuovo is null or contro is null
-       or regexp_replace(lower(nuovo), '[^[:alnum:]]', '', 'g')
-          = regexp_replace(lower(contro), '[^[:alnum:]]', '', 'g') then
+    if nuovo is null or contro is null or opponent_key(nuovo) = opponent_key(contro) then
       contro := null;
     end if;
     if greatest(old.starts_at, new.starts_at) <= app_now()

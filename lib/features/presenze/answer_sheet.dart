@@ -89,8 +89,6 @@ class _AnswerSheetState extends State<AnswerSheet> {
   }
 
   Future<void> _otherTime() async {
-    // Mentre si salva l'orologio resterebbe aperto sopra il foglio che si chiude.
-    if (_saving) return;
     final start = TimeOfDay.fromDateTime(widget.from);
     final now = _time?.split(':').map(int.parse).toList();
     final picked = await showTimePicker(

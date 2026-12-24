@@ -180,7 +180,7 @@ void main() {
       server.gate = Completer();
       await tester.tap(find.text('Conferma'));
       await tester.pump();
-      await tester.tap(find.text('Altro orario'));
+      await tester.tap(find.text('Altro orario'), warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(Dialog), findsNothing);
       server.gate!.complete();

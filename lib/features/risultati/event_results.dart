@@ -80,8 +80,18 @@ bool similarName(String a, String b) {
   return x.isNotEmpty && y.isNotEmpty && (x.contains(y) || y.contains(x));
 }
 
-String _letters(String s) =>
-    s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+/// Senza accenti: "Città", "Citta" e "Citta'" sono lo stesso avversario (come `opponent_key`
+/// nel database).
+String _letters(String s) => s
+    .toLowerCase()
+    .replaceAllMapped(
+      RegExp('[$_accented]'),
+      (m) => _plain[_accented.indexOf(m[0]!)],
+    )
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+
+const _accented = 'àáâãäåèéêëìíîïòóôõöùúûüçñ';
+const _plain = 'aaaaaaeeeeiiiiooooouuuucn';
 
 /// Le partite in calendario con il loro risultato (vedi [resultsByEvent]).
 final eventResultsProvider = Provider<Map<String, ClubMatch>>(
