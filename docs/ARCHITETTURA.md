@@ -589,16 +589,25 @@ Direttivo. Finché il server non ha il token del telefono (niente Firebase, nien
 Google, iPhone non firmato per le push) i promemoria li programma il telefono
 (`lib/core/push/local_reminders.dart`): presenze alle 17:00 e alle 17:30 su Android (gli avvisi
 non esatti possono tardare di un'ora), alle 17:45 e alle 18:10 su iPhone; partite della propria
-squadra 60 e 20 minuti prima; risultati alle 23:40. Quattordici giorni, al massimo 60 in tutto
-(iPhone ne tiene 64), riprogrammati a ogni apertura; spariscono quando `serverPushActive` diventa
-vero, cioè a token salvato. Il permesso delle notifiche si chiede dopo la prima risposta alle
+squadra 60 e 20 minuti prima; risultati alle 23:40. Quattordici giorni (quelli di pausa non
+contano, così suona anche la sera in cui si riprende), al massimo 60 in tutto (iPhone ne tiene 64),
+riprogrammati a ogni apertura; aprendo l'app senza rete restano quelli che c'erano. Spariscono
+all'uscita dall'account e quando `serverPushActive` diventa vero, cioè a token salvato. Il permesso delle notifiche si chiede dopo la prima risposta alle
 presenze, con un foglio che spiega a cosa serve (`reminders_invite.dart`, `phone_notifications.dart`),
 mai all'avvio; negato, si vede e si rimedia in Impostazioni. I testi seguono quello che suona
 davvero (`alerts.dart`). Dalla migrazione `0034` solo nei giorni con
 la serata (`club_evening(giorno, squadre)`): dal lunedì al venerdì per tutti; sabato e domenica
 solo con un evento (non una riunione) e solo per chi gioca nella sua squadra; un evento del
 fine settimana messo in calendario (o spostato su quel giorno) dopo le 18:30 non fa assenze
-(conta `events.scheduled_at`). Le risposte dei giocatori sono bloccate dopo
+(conta `events.scheduled_at`). **Pause del club** (`0045`, tabella `club_breaks`: giorni, squadra o
+tutto il club, motivo): le decide il Direttivo da *Sala Direttivo → Pause del club*, dove l'app
+propone le feste dei prossimi dieci giorni. In quei giorni `club_evening` è falso: niente
+allenamento, promemoria, assenze né risultati da inserire. Un evento in calendario si gioca lo
+stesso, e chi sta in tutte e due le squadre salta la serata solo se sono ferme tutte e due. Le
+risposte già date si cancellano alle 23:30, a fine serata (`clear_break_answers`): fino ad allora
+una pausa messa per sbaglio si toglie senza perdere niente. Tolta la sera stessa dopo le 18:00, non
+segna assente chi era fermo (`senza_assenze_<squadra>` in `daily_jobs`). Il club lo legge in
+*Comunicazioni*, o nel canale della squadra. Le risposte dei giocatori sono bloccate dopo
 le 18:30 dalle policy (`attendance_open`) e, dalla `0046`, oltre i prossimi 62 giorni; il Direttivo
 corregge sempre. `late_change(motivo, ora)` (`0046`) è l'unica strada del giocatore dalle 18:30 alle
 23:30: assente (o in ritardo, con l'ora) e messaggio `late_change` in *Sala Direttivo*.
