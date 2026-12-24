@@ -98,15 +98,8 @@ class TonightAttendance extends ConsumerWidget {
       day: today,
       status: status,
       current: tonight[m.id],
-      // La serata della sua squadra principale; nel fine settimana quella dell'evento.
-      event:
-          eveningEvent(
-            events,
-            today,
-            breaks: breaks,
-            teams: {mainTeam(m.teams)},
-          ) ??
-          eveningEvent(events, today, breaks: breaks, teams: m.teams),
+      // La serata che vede anche lui in Home, da cui partono gli orari del ritardo.
+      event: eveningEvent(events, today, breaks: breaks, teams: m.teams),
     );
 
     Future<void> edit(Member m) async {

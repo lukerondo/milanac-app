@@ -50,7 +50,7 @@ class _FakeAuth extends DemoAuthRepository {
   bool exists = true;
   bool online = true;
   var signedOut = 0;
-  VoidCallback? onSignOut;
+  FutureOr<void> Function()? onSignOut;
   final asked = <String>[];
 
   @override
@@ -63,7 +63,7 @@ class _FakeAuth extends DemoAuthRepository {
   @override
   Future<void> signOut() async {
     signedOut++;
-    onSignOut?.call();
+    await onSignOut?.call();
   }
 }
 
@@ -365,6 +365,37 @@ void main() {
         await scrollAndTap(tester, find.text('Esci'));
         expect(auth.signedOut, 1);
         expect(await flags.getString(EntryRequest.key), isEmpty);
+      },
+    );
+
+    testWidgets(
+      '"Esci" dopo il rifiuto: l\'accesso non lo ripete, nemmeno mentre '
+      'aspetta la rete',
+      (tester) async {
+        final inside = ValueNotifier(true);
+        addTearDown(inside.dispose);
+        await open(
+          tester,
+          ValueListenableBuilder(
+            valueListenable: inside,
+            builder: (_, inside, _) =>
+                inside ? const PendingPage() : const LoginPage(),
+          ),
+        );
+        auth.exists = false;
+        await resume(tester);
+        expect(find.byType(EntryRefused), findsOneWidget);
+        // La sessione si chiude subito, la risposta del server arriva dopo.
+        auth.onSignOut = () {
+          inside.value = false;
+          return Future<void>.delayed(const Duration(seconds: 3));
+        };
+        await tester.tap(find.text('Esci'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(LoginPage), findsOneWidget);
+        expect(find.text(entryRefusedTitle), findsNothing);
+        await tester.pump(const Duration(seconds: 3));
       },
     );
 

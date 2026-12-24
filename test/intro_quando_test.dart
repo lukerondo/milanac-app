@@ -218,8 +218,15 @@ void main() {
     expect(find.text('Un attimo…'), findsOneWidget);
     ready.complete();
     await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     expect(video.calls, contains('video'));
     expect(video.calls, isNot(contains('parte')));
+    // Intanto lo stemma c'è, e la barra va avanti.
+    final crest = find.ancestor(
+      of: find.byType(Image),
+      matching: find.byType(FadeTransition),
+    );
+    expect(tester.widget<FadeTransition>(crest.first).opacity.value, 1);
   });
 
   testWidgets('Impostazioni: ogni quanto si vede l\'intro, e "Rivedi l\'intro" '

@@ -407,3 +407,20 @@ begin
   return false;
 end $$;
 revoke all on function public.signup_password_ok(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- 7) i trigger da ogni connessione
+-- Quando si elimina un account dalla pagina Authentication di Supabase, nel percorso della
+-- connessione c'è solo lo schema auth: i trigger che non dicono il loro non trovavano le funzioni
+-- del club, e l'account restava (per esempio quello di chi aveva pubblicato un video).
+do $$
+declare f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proowner = current_user::regrole
+      and exists (select 1 from pg_trigger t where t.tgfoid = p.oid)
+      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')
+  loop
+    execute format('alter function %s set search_path = public, pg_temp', f);
+  end loop;
+end $$;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milanac/core/clock.dart';
@@ -6,10 +8,13 @@ import 'package:milanac/shared/editor_sheet.dart';
 
 /// Un foglio con un campo solo; "Salva" senza testo mostra l'errore.
 class _Demo extends StatefulWidget {
-  const _Demo({required this.long});
+  const _Demo({required this.long, this.server});
 
   /// Più alto dello schermo: i campi scorrono.
   final bool long;
+
+  /// La risposta del server, se si fa aspettare.
+  final Future<void>? server;
 
   @override
   State<_Demo> createState() => _DemoState();
@@ -17,6 +22,7 @@ class _Demo extends StatefulWidget {
 
 class _DemoState extends State<_Demo> {
   final _name = TextEditingController();
+  bool _saving = false;
   String? _error;
 
   @override
@@ -25,23 +31,32 @@ class _DemoState extends State<_Demo> {
     super.dispose();
   }
 
+  Future<void> _save() async {
+    if (_name.text.isEmpty) return setState(() => _error = 'Manca il titolo.');
+    setState(() => _saving = true);
+    await widget.server;
+    if (mounted) Navigator.of(context).pop('salvato');
+  }
+
   @override
   Widget build(BuildContext context) => EditorSheet(
     title: 'Nuovo evento',
     changed: () => _name.text.isNotEmpty,
+    saving: _saving,
     error: _error,
     fields: [
       TextField(controller: _name),
+      TextButton(
+        onPressed: () => showDatePicker(
+          context: context,
+          firstDate: DateTime(2026),
+          lastDate: DateTime(2027),
+        ),
+        child: const Text('Giorno'),
+      ),
       if (widget.long) const SizedBox(height: 900),
     ],
-    actions: [
-      FilledButton(
-        onPressed: () => _name.text.isEmpty
-            ? setState(() => _error = 'Manca il titolo.')
-            : Navigator.of(context).pop('salvato'),
-        child: const Text('Salva'),
-      ),
-    ],
+    actions: [FilledButton(onPressed: _save, child: const Text('Salva'))],
   );
 }
 
@@ -49,7 +64,11 @@ void main() {
   /// Che cosa ha restituito l'ultimo foglio chiuso (null = niente).
   String? result;
 
-  Future<void> open(WidgetTester tester, {bool long = false}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    bool long = false,
+    Future<void>? server,
+  }) async {
     result = 'aperto';
     tester.view.physicalSize = const Size(1080, 2000);
     tester.view.devicePixelRatio = 3;
@@ -63,7 +82,7 @@ void main() {
               child: TextButton(
                 onPressed: () async => result = await showEditorSheet<String>(
                   context,
-                  builder: (_) => _Demo(long: long),
+                  builder: (_) => _Demo(long: long, server: server),
                 ),
                 child: const Text('Apri'),
               ),
@@ -140,6 +159,23 @@ void main() {
     await tester.tap(find.text('Salva'));
     await tester.pumpAndSettle();
     expect(find.text('Uscire senza salvare?'), findsNothing);
+    expect(result, 'salvato');
+  });
+
+  testWidgets('Mentre salva i campi sono fermi: un calendario aperto adesso si '
+      'chiuderebbe al posto del foglio', (tester) async {
+    final server = Completer<void>();
+    await open(tester, server: server.future);
+    await tester.enterText(find.byType(TextField), 'Coppa');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salva'));
+    await tester.pump();
+    await tester.tap(find.text('Giorno'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsNothing);
+    server.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(EditorSheet), findsNothing);
     expect(result, 'salvato');
   });
 

@@ -1326,6 +1326,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                         // Con la tastiera del computer Invio manda il
                         // messaggio e Maiusc+Invio va a capo.
                         onKeyEvent: _enterSends,
+                        includeSemantics: false,
                         child: TextField(
                           controller: _text,
                           focusNode: _inputFocus,

@@ -793,7 +793,9 @@ aggiunto a `messages_from_people`**) e al massimo 30 al minuto. I limiti di ritm
 `within_limit(azione, volte, finestra)`, tabella `action_counts`.
 
 Ogni migrazione è provata in CI su un PostgreSQL vuoto (`tools/db/test/`: parti di Supabase
-simulate + controlli su RLS e trigger) prima di essere applicata al database vero.
+simulate + controlli su RLS e trigger) prima di essere applicata al database vero. Ogni
+funzione di un trigger dice il suo `set search_path` (lo controlla `checks/0053.sql`): eliminando
+un account dalla pagina Authentication, Supabase lavora con il solo schema `auth`.
 
 **Copia di sicurezza** (`backup.yml`, ogni domenica e prima di un azzeramento): tutte le tabelle, in
 un file sempre cifrato con il secret `BACKUP_PASSWORD`. Le tabelle nuove entrano da sole. Si torna

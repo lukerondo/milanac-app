@@ -323,9 +323,11 @@ class ManageGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bigText = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final narrow = MediaQuery.textScalerOf(context).scale(10) * 24;
     return LayoutBuilder(
       builder: (context, box) {
-        final columns = bigText
+        // "Regolamento" non sta in mezza riga nemmeno a 320 punti con il testo a 1,3.
+        final columns = bigText || box.maxWidth < narrow
             ? 1
             : box.maxWidth < 600
             ? 2

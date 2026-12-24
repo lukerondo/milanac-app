@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/auth/profile.dart';
+import 'package:milanac/core/teams.dart';
+import 'package:milanac/features/calendario/club_event.dart';
+import 'package:milanac/features/calendario/events_repository.dart';
 import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/presenze/attendance_repository.dart';
 import 'package:milanac/features/presenze/tonight_attendance.dart';
@@ -97,6 +100,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Luca Bianchi: in ritardo'), findsOneWidget);
     expect(find.text('ASSENTI · 3'), findsOneWidget);
+  });
+
+  testWidgets('chi è in tutte e due le squadre: il ritardo parte dalla partita '
+      'che si gioca davvero', (tester) async {
+    final app = await startAppAt(tester, italyAt(2026, 10, 15, 17));
+    await app
+        .read(eventsRepositoryProvider)
+        .save(
+          ClubEvent(
+            id: '',
+            type: EventType.torneo,
+            title: 'Coppa vs Rapid Virtuale',
+            team: Team.futuro,
+            startsAt: DateTime.utc(2026, 10, 15, 22, 30),
+          ),
+        );
+    await goToSection(tester, 'Sala Direttivo');
+    await tester.tap(find.text('Senza risposta stasera'));
+    tester.view.physicalSize = const Size(1080, 6000);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Segna Andrea Neri in ritardo'));
+    await tester.pumpAndSettle();
+    expect(find.text('ARRIVO IN RITARDO'), findsOneWidget);
+    expect(find.text('22:45'), findsOneWidget);
+    expect(find.text('21:45'), findsNothing);
   });
 
   for (final (reached, text) in [

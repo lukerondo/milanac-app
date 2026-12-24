@@ -151,6 +151,13 @@ void main() {
       ], now),
       const Duration(minutes: 10),
     );
+    // Tra un mese: nessuna attesa così lunga, che nel browser finirebbe subito.
+    expect(
+      untilNextResult([
+        _event('lontana', 'x', at: DateTime.utc(2027, 1, 20, 21, 30)),
+      ], now),
+      isNull,
+    );
   });
 
   testWidgets('Un\'amichevole scritta a mano la sera stessa non chiude la '

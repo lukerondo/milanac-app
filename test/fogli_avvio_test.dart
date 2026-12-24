@@ -184,6 +184,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NavigationBar), findsNothing);
       GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/chat');
+      // Le schede si ricostruiscono: il tempo del foglio parte da qui.
+      await tester.pump();
       await tester.pump(StartupSheets.delay * 2);
       await tester.pumpAndSettle();
       expect(find.byType(NavigationBar), findsOneWidget);
@@ -199,6 +201,8 @@ void main() {
     // Nemmeno alla prima apertura, che è della propria carta.
     flags.values.clear();
     await open(tester, known: false);
+    // Lo segna il walkout di benvenuto.
+    flags.values[walkoutKey('demo')] = '85';
     await visitChat();
     expect(find.byType(BottomSheet), findsNothing);
   });

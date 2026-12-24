@@ -341,7 +341,7 @@ class EventRow extends StatelessWidget {
             children: [
               SizedBox(
                 // Il giorno resta su una riga anche con il testo grande.
-                width: MediaQuery.textScalerOf(context).scale(40).clamp(48, 80),
+                width: MediaQuery.textScalerOf(context).scale(28).clamp(48, 56),
                 child: Column(
                   children: [
                     Text(

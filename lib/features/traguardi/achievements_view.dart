@@ -237,7 +237,7 @@ Future<void> showUnlockCelebration(
         color: Colors.transparent,
         // Con un telefono nuovo si festeggiano tutti insieme: può non starci.
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(28) + MediaQuery.paddingOf(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

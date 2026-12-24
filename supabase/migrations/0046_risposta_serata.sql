@@ -14,14 +14,20 @@ create policy "proprie presenze" on public.attendance for all
 
 -- "Annulla" del Direttivo, dopo le 18:30, su chi non aveva risposto: l'app rimette la riga di
 -- prima con auto = true e deve tornare "non ha risposto", non "assente per mano del Direttivo".
--- Vale solo su una riga che adesso automatica non è: segnando "Assente" sopra un'assenza
--- automatica l'app non manda auto, e quella resta una risposta vera.
+-- Anche due volte, se con la rete debole tocca "Riprova". Segnando invece "Assente" sopra
+-- un'assenza automatica l'app non manda auto, e quella resta una risposta vera: per distinguerle
+-- si guarda la riga mandata dall'app, che in un upsert passa prima di qui come INSERT.
 create or replace function public.attendance_before_write() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public, pg_temp as $$
 begin
+  if tg_op = 'INSERT' then
+    perform set_config('milanac.auto', new.auto::text, true);
+  end if;
   new.auto := new.auto and (
     auth.uid() is null
-    or new.status = 'assente' and is_direttivo() and (tg_op = 'INSERT' or not old.auto));
+    or new.status = 'assente' and is_direttivo()
+       and (tg_op = 'INSERT' or not old.auto
+            or coalesce(current_setting('milanac.auto', true) = 'true', false)));
   new.set_by := case when auth.uid() is not null and auth.uid() <> new.player_id and not new.auto
                      then auth.uid() end;
   new.updated_at := now();

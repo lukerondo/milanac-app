@@ -35,6 +35,7 @@ void main() {
       'schermo piccolo si scorre fino a "Grande!"', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 47);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
@@ -50,6 +51,11 @@ void main() {
     await tester.tap(find.text('Festa'));
     await tester.pumpAndSettle();
     expect(find.text('7 TRAGUARDI SBLOCCATI!'), findsOneWidget);
+    // Il titolo non finisce sotto la barra in alto del telefono.
+    expect(
+      tester.getTopLeft(find.text('7 TRAGUARDI SBLOCCATI!')).dy,
+      greaterThan(47),
+    );
     await scrollAndTap(tester, find.text('Grande!'));
     expect(find.text('7 TRAGUARDI SBLOCCATI!'), findsNothing);
   });

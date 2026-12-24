@@ -575,3 +575,42 @@ begin
        and has_function_privilege('authenticated', 'public.' || f, 'execute'), f || ': solo chi è collegato';
   end loop;
 end $$;
+
+-- ================================================================ i trigger da ogni connessione
+-- Supabase, dalla pagina Authentication, elimina con il solo schema auth nel percorso.
+do $$
+declare senza text := (
+  select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and exists (select 1 from pg_trigger t where t.tgfoid = p.oid)
+    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'));
+begin
+  assert senza is null, 'funzioni di trigger senza "set search_path": ' || senza;
+end $$;
+begin;
+insert into app_config (key, value) values ('signup_mode', 'aperte')
+on conflict (key) do update set value = excluded.value;
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000053e1', 'console53@example.com'),
+  ('00000000-0000-0000-0000-0000000053e2', 'segnato53@example.com');
+update profiles set club_role = 'direttivo' where id = '00000000-0000-0000-0000-0000000053e1';
+update profiles set club_role = 'giocatore' where id = '00000000-0000-0000-0000-0000000053e2';
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000053e1');
+insert into attendance (player_id, date, status)
+  values ('00000000-0000-0000-0000-0000000053e2', current_date, 'presente');
+insert into shared_links (id, category, title, url, status, created_by)
+  values ('00000000-0000-0000-0000-0000005300e1', 'video', 'Prova', 'https://example.com/v', 'pubblicato',
+          '00000000-0000-0000-0000-0000000053e1');
+reset role;
+select pg_temp.as_user(null);
+set local search_path = auth;
+delete from auth.users where id = '00000000-0000-0000-0000-0000000053e1';
+set local search_path = public;
+do $$ begin
+  assert (select set_by is null and not auto and status = 'presente' from attendance
+          where player_id = '00000000-0000-0000-0000-0000000053e2' and date = current_date), 'la risposta segnata resta';
+  assert (select published_by is null and status = 'pubblicato' from shared_links
+          where id = '00000000-0000-0000-0000-0000005300e1'), 'il video resta';
+end $$;
+rollback;

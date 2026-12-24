@@ -327,9 +327,10 @@ squadre vere, stadi. E niente "ufficiale": è la parola che fa pensare a un'app 
 > L'app è gratuita e senza pubblicità, fatta da un gruppo di amici. Non siamo affiliati a squadre professionistiche,
 > case di videogiochi, console o organizzatori di tornei.
 
-**Schermate**: nell'ordine Presenze, La tua carta, Formazione, Risultato, Chat, Bacheca, con una frase breve sopra
-("Rispondi in un tocco", "La tua carta", "La formazione di stasera"). Si fanno in demo, con giocatori inventati o
-con il permesso di chi si vede, e senza notizie di altri siti.
+**Schermate**: nell'ordine Home, Presenze, La tua carta, Formazione, Carte speciali, Partita, Chat, Bacheca, con una
+frase breve sopra ("La tua serata in un tocco", "Chi c'è stasera?", "La formazione in campo"). Si fanno in demo, con
+giocatori e avversari inventati o con il permesso di chi si vede, e senza notizie di altri siti. Vanno rifatte quando
+l'app cambia aspetto.
 
 ## 6. L'account per i revisori
 

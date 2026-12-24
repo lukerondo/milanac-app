@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +69,14 @@ void main() {
     ];
     expect(named().single.flagsCollection.isTextField, isTrue);
     expect(named().single.label, 'Messaggio');
+    // Attorno non c'è un secondo punto senza nome dove fermarsi.
+    expect([
+      for (final n in tester.semantics.simulatedAccessibilityTraversal())
+        if (n.getSemanticsData() case final d
+            when d.flagsCollection.isFocused != Tristate.none &&
+                '${d.label}${d.value}${d.tooltip}'.isEmpty)
+          d,
+    ], isEmpty);
     await tester.enterText(find.byType(TextField), 'Ci sono');
     await tester.pumpAndSettle();
     expect(named().single.value, 'Ci sono');

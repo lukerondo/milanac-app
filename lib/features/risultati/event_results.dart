@@ -116,13 +116,15 @@ final missingResultsProvider = Provider<List<ClubEvent>>((ref) {
 });
 
 /// Quanto manca a quando si potrà scrivere il risultato della prossima partita di [events]
-/// (null = nessuna in calendario). [now] in ora italiana.
-Duration? untilNextResult(Iterable<ClubEvent> events, DateTime now) =>
-    sortedByStart(events.where((e) => e.type.isMatch && !canHaveResult(e, now)))
-        .firstOrNull
-        ?.startsAt
-        .add(resultFrom)
-        .difference(now);
+/// (null = nessuna entro un giorno). Per quelle più lontane basta l'orologio, che ricomincia
+/// ogni mezzanotte: sul web un'attesa di oltre 24 giorni finirebbe subito, all'infinito. [now]
+/// in ora italiana.
+Duration? untilNextResult(Iterable<ClubEvent> events, DateTime now) {
+  final wait = sortedByStart(
+    events.where((e) => e.type.isMatch && !canHaveResult(e, now)),
+  ).firstOrNull?.startsAt.add(resultFrom).difference(now);
+  return wait == null || wait.inDays > 0 ? null : wait;
+}
 
 /// C'è già il punteggio?
 bool hasResult(ClubMatch? m) =>

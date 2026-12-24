@@ -373,7 +373,8 @@ class _PlayerCardViewState extends ConsumerState<PlayerCardView> {
                   ],
                 ),
               ),
-            ],
+              // Ognuno si ridisegna da solo: il riflesso della carta non rifà tutta la pagina.
+            ].map((part) => RepaintBoundary(child: part)).toList(),
           ),
         );
       },

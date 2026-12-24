@@ -45,6 +45,12 @@ final entryRefusedProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(entryRequestProvider).refused(),
 );
 
+/// Lo stesso per la pagina di accesso, che lo chiede da capo: chi ha letto il rifiuto e tocca
+/// "Esci" non lo ritrova lì, e chi entra con un altro account non se lo porta dietro.
+final _refusedAtLoginProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(entryRequestProvider).refused(),
+);
+
 const entryRefusedTitle = 'La tua richiesta non è stata accettata';
 
 /// Con l'email del club, se c'è: chi arriva dai negozi può non conoscere nessuno.
@@ -111,11 +117,8 @@ class LeaveButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => OutlinedButton.icon(
     onPressed: () async {
-      // Dopo l'uscita questa pagina non c'è più: il contenitore sì.
-      final container = ProviderScope.containerOf(context, listen: false);
       await ref.read(entryRequestProvider).forget();
       if (context.mounted) await logout(ref);
-      container.invalidate(entryRefusedProvider);
     },
     style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
     icon: const Icon(Icons.logout_rounded),
@@ -130,7 +133,7 @@ class EntryRefusedNotice extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!(ref.watch(entryRefusedProvider).value ?? false)) {
+    if (!(ref.watch(_refusedAtLoginProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
     final p = context.pal;
@@ -178,7 +181,7 @@ class EntryRefusedNotice extends ConsumerWidget {
             color: p.textSecondary,
             onPressed: () async {
               await ref.read(entryRequestProvider).forget();
-              ref.invalidate(entryRefusedProvider);
+              ref.invalidate(_refusedAtLoginProvider);
             },
           ),
         ],

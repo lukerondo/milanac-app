@@ -128,7 +128,15 @@ class EditorSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ...fields,
+                      // Mentre salva i campi sono fermi: un calendario o un orologio aperto
+                      // adesso si chiuderebbe al posto del foglio, che resterebbe bloccato.
+                      AbsorbPointer(
+                        absorbing: saving,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: fields,
+                        ),
+                      ),
                       if (error != null) ...[
                         const SizedBox(height: 12),
                         // Portato in vista da solo: chi ha salvato vede subito perché no.

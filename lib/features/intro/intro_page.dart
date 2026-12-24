@@ -92,14 +92,15 @@ class _IntroPageState extends ConsumerState<IntroPage>
     try {
       await controller.initialize();
       await controller.setVolume(_muted ? 0 : 1);
-      // Saltata mentre il video si preparava: non parte più.
       if (!mounted || !widget.replay && ref.read(introDoneProvider)) {
-        await controller.dispose();
-        return;
+        // Saltata mentre il video si preparava: non parte più. Se si aspetta il profilo
+        // restano stemma e barra.
+        unawaited(controller.dispose());
+      } else {
+        setState(() => _video = controller);
+        _progress.duration = controller.value.duration;
+        unawaited(controller.play());
       }
-      setState(() => _video = controller);
-      _progress.duration = controller.value.duration;
-      unawaited(controller.play());
     } catch (_) {
       // Non si aspetta: un lettore mai nato non finisce mai di chiudersi.
       unawaited(controller.dispose());

@@ -252,6 +252,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 do $$ begin
   assert pg_temp.segna('presente', false) = 'presente false true', 'segnato presente';
   assert pg_temp.segna('assente', true) = 'assente true false', 'annullato: di nuovo "non ha risposto"';
+  assert pg_temp.segna('assente', true) = 'assente true false', 'e con "Riprova" resta così';
   assert pg_temp.segna('presente', true) = 'presente false true', 'presente non è mai automatico';
 end $$;
 -- Un giocatore non si dichiara "senza risposta".
