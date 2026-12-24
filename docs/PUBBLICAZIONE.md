@@ -126,8 +126,7 @@ Sicurezza dei dati (risposte):
   chat e replay della lavagna, che scadono), ID dispositivo per le notifiche. La stanza vocale passa da Agora
   in tempo reale e non viene registrata.
 - Finalità: funzionalità dell'app, gestione account. Nessuna condivisione con terze parti per pubblicità.
-- Dati criptati in transito: sì. L'utente può chiedere l'eliminazione: sì, dall'app e dalla pagina
-  https://milanacproclub.vercel.app/elimina-account (è l'indirizzo da scrivere in *Eliminazione account*).
+- Dati criptati in transito: sì. L'utente può chiedere l'eliminazione: sì (dall'app).
 
 ## 4. iOS – App Store
 

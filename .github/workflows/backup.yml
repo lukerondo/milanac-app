@@ -51,5 +51,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for w in backup news ritagli; do
-            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$w.yml/enable"
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$w.yml/enable" \
+              || echo "::warning::$w.yml forse non è più acceso: controllalo in Actions"
           done
