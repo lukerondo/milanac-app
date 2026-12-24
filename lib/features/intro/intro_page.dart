@@ -2,23 +2,30 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/config.dart';
 import '../../core/local_flags.dart';
+import '../../core/phone_audio.dart';
+import '../../core/router.dart';
 import '../../core/theme.dart';
-import '../../shared/scene.dart';
 import '../../shared/gold_loader.dart';
+import '../../shared/scene.dart';
 import 'intro_state.dart';
 
 /// Intro: video del club (assets/video/intro.mp4; se manca, sfondo nero) con i cori e
 /// lo speaker, stemma del Milano FC, barra di caricamento in oro e "Milano siamo noi".
 /// Tocca per saltare; l'audio si spegne (e resta spento) con il pulsante accanto a
-/// "Salta".
+/// "Salta". Se il telefono sta suonando altro o è in silenzioso parte senza audio.
+///
+/// Quando non tocca a lei ([IntroFrequency]) o si arriva da una notifica restano solo lo
+/// stemma e l'attesa, giusto il tempo di preparare la Home.
 class IntroPage extends ConsumerStatefulWidget {
-  const IntroPage({super.key});
+  const IntroPage({super.key, this.replay = false});
+
+  /// "Rivedi l'intro" dalle Impostazioni: alla fine si torna indietro.
+  final bool replay;
 
   static const videoAsset = 'assets/video/intro.mp4';
   static const fallbackDuration = Duration(milliseconds: 3500);
@@ -34,6 +41,9 @@ class _IntroPageState extends ConsumerState<IntroPage>
     with SingleTickerProviderStateMixin {
   VideoPlayerController? _video;
   late final AnimationController _progress;
+
+  /// L'intro si vede? null finché non si è letta la scelta fatta in Impostazioni.
+  bool? _full;
 
   /// Nel browser parte senza audio: i browser bloccano i video con l'audio che partono
   /// da soli.
@@ -53,25 +63,45 @@ class _IntroPageState extends ConsumerState<IntroPage>
 
   Future<void> _start() async {
     final flags = ref.read(localFlagsProvider);
+    final frequency = ref.read(introFrequencyProvider.notifier);
+    // Chiesto adesso, prima che suoni il video.
+    final launchAudio = ref.read(launchAudioProvider);
+    final due = await frequency.due();
+    var muted = false;
     try {
-      if (await flags.getString(IntroPage.mutedFlag) == '1') _muted = true;
+      muted = await flags.getString(IntroPage.mutedFlag) == '1';
     } catch (_) {}
-    if (mounted) setState(() {});
-    if (await _hasVideo()) {
-      final controller = VideoPlayerController.asset(IntroPage.videoAsset);
-      try {
-        await controller.initialize();
-        await controller.setVolume(_muted ? 0 : 1);
-        if (!mounted) {
-          await controller.dispose();
-          return;
-        }
-        setState(() => _video = controller);
-        _progress.duration = controller.value.duration;
-        unawaited(controller.play());
-      } catch (_) {
-        await controller.dispose();
+    final phone = await launchAudio;
+    if (!mounted) return;
+    final link = ref.read(pendingRouteProvider) != null;
+    setState(() {
+      _full = widget.replay || due && !link;
+      // Chi la rivede l'ha chiesta: conta solo il suo pulsante dell'audio.
+      if (muted || !widget.replay && (phone.busy || phone.silenced)) {
+        _muted = true;
       }
+    });
+    if (!_full!) return _skip(link: link);
+    if (!widget.replay) unawaited(frequency.markSeen());
+
+    final controller = VideoPlayerController.asset(
+      IntroPage.videoAsset,
+      // Senza, su Android la musica del telefono si ferma anche con il video muto.
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
+    try {
+      await controller.initialize();
+      await controller.setVolume(_muted ? 0 : 1);
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _video = controller);
+      _progress.duration = controller.value.duration;
+      unawaited(controller.play());
+    } catch (_) {
+      // Non si aspetta: un lettore mai nato non finisce mai di chiudersi.
+      unawaited(controller.dispose());
     }
     if (!mounted) return;
     unawaited(_progress.forward());
@@ -79,25 +109,29 @@ class _IntroPageState extends ConsumerState<IntroPage>
     unawaited(StadiumBackdrop.precache(context));
   }
 
-  Future<bool> _hasVideo() async {
-    try {
-      await rootBundle.load(IntroPage.videoAsset);
-      return true;
-    } catch (_) {
-      return false;
-    }
+  /// Niente intro: solo il tempo di preparare lo stadio della Home. Chi arriva da una
+  /// notifica o da un [link] va dritto alla sua sezione.
+  Future<void> _skip({required bool link}) async {
+    if (link) ref.read(openedFromLinkProvider.notifier).mark();
+    await StadiumBackdrop.precache(context)
+        .timeout(const Duration(seconds: 1), onTimeout: () {});
+    if (mounted) _finish();
   }
 
   void _finish() {
     if (AppConfig.isMisconfigured) return;
     // Saltata: i cori si zittiscono (può partire la musica dell'app).
     unawaited(_video?.setVolume(0));
-    ref.read(introDoneProvider.notifier).complete();
+    if (!widget.replay) {
+      ref.read(introDoneProvider.notifier).complete();
+    } else if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).pop();
+    }
   }
 
   void _toggleAudio() {
     setState(() => _muted = !_muted);
-    if (!ref.read(introDoneProvider)) {
+    if (widget.replay || !ref.read(introDoneProvider)) {
       unawaited(_video?.setVolume(_muted ? 0 : 1));
     }
     unawaited(
@@ -118,10 +152,21 @@ class _IntroPageState extends ConsumerState<IntroPage>
   @override
   Widget build(BuildContext context) {
     if (AppConfig.isMisconfigured) return const _ConfigError();
+    // Notifica toccata mentre l'intro è in corso: si va alla sua sezione. Un attimo dopo,
+    // perché può arrivare mentre l'app si sta ancora disegnando.
+    ref.listen(pendingRouteProvider, (_, route) {
+      if (route == null || widget.replay) return;
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        ref.read(openedFromLinkProvider.notifier).mark();
+        _finish();
+      });
+    });
+    if (_full != true) return _Waiting(started: _full != null);
     final video = _video;
     // Intro finita (o saltata) ma la pagina è ancora qui: si aspetta il profilo dal
     // server, il router prosegue da solo appena arriva.
-    final waiting = ref.watch(introDoneProvider);
+    final waiting = !widget.replay && ref.watch(introDoneProvider);
     return Scaffold(
       backgroundColor: MilanacColors.black,
       body: GestureDetector(
@@ -172,6 +217,7 @@ class _IntroPageState extends ConsumerState<IntroPage>
                         _AudioButton(muted: _muted, onPressed: _toggleAudio),
                         const SizedBox(width: 10),
                         _SkipButton(
+                          label: widget.replay ? 'Chiudi' : 'Salta',
                           waiting: waiting,
                           onPressed: waiting ? null : _finish,
                         ),
@@ -229,6 +275,35 @@ class _IntroPageState extends ConsumerState<IntroPage>
   }
 }
 
+/// Quando l'intro non si vede: nero come la schermata di avvio del telefono, poi lo stemma
+/// e l'attesa del profilo.
+class _Waiting extends StatelessWidget {
+  const _Waiting({required this.started});
+  final bool started;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: MilanacColors.black,
+    body: !started
+        ? null
+        : Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/images/stemma_256.png',
+                  height: 96,
+                  filterQuality: FilterQuality.high,
+                  semanticLabel: 'Stemma MILANAC Pro Club',
+                ),
+                const SizedBox(height: 24),
+                const GoldLoader(color: MilanacColors.goldLight),
+              ],
+            ),
+          ),
+  );
+}
+
 /// Audio dell'intro acceso o spento, accanto a "Salta".
 class _AudioButton extends StatelessWidget {
   const _AudioButton({required this.muted, required this.onPressed});
@@ -240,7 +315,7 @@ class _AudioButton extends StatelessWidget {
     onPressed: onPressed,
     tooltip: muted ? 'Accendi l\'audio' : 'Spegni l\'audio',
     style: IconButton.styleFrom(
-      minimumSize: const Size(44, 44),
+      minimumSize: const Size(48, 48),
       backgroundColor: MilanacColors.black.withValues(alpha: .55),
       foregroundColor: MilanacColors.ivory,
       side: BorderSide(color: MilanacColors.goldLight.withValues(alpha: .7)),
@@ -251,7 +326,12 @@ class _AudioButton extends StatelessWidget {
 
 /// "Salta" in alto a destra; finita l'intro, l'attesa del profilo.
 class _SkipButton extends StatelessWidget {
-  const _SkipButton({required this.waiting, required this.onPressed});
+  const _SkipButton({
+    required this.label,
+    required this.waiting,
+    required this.onPressed,
+  });
+  final String label;
   final bool waiting;
   final VoidCallback? onPressed;
 
@@ -259,7 +339,7 @@ class _SkipButton extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: onPressed,
     style: OutlinedButton.styleFrom(
-      minimumSize: const Size(44, 44),
+      minimumSize: const Size(48, 48),
       padding: const EdgeInsets.symmetric(horizontal: 18),
       backgroundColor: MilanacColors.black.withValues(alpha: .55),
       foregroundColor: MilanacColors.ivory,
@@ -283,7 +363,7 @@ class _SkipButton extends StatelessWidget {
           ),
           const SizedBox(width: 10),
         ],
-        Text(waiting ? 'Un attimo…' : 'Salta'),
+        Text(waiting ? 'Un attimo…' : label),
       ],
     ),
   );

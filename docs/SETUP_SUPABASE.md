@@ -124,6 +124,30 @@ dà a voce a chi entra (migrazione `0037`). Nel database c'è solo cifrata (`app
 - Solo in emergenza, dall'SQL Editor: `insert into public.app_config (key, value) values
   ('signup_mode', 'aperte')` toglie il controllo; cancellando quella riga torna.
 
+## 8c. Versione minima dell'app
+Nei negozi le versioni vecchie restano sui telefoni a lungo. Se una non può più funzionare (è
+cambiato qualcosa sul server), le si dice di aggiornarsi: chi ha un numero di build più basso
+del minimo vede solo la pagina "Aggiorna l'app", con il pulsante giusto. Di serie il minimo non
+c'è e non si ferma nessuno; il browser, il Mac e le build di sviluppo non si fermano mai.
+
+Il numero è quello tra parentesi in fondo alle Impostazioni: 9 cifre, cioè anno, giorno dell'anno,
+ore e minuti in cui è stata compilata l'app.
+Dall'SQL Editor, uno per Android e uno per iPhone (`min_build_ios`):
+
+```sql
+insert into public.app_config (key, value) values ('min_build_android', '263581412')
+on conflict (key) do update set value = excluded.value;
+```
+
+- Prima di metterlo controlla che la versione nuova **si possa già scaricare**: Google e Apple
+  ci mettono ore, a volte giorni, e intanto chi è sotto il minimo resta fuori.
+- Quello di Android vale anche per l'APK di prova: metti il più basso tra i numeri che vanno bene.
+- Per toglierlo: `delete from public.app_config where key = 'min_build_android';`. Chi era fermo
+  rientra appena riapre l'app.
+- Su iPhone il pulsante apre TestFlight. Quando l'app sarà nell'App Store si mette in
+  `env/prod.json` il suo numero (`"APP_STORE_ID": "1234567890"`, quello nel link della pagina)
+  e il pulsante porta lì.
+
 ## 9. Azzeramento dei dati
 La migrazione `0016` svuota presenze, formazioni, eventi, risultati, trofei, tattiche, chat e tornei,
 e riporta tutti i profili alla registrazione: ogni membro ripassa dai tre passi e dal regolamento.

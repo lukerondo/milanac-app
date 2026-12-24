@@ -303,8 +303,8 @@ void main() {
   });
 
   testWidgets(
-    'App aperta toccando una notifica: la sezione si sa dal primo momento e si '
-    'apre dopo l\'intro',
+    'App aperta toccando una notifica: l\'intro si salta da sola e si apre la '
+    'sezione',
     (tester) async {
       final push = PushService.instance;
       push.onOpenRoute = null;
@@ -320,13 +320,8 @@ void main() {
           child: const MilanacApp(),
         ),
       );
-      // Lo legge anche l'intro, per saltarsi da sola.
-      expect(
-        container.read(pendingRouteProvider),
-        '/presenze?giorno=2027-01-08',
-      );
-      container.read(introDoneProvider.notifier).complete();
       await tester.pumpAndSettle();
+      expect(container.read(pendingRouteProvider), isNull);
       final router = container.read(routerProvider);
       expect(
         router.routerDelegate.currentConfiguration.uri.toString(),
@@ -339,7 +334,7 @@ void main() {
     },
   );
 
-  testWidgets('App aperta da un link: si passa dall\'intro e poi si va lì', (
+  testWidgets('App aperta da un link: niente intro, si va dritti lì', (
     tester,
   ) async {
     tester.platformDispatcher.defaultRouteNameTestValue = '/albo-doro';
@@ -358,8 +353,6 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     final router = container.read(routerProvider);
-    expect(router.routerDelegate.currentConfiguration.uri.path, '/intro');
-    container.read(introDoneProvider.notifier).complete();
     await tester.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.path, '/albo-doro');
   });

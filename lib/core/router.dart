@@ -23,6 +23,7 @@ import '../features/moderazione/reports_page.dart';
 import '../features/mondo/mondo_page.dart';
 import '../features/partite/partite_page.dart';
 import '../features/musica/musica_page.dart';
+import '../features/novita/startup_sheets.dart';
 import '../features/presenze/presenze_page.dart';
 import '../features/profilo/profilo_page.dart';
 import '../features/regolamento/regolamento_page.dart';
@@ -36,7 +37,9 @@ import '../features/tattiche/tattiche_page.dart';
 import '../shared/app_shell.dart';
 import '../shared/offline_page.dart';
 import '../shared/sections.dart';
+import '../shared/update_page.dart';
 import '../shared/wide_layout.dart';
+import 'app_version.dart';
 import 'auth/profile.dart';
 import 'auth/providers.dart';
 import 'config.dart';
@@ -117,6 +120,10 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(passwordRecoveryProvider, (_, _) => notifyListeners());
     ref.listen(latestRulesProvider, (_, _) => notifyListeners());
     ref.listen(rulesWriteLaterProvider, (_, _) => notifyListeners());
+    ref.listen(
+      updateRequiredProvider.select((v) => v.value ?? false),
+      (_, _) => notifyListeners(),
+    );
   }
 }
 
@@ -136,6 +143,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final moved = _movedPaths[state.uri.path];
       if (moved != null) return moved;
       final loc = state.matchedLocation;
+      // Versione troppo vecchia per il club: prima di tutto, anche dell'intro e dell'accesso.
+      if (ref.read(updateRequiredProvider).value ?? false) {
+        return loc == '/aggiorna' ? null : '/aggiorna';
+      }
+      if (loc == '/aggiorna') return '/';
       if (!ref.read(introDoneProvider)) {
         // Una notifica aperta ad app chiusa: ricordiamo dove andare dopo l'intro.
         if (loc != '/intro' && !gatePaths.contains(loc)) {
@@ -180,6 +192,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/regolamento/scrivi',
         builder: (_, _) => const RulesEditorPage(firstTime: true),
       ),
+      GoRoute(path: '/aggiorna', builder: (_, _) => const UpdatePage()),
       GoRoute(
         path: '/nuova-password',
         builder: (_, _) => const NewPasswordPage(),
@@ -235,7 +248,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Le cinque schede della barra in basso: ognuna ricorda dove eri rimasto.
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => MainShell(shell: shell),
+        builder: (_, _, shell) => StartupSheets(child: MainShell(shell: shell)),
         branches: [
           StatefulShellBranch(routes: [_section('/', (_) => const HomePage())]),
           StatefulShellBranch(

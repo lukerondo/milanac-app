@@ -1,11 +1,14 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appBuildName, appBuildNumber;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import 'auth/providers.dart';
 import 'clock.dart';
+import 'config.dart';
 
 /// "1.1.0 (263581412)": versione e numero della build (tools/numero_build.sh), gli stessi di
 /// Google Play e TestFlight. Nelle build di sviluppo e nei test non c'è.
@@ -47,15 +50,7 @@ final latestTestApkProvider = Provider<Future<String> Function()>(
 final appUpdateProvider = FutureProvider<AppUpdate?>((ref) async {
   final mine = ref.watch(testApkBuildProvider);
   if (mine == null) return null;
-  // L'orologio e non un cronometro: su Android quello si ferma quando il telefono dorme.
-  final now = ref.read(clockProvider);
-  final checked = now();
-  final lifecycle = AppLifecycleListener(
-    onResume: () {
-      if (now().difference(checked).inHours.abs() >= 6) ref.invalidateSelf();
-    },
-  );
-  ref.onDispose(lifecycle.dispose);
+  _recheckOnResume(ref);
   try {
     final data = jsonDecode(await ref.watch(latestTestApkProvider)());
     if (data case {'versione': final String version, 'build': final int build}
@@ -66,4 +61,112 @@ final appUpdateProvider = FutureProvider<AppUpdate?>((ref) async {
     // Senza rete o con una risposta strana: si riprova la prossima volta.
   }
   return null;
+});
+
+/// Rifà il controllo quando si torna nell'app: dopo sei ore, o subito se [soon]. Conta
+/// l'orologio e non un cronometro, che su Android si ferma quando il telefono dorme.
+void _recheckOnResume(Ref ref, {bool Function()? soon}) {
+  final now = ref.read(clockProvider);
+  final checked = now();
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      if ((soon?.call() ?? false) ||
+          now().difference(checked).inHours.abs() >= 6) {
+        ref.invalidateSelf();
+      }
+    },
+  );
+  ref.onDispose(lifecycle.dispose);
+}
+
+/// Il telefono nella funzione `app_minimum_build` (migrazione 0050); null dove non c'è un
+/// minimo: nel browser l'app è sempre l'ultima, e il Mac non passa da un negozio.
+String? get _platform => kIsWeb
+    ? null
+    : switch (defaultTargetPlatform) {
+        TargetPlatform.android => 'android',
+        TargetPlatform.iOS => 'ios',
+        _ => null,
+      };
+
+/// Il numero di questa build, se è una di quelle pubblicate per i telefoni. Le build di sviluppo
+/// hanno 1 e non si fermano mai.
+final publishedBuildProvider = Provider<int?>((ref) {
+  final number = appBuildNumber ?? '';
+  return kReleaseMode &&
+          !AppConfig.isDemo &&
+          _platform != null &&
+          isPublishedBuild(number)
+      ? int.tryParse(number)
+      : null;
+});
+
+/// Un numero di tools/numero_build.sh: anno, giorno dell'anno, ore e minuti, 9 cifre. Le stesse
+/// che accetta `app_minimum_build`.
+@visibleForTesting
+bool isPublishedBuild(String number) => RegExp(r'^\d{9}$').hasMatch(number);
+
+/// Il numero di build più vecchio che il club lascia entrare; null se non c'è un minimo.
+final minimumBuildProvider = Provider<Future<int?> Function()>(
+  (ref) => () async {
+    final value = await ref
+        .read(supabaseProvider)
+        .rpc<dynamic>('app_minimum_build', params: {'p_platform': _platform})
+        .timeout(const Duration(seconds: 15));
+    return value as int?;
+  },
+);
+
+/// Questa versione è troppo vecchia: si vede solo "Aggiorna l'app" (`UpdatePage`). Se il
+/// server non risponde si entra lo stesso. Si ricontrolla tornando nell'app: ogni sei ore se
+/// andava bene, subito se era ferma o se non si era riusciti a sapere.
+final updateRequiredProvider = FutureProvider<bool>((ref) async {
+  final mine = ref.watch(publishedBuildProvider);
+  if (mine == null) return false;
+  var fine = false;
+  _recheckOnResume(ref, soon: () => !fine);
+  try {
+    final minimum = await ref.watch(minimumBuildProvider)();
+    fine = minimum == null || mine >= minimum;
+    return !fine;
+  } catch (_) {
+    return false;
+  }
+});
+
+/// L'app nell'App Store, quando c'è (`APP_STORE_ID` in `env/prod.json`: il numero nel
+/// link della sua pagina). Senza, su iPhone si arriva da TestFlight.
+const _appStoreId = String.fromEnvironment('APP_STORE_ID');
+
+/// Dove si prende la versione nuova: da dove si era presa questa.
+typedef UpdateSource = ({String button, Uri url, String help});
+
+final updateSourceProvider = Provider<UpdateSource>((ref) {
+  if (_isTestApk) {
+    return (
+      button: 'Scarica la versione nuova',
+      url: testApkUrl,
+      help: 'Quando è scaricata aprila: si installa sopra questa.',
+    );
+  }
+  if (defaultTargetPlatform != TargetPlatform.iOS) {
+    return (
+      button: 'Apri il Play Store',
+      url: Uri.parse(
+        'https://play.google.com/store/apps/details?id=com.milanacproclub.milanac',
+      ),
+      help: 'Nella pagina di MILANAC tocca «Aggiorna».',
+    );
+  }
+  return _appStoreId.isEmpty
+      ? (
+          button: 'Apri TestFlight',
+          url: Uri.parse('itms-beta://'),
+          help: 'In TestFlight tocca «Aggiorna» accanto a MILANAC.',
+        )
+      : (
+          button: 'Apri l\'App Store',
+          url: Uri.parse('https://apps.apple.com/app/id$_appStoreId'),
+          help: 'Nella pagina di MILANAC tocca «Aggiorna».',
+        );
 });

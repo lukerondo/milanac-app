@@ -77,12 +77,13 @@ social (1080×1920) non sta nel repository. Se il video manca, l'intro resta su 
 
 `sito/audio/canzoni_autoprodotte.mp3` sono le **canzoni autoprodotte** del club: strumentali
 suonate da noi, un unico mp3 di 36 minuti (80 kbps, circa 22 MB, brani montati uno dopo l'altro).
-Sono la musica di sottofondo di partenza per tutti (Club → Colonna sonora); chi vuole sceglie
-invece un file dal telefono o toglie la musica, e il muto resta sempre in alto.
+Sono la musica di sottofondo di partenza (Club → Colonna sonora); chi vuole sceglie invece un
+file dal telefono o toglie la musica, e il muto resta sempre in alto. Se il telefono suona già
+altro, l'app resta zitta.
 
 Il file sta sul sito e non dentro l'app (APK e IPA crescerebbero di 22 MB, e l'IPA supererebbe i
-50 MB di Diawi): il telefono lo scarica la prima volta, di solito mentre scorre l'intro, e poi lo
-suona dal file anche senza rete; nella web app si ascolta dall'indirizzo e parte al primo tocco
+50 MB di Diawi): il telefono lo scarica solo dopo averlo chiesto ("Vuoi la musica del club?") e poi
+lo suona dal file anche senza rete; nella web app si ascolta dall'indirizzo e parte al primo tocco
 sulla pagina (i browser non fanno partire l'audio da soli). Per **cambiare le canzoni** basta
 sostituire l'mp3 con lo stesso nome e ripubblicare il sito: a ogni apertura l'app confronta il
 peso del file sul sito con quello della sua copia, scarica la versione nuova in silenzio e la

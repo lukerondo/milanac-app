@@ -160,6 +160,9 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    con Seedance e montato con `tools/video/walkout/`) con i cori e lo speaker, barra di
    caricamento + stemma sovrapposti, "Salta" in alto e accanto il pulsante dell'audio (spento
    resta spento, salvato sul telefono; nel browser parte senza audio).
+   Se il telefono suona già altro, o ha la suoneria spenta (Android), parte muta e non ferma
+   niente (`core/phone_audio.dart`). Aprendo l'app da una notifica si salta da sola; in
+   Impostazioni → *Intro del club* si sceglie "Sempre", "Una volta al giorno" o "Mai".
    Durante il video l'app carica sessione e dati. Tap per saltare: l'audio si zittisce.
 2. **Home** – due riquadri e, nei due giorni dopo l'assegnazione, la striscia **Carte della
    settimana** (`carte/week_strip.dart`), con la propria per prima; poi restano solo nel
@@ -426,11 +429,19 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
 16. **Tornei** – foto o logo (caricati dal Direttivo), link al sito, squadra, stato,
     classifica facoltativa compilata dal Direttivo, partite collegate.
 17. **Colonna sonora** – di partenza le canzoni autoprodotte del club (strumentali suonate da
-    noi, `sito/audio/canzoni_autoprodotte.mp3`): il telefono le scarica dal sito la prima volta
-    e poi le suona dal file, il browser le ascolta dall'indirizzo. In alternativa ognuno sceglie
+    noi, `sito/audio/canzoni_autoprodotte.mp3`): sono 22 MB, quindi l'app chiede una volta se le
+    vuoi (mai alla prima apertura); poi le scarica dal sito e le suona dal file, mentre il
+    browser le ascolta dall'indirizzo. In alternativa ognuno sceglie
     un file audio dal proprio telefono (es. compilation FIFA) o toglie la musica. Suona in loop,
-    muto sempre in alto. Nessuna canzone di altri è inclusa nell'app (diritti); playlist e video
+    muto sempre in alto. Se il telefono suona già altro resta zitta, all'apertura e a ogni ritorno
+    nell'app. Nessuna canzone di altri è inclusa nell'app (diritti); playlist e video
     ufficiali su YouTube/Spotify condivisi come link.
+17b. **Versione** – all'avvio, solo quando serve. **"Aggiorna l'app"** al posto di tutto il
+    resto, per chi è sotto la versione minima (`app_minimum_build`, migrazione `0050`: di serie
+    nessuna; se il server non risponde si entra lo stesso; vedi `docs/SETUP_SUPABASE.md`).
+    **"Cosa c'è di nuovo"** una volta dopo ogni aggiornamento, mai alla prima apertura né da una
+    notifica: i testi stanno in `assets/novita.json` e si riscrivono a ogni versione (un test lo
+    ricorda).
 18. **Carte speciali** – al posto dei voti. Dal dettaglio di una partita con risultato il
     Direttivo sceglie un premiato per reparto (POR, DIF, CEN, ATT) per la **carta nero/oro
     della settimana**, con bonus da +1 a +5 sull'overall; la **blu elettrico** (+5) arriva da
@@ -502,7 +513,8 @@ rules_versions number, snapshot(jsonb), published_at       -- versioni pubblicat
 profiles      + motto, direttivo_roles[], face(jsonb, non più usato), fut_stats(jsonb, 0032),
                 registration_completed_at, rules_accepted_version, rules_accepted_at
                 (nome, cognome e anno di nascita: dalla 0025 in profile_private)
-app_config    + direttivo_password_hash (bcrypt)
+app_config    + direttivo_password_hash (bcrypt); dalla 0050 min_build_android e min_build_ios
+              (versione minima dell'app, letta da app_minimum_build anche prima dell'accesso)
 -- dalla migrazione 0017
 attendance    + auto (assenza automatica), set_by (chi ha corretto); nota obbligatoria per il ritardo
 daily_jobs    day, job, done_at                    -- promemoria e assenze fatti una volta al giorno
@@ -782,7 +794,7 @@ milanac-app/
     main.dart
     core/      theme (nero oro, scuro e chiaro), router (5 schede e porte), auth/, push/,
                errors, audio_focus, appearance, italian_time
-    features/  intro/ auth/ registrazione/ home/ mondo/ news/ rosa/ carta/ carte/ formazione/
+    features/  intro/ novita/ auth/ registrazione/ home/ mondo/ news/ rosa/ carta/ carte/ formazione/
                calendario/ risultati/ presenze/ chat/ tornei/ albo_doro/ regolamento/
                tattiche/ lavagna/ voce/ musica/ traguardi/ walkout/ foto/ direttivo/
                impostazioni/ profilo/ club/ partite/ moderazione/
