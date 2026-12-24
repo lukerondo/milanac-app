@@ -180,10 +180,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    niente (`core/phone_audio.dart`). Aprendo l'app da una notifica si salta da sola; in
    Impostazioni → *Intro del club* si sceglie "Sempre", "Una volta al giorno" o "Mai".
    Durante il video l'app carica sessione e dati. Tap per saltare: l'audio si zittisce.
-2. **Home** – due riquadri e, nei due giorni dopo l'assegnazione, la striscia **Carte della
-   settimana** (`carte/week_strip.dart`), con la propria per prima; poi restano solo nel
-   Club. **Mondo Proclub**: ultimo video dei creator, avviso di aggiornamento FC 27 e della
-   propria console, scorciatoie a video e notizie.
+2. **Home** – due riquadri. **Mondo Proclub**: ultimo video dei creator, avviso di
+   aggiornamento FC 27 e della propria console, scorciatoie a video e notizie. Nei due giorni
+   dopo l'assegnazione c'è anche la striscia **Carte della settimana**
+   (`carte/week_strip.dart`), con la propria per prima; poi le carte restano solo nel Club.
    **Presenze**: la serata di oggi della propria squadra (allenamento delle 21:30 o l'evento
    del Direttivo), risposta con i tre pulsanti fino alle 18:30 ("Chiude tra 2 ore" nelle ultime
    tre), "Siamo in 14" con le maglie e i volti di chi c'è. Le serate sono dal
@@ -325,10 +325,11 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     (`profiles.fut_stats`, migrazione 0032), bandiera e stemma. Finché non ne ha scritta
     nessuna, al posto di sei trattini ci sono l'archetipo, il motto o la squadra, e la Home e
     il profilo invitano a *Completa la carta* (caselle vuote da copiare dal proprio Pro).
-    Finiture metalliche per livello (bronzo, argento, oro con i raggi; rossonera 85+ a righe strette; grigia senza
-    overall), condivisione come immagine. Nel profilo la carta sta sul **palco**
-    (`shared/stage.dart`) e sotto ci sono le statistiche del club: tre anelli per presenze,
-    puntualità e vittorie (senza dati un trattino, non 0%), poi serate, gol e mesi nel club.
+    Finiture metalliche per livello (bronzo, argento, oro con i raggi; rossonera 85+ a righe
+    strette; grigia senza overall), condivisione come immagine. Nel profilo la carta sta sul
+    **palco** (`shared/stage.dart`) e sotto ci sono le statistiche del club: tre anelli per
+    presenze, puntualità e vittorie (senza dati un trattino, non 0%), poi serate, gol e mesi
+    nel club.
     Seguono i traguardi e i **trofei con il club** (`won_trophies.dart`: quelli della squadra
     con una data da quando il giocatore è entrato; medaglie e stelle sono premi di uno solo e
     restano nell'Albo d'oro). Se il giocatore ha una

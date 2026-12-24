@@ -105,15 +105,17 @@ class ShowcaseShelf extends StatelessWidget {
           ),
         ),
       ),
-      Text(
-        '${c.reparto} +${c.bonus}',
-        maxLines: 1,
-        style: TextStyle(
-          fontFamily: sportFont,
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          height: 1.2,
-          color: c.isBlue ? CardColors.blueText : HeroText.accent,
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '${c.reparto} +${c.bonus}',
+          style: TextStyle(
+            fontFamily: sportFont,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            height: 1.2,
+            color: c.isBlue ? CardColors.blueText : HeroText.accent,
+          ),
         ),
       ),
     ],

@@ -63,8 +63,7 @@ class ClubPage extends ConsumerWidget {
                   crossAxisSpacing: 10,
                   // Altezza fissa che cresce con la dimensione del testo scelta sul
                   // telefono.
-                  mainAxisExtent:
-                      98 + MediaQuery.textScalerOf(context).scale(54),
+                  mainAxisExtent: 98 + ClubTile.textScalerOf(context).scale(54),
                 ),
                 children: [
                   for (final s in clubSections)
@@ -187,6 +186,9 @@ class _ClubHeader extends StatelessWidget {
                 children: [
                   Text(
                     title,
+                    // Più grande di così "MILANAC" si spezzerebbe a metà.
+                    textScaler: MediaQuery.textScalerOf(context)
+                        .clamp(maxScaleFactor: 1.6),
                     style: const TextStyle(
                       fontFamily: sportFont,
                       fontWeight: FontWeight.w700,

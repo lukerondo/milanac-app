@@ -40,6 +40,7 @@ import '../rosa/rosa_repository.dart';
 import 'closing_pill.dart';
 import 'home_hero.dart';
 import 'match_day.dart';
+import 'rest_day_answer.dart';
 
 /// La Home: lo stadio con il saluto e la tua carta, la serata di oggi, poi la prossima
 /// partita, l'ultimo risultato e Mondo Proclub.
@@ -283,6 +284,7 @@ class _NoEvening extends StatelessWidget {
               ),
             ),
           ),
+          if (pause == null) RestDayAnswer(day: next.day),
         ],
       ),
     );

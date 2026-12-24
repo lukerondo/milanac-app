@@ -238,7 +238,10 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
             ),
             const SizedBox(width: 12),
             SizedBox(
-              width: 100,
+              // Con il testo grande un po' di più, per leggere "Numero" intero.
+              width: MediaQuery.textScalerOf(context)
+                  .scale(100)
+                  .clamp(100, 130),
               child: TextField(
                 controller: _number,
                 keyboardType: TextInputType.number,
@@ -353,7 +356,12 @@ class _StatsEditor extends StatelessWidget {
             children: [
               Expanded(
                 child: ExcludeSemantics(
-                  child: Text(s.label, style: const TextStyle(fontSize: 16)),
+                  // Una parola sola: si stringe invece di spezzarsi.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(s.label, style: const TextStyle(fontSize: 16)),
+                  ),
                 ),
               ),
               IconButton(

@@ -207,33 +207,42 @@ class _RepartoTile extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(10, 7, 10, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reparto,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .8,
-                    color: selected ? HeroText.accent : HeroText.secondary,
+            // Quattro caselle in 320 px: più grande di così il testo non ci sta. E un numero
+            // si stringe, mai tagliato: di 79 si leggerebbe 7.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      reparto,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: .8,
+                        color: selected ? HeroText.accent : HeroText.secondary,
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  average?.toString() ?? '–',
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontFamily: sportFont,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                    color: HeroText.primary,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      average?.toString() ?? '–',
+                      style: const TextStyle(
+                        fontFamily: sportFont,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                        color: HeroText.primary,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 5),
-                _GoldGauge(value: (average ?? 0) / 99),
-              ],
+                  const SizedBox(height: 5),
+                  _GoldGauge(value: (average ?? 0) / 99),
+                ],
+              ),
             ),
           ),
         ),

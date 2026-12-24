@@ -413,7 +413,7 @@ class _MemberRow extends ConsumerWidget {
                 children: [
                   Text(
                     member.displayName,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 16,
@@ -425,8 +425,6 @@ class _MemberRow extends ConsumerWidget {
                       if (member.gamertag != null) member.gamertag!,
                       'dal $joined',
                     ].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, color: p.textMuted),
                   ),
                   const SizedBox(height: 4),

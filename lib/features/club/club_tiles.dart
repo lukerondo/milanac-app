@@ -30,6 +30,11 @@ class ClubTile extends StatelessWidget {
   final String? scene;
   final Widget? art;
 
+  /// Il testo del telefono, fino a dove titolo e descrizione stanno interi in una tessera
+  /// (metà di 320 px).
+  static TextScaler textScalerOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.25);
+
   static Widget _fit(bool bigText, Widget text) => bigText
       ? text
       : FittedBox(
@@ -40,7 +45,8 @@ class ClubTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bigText = MediaQuery.textScalerOf(context).scale(14) > 16;
+    final scaler = textScalerOf(context);
+    final bigText = scaler.scale(14) > 16;
     return Semantics(
       button: true,
       label: '$title. $subtitle',
@@ -93,6 +99,7 @@ class ClubTile extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         title.toUpperCase(),
+                        textScaler: scaler,
                         maxLines: 1,
                         style: const TextStyle(
                           fontFamily: sportFont,
@@ -109,6 +116,7 @@ class ClubTile extends StatelessWidget {
                       bigText,
                       Text(
                         subtitle,
+                        textScaler: scaler,
                         maxLines: bigText ? 2 : 1,
                         overflow: bigText ? TextOverflow.ellipsis : null,
                         style: const TextStyle(
