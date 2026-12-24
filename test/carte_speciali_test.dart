@@ -128,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Assegna carte della giornata'));
     await tester.pumpAndSettle();
-    expect(find.text('Carte speciali della partita'), findsOneWidget);
+    expect(find.text('CARTE SPECIALI DELLA PARTITA'), findsOneWidget);
     await tester.tap(find.text('CEN · Centrocampo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paolo Verdi (CC)').last);

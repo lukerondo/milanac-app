@@ -20,6 +20,7 @@ import 'package:milanac/features/lavagna/replay_pages.dart';
 import 'package:milanac/features/lavagna/replay_player.dart';
 import 'package:milanac/features/tattiche/tactics_repository.dart';
 import 'package:milanac/main.dart';
+import 'package:milanac/shared/editor_sheet.dart';
 import 'package:milanac/shared/ui.dart';
 
 import 'helpers.dart';
@@ -233,7 +234,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(EditorSheet),
           matching: find.widgetWithText(FilledButton, 'Salva'),
         ),
       );

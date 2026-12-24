@@ -7,8 +7,10 @@ import '../../core/errors.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show WideContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/ui.dart';
 import '../auth/gate_ui.dart';
+import '../lavagna/full_page.dart' show dangerButtonStyle;
 import 'rules_reader.dart';
 import 'rules_repository.dart';
 
@@ -30,19 +32,10 @@ class _RulesEditorPageState extends ConsumerState<RulesEditorPage> {
   void _toast(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _edit([RulesArticle? article, int? count]) async {
-    final result = await showDialog<RulesArticle>(
-      context: context,
-      builder: (_) => _ArticleDialog(article: article, nextOrder: count ?? 0),
-    );
-    if (result == null) return;
-    try {
-      await ref.read(rulesRepositoryProvider).saveArticle(result);
-      ref.invalidate(rulesDraftProvider);
-    } catch (e) {
-      _toast(friendlyError(e, action: 'Salvataggio non riuscito'));
-    }
-  }
+  Future<void> _edit([RulesArticle? article, int? count]) => showEditorSheet(
+    context,
+    builder: (_) => _ArticleEditor(article: article, nextOrder: count ?? 0),
+  );
 
   Future<void> _delete(RulesArticle a) async {
     final ok = await showDialog<bool>(
@@ -56,6 +49,7 @@ class _RulesEditorPageState extends ConsumerState<RulesEditorPage> {
             child: const Text('Annulla'),
           ),
           FilledButton(
+            style: dangerButtonStyle(c),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Elimina'),
           ),
@@ -249,18 +243,23 @@ class _RulesEditorPageState extends ConsumerState<RulesEditorPage> {
   }
 }
 
-class _ArticleDialog extends StatefulWidget {
-  const _ArticleDialog({required this.article, required this.nextOrder});
+/// Un articolo della bozza, nuovo o da modificare.
+class _ArticleEditor extends ConsumerStatefulWidget {
+  const _ArticleEditor({required this.article, required this.nextOrder});
   final RulesArticle? article;
   final int nextOrder;
 
   @override
-  State<_ArticleDialog> createState() => _ArticleDialogState();
+  ConsumerState<_ArticleEditor> createState() => _ArticleEditorState();
 }
 
-class _ArticleDialogState extends State<_ArticleDialog> {
+class _ArticleEditorState extends ConsumerState<_ArticleEditor>
+    with EditorSheetState {
   late final _title = TextEditingController(text: widget.article?.title);
   late final _body = TextEditingController(text: widget.article?.body);
+
+  @override
+  Object written() => (_title.text.trim(), _body.text.trim());
 
   @override
   void dispose() {
@@ -269,65 +268,62 @@ class _ArticleDialogState extends State<_ArticleDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final title = _title.text.trim();
     final body = _body.text.trim();
     if (title.isEmpty || body.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Servono titolo e testo.')));
-      return;
+      return showError('Servono titolo e testo.');
     }
-    Navigator.pop(
-      context,
-      RulesArticle(
-        id: widget.article?.id,
-        sortOrder: widget.article?.sortOrder ?? widget.nextOrder,
-        title: title,
-        body: body,
-      ),
-    );
+    await saveAndClose(() async {
+      await ref
+          .read(rulesRepositoryProvider)
+          .saveArticle(
+            RulesArticle(
+              id: widget.article?.id,
+              sortOrder: widget.article?.sortOrder ?? widget.nextOrder,
+              title: title,
+              body: body,
+            ),
+          );
+      ref.invalidate(rulesDraftProvider);
+      return null;
+    }, failed: 'Salvataggio non riuscito');
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      widget.article == null ? 'Nuovo articolo' : 'Modifica articolo',
-    ),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _title,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Titolo',
-              hintText: 'Es. Art. 1 – Presenze',
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _body,
-            minLines: 5,
-            maxLines: 14,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Testo',
-              alignLabelWithHint: true,
-              helperText: 'Per il grassetto: **testo**',
-              helperMaxLines: 2,
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => EditorSheet(
+    title: widget.article == null ? 'Nuovo articolo' : 'Modifica articolo',
+    changed: changed,
+    saving: saving,
+    error: error,
+    fields: [
+      TextField(
+        controller: _title,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          labelText: 'Titolo',
+          hintText: 'Es. Art. 1 – Presenze',
+        ),
       ),
-    ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _body,
+        minLines: 5,
+        maxLines: 14,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          labelText: 'Testo',
+          alignLabelWithHint: true,
+          helperText: 'Per il grassetto: **testo**',
+          helperMaxLines: 2,
+        ),
+      ),
+    ],
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annulla'),
+      FilledButton(
+        onPressed: saving ? null : _save,
+        child: const Text('Salva'),
       ),
-      FilledButton(onPressed: _save, child: const Text('Salva')),
     ],
   );
 }

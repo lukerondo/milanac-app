@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/profile.dart';
 import '../../core/errors.dart';
-import '../../core/haptics.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/gold_loader.dart';
 import '../risultati/match.dart';
 import '../rosa/member.dart';
@@ -16,12 +16,7 @@ import 'special_cards_repository.dart';
 /// Il Direttivo assegna le carte nero/oro di una partita: un giocatore per reparto
 /// con il bonus (+1…+5). Chi ha già la blu elettrico per quella partita la tiene.
 Future<void> showAssignCardsSheet(BuildContext context, ClubMatch match) =>
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _AssignSheet(match: match),
-    );
+    showEditorSheet(context, builder: (_) => _AssignSheet(match: match));
 
 /// Chi può ricevere la nero/oro di [match] (come controlla `assign_special_cards`): i
 /// membri attivi della squadra della partita, tranne chi ne ha già la blu elettrico (la
@@ -57,35 +52,73 @@ String? repartoTakenBy(
   return null;
 }
 
-class _AssignSheet extends ConsumerStatefulWidget {
+/// Aspetta rosa e carte già date, poi mostra le scelte: partire da un elenco vuoto e salvare
+/// cancellerebbe le carte assegnate.
+class _AssignSheet extends ConsumerWidget {
   const _AssignSheet({required this.match});
   final ClubMatch match;
 
+  static const title = 'Carte speciali della partita';
+
   @override
-  ConsumerState<_AssignSheet> createState() => _AssignSheetState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cards = ref.watch(specialCardsProvider);
+    final rosa = ref.watch(rosaProvider);
+    if (cards.hasValue && rosa.hasValue) return _AssignForm(match: match);
+    final failed = cards.hasValue ? rosa : cards;
+    return EditorSheet(
+      title: title,
+      changed: () => false,
+      fields: [
+        SizedBox(
+          height: 220,
+          child: failed.hasError && (!failed.isLoading || failed.retrying)
+              ? ErrorRetry(
+                  message: friendlyError(
+                    failed.error!,
+                    action: 'Caricamento non riuscito',
+                  ),
+                  onRetry: () => ref
+                    ..invalidate(specialCardsProvider)
+                    ..invalidate(rosaProvider),
+                )
+              : const Center(child: GoldLoader()),
+        ),
+      ],
+    );
+  }
 }
 
-class _AssignSheetState extends ConsumerState<_AssignSheet> {
-  final _chosen = <String, String?>{};
-  final _bonus = <String, int>{for (final r in reparti) r: 5};
-  bool _loaded = false;
-  bool _saving = false;
+class _AssignForm extends ConsumerStatefulWidget {
+  const _AssignForm({required this.match});
+  final ClubMatch match;
 
-  /// Le scelte già fatte si leggono una volta, solo con le carte arrivate davvero:
-  /// partire da un elenco vuoto e salvare cancellerebbe le carte assegnate.
-  void _loadExisting(List<SpecialCard> cards) {
-    if (_loaded) return;
-    _loaded = true;
-    for (final c in cards) {
-      if (c.matchId == widget.match.id && c.kind == CardSpecial.neroOro) {
-        _chosen[c.reparto] = c.playerId;
-        _bonus[c.reparto] = c.bonus;
-      }
-    }
-  }
+  @override
+  ConsumerState<_AssignForm> createState() => _AssignFormState();
+}
+
+class _AssignFormState extends ConsumerState<_AssignForm>
+    with EditorSheetState {
+  /// Le nero/oro già date per questa partita.
+  late final _given = [
+    for (final c in ref.read(specialCardsProvider).requireValue)
+      if (c.matchId == widget.match.id && c.kind == CardSpecial.neroOro) c,
+  ];
+  late final _chosen = <String, String?>{
+    for (final c in _given) c.reparto: c.playerId,
+  };
+  late final _bonus = <String, int>{
+    for (final r in reparti) r: 5,
+    for (final c in _given) c.reparto: c.bonus,
+  };
+
+  @override
+  Object written() => [
+    for (final r in reparti)
+      if (_chosen[r] case final id?) '$r $id ${_bonus[r]}',
+  ].join(',');
 
   Future<void> _save() async {
-    final messenger = ScaffoldMessenger.of(context);
     // Chi non si può più scegliere non si manda (il server lo rifiuterebbe con "non è
     // della squadra"): la sua carta si toglie, come dice l'avviso sotto il reparto.
     final candidates = cardCandidates(
@@ -100,70 +133,37 @@ class _AssignSheetState extends ConsumerState<_AssignSheet> {
     ];
     // Un giocatore, una carta (lo rifiuta anche il server).
     if (awards.map((a) => a.playerId).toSet().length != awards.length) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Un giocatore riceve una sola carta nero/oro: scegli giocatori diversi.',
-          ),
-        ),
+      return showError(
+        'Un giocatore riceve una sola carta nero/oro: scegli giocatori diversi.',
       );
-      return;
     }
-    setState(() => _saving = true);
-    try {
-      final n = await ref
+    final messenger = ScaffoldMessenger.of(context);
+    var added = 0;
+    final done = await saveAndClose(
+      () async => added = await ref
           .read(specialCardsRepositoryProvider)
-          .assign(widget.match, awards);
-      Haptics.confirm();
-      if (!mounted) return;
-      Navigator.of(context).pop();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            awards.isEmpty
-                ? 'Nessuna carta nero/oro per questa partita.'
-                : n == 0
-                ? 'Carte aggiornate: ${awards.length} premiati.'
-                : 'Carte assegnate: $n nuove. Annuncio in Comunicazioni.',
-          ),
+          .assign(widget.match, awards),
+      failed: 'Assegnazione non riuscita',
+    );
+    if (!done) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          awards.isEmpty
+              ? 'Nessuna carta nero/oro per questa partita.'
+              : added == 0
+              ? 'Carte aggiornate: ${awards.length} premiati.'
+              : 'Carte assegnate: $added nuove. Annuncio in Comunicazioni.',
         ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Assegnazione non riuscita')),
-        ),
-      );
-    }
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final cardsValue = ref.watch(specialCardsProvider);
-    final rosaValue = ref.watch(rosaProvider);
-    if (!cardsValue.hasValue || !rosaValue.hasValue) {
-      final failed = !cardsValue.hasValue ? cardsValue : rosaValue;
-      return SizedBox(
-        height: 220,
-        child: failed.hasError && (!failed.isLoading || failed.retrying)
-            ? ErrorRetry(
-                message: friendlyError(
-                  failed.error!,
-                  action: 'Caricamento non riuscito',
-                ),
-                onRetry: () => ref
-                  ..invalidate(specialCardsProvider)
-                  ..invalidate(rosaProvider),
-              )
-            : const Center(child: GoldLoader()),
-      );
-    }
-    final cards = cardsValue.requireValue;
-    _loadExisting(cards);
+    final cards = ref.watch(specialCardsProvider).requireValue;
+    final rosa = ref.watch(rosaProvider).requireValue;
     final team = widget.match.team;
-    final rosa = rosaValue.requireValue;
     final members =
         rosa
             .where(
@@ -195,67 +195,54 @@ class _AssignSheetState extends ConsumerState<_AssignSheet> {
 
     final p = context.pal;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Carte speciali della partita',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            Text(
-              matchTitle(widget.match),
-              style: TextStyle(fontSize: 15, color: p.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Un premiato per reparto (una sola carta a testa), con il bonus '
-              'sull\'overall. La carta vale 7 giorni.',
-              style: TextStyle(fontSize: 14, color: p.textMuted),
-            ),
-            if (blue.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              for (final c in blue)
-                SpecialCardRow(card: c, member: byId[c.playerId]),
-              Text(
-                'La blu elettrico è automatica e batte la nero/oro.',
-                style: TextStyle(fontSize: 13, color: p.textMuted),
-              ),
-            ],
-            for (final r in reparti) ...[
-              const SizedBox(height: 12),
-              _RepartoPicker(
-                reparto: r,
-                members: members.where((m) => !blueIds.contains(m.id)).toList(),
-                // Chi non si può più scegliere non compare come scelto (e non si
-                // manda): lo dice l'avviso sotto.
-                value: lost(r) == null ? _chosen[r] : null,
-                lost: lost(r),
-                takenBy: (id) => repartoTakenBy(_chosen, id, r),
-                bonus: _bonus[r] ?? 5,
-                onChanged: (id) => setState(() => _chosen[r] = id),
-                onBonus: (b) => setState(() => _bonus[r] = b),
-              ),
-            ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.military_tech_rounded),
-              label: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10),
-                child: Text('Assegna le carte'),
-              ),
-            ),
-          ],
+    return EditorSheet(
+      title: _AssignSheet.title,
+      changed: changed,
+      saving: saving,
+      error: error,
+      fields: [
+        Text(
+          matchTitle(widget.match),
+          style: TextStyle(fontSize: 15, color: p.textSecondary),
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          'Un premiato per reparto (una sola carta a testa), con il bonus '
+          'sull\'overall. La carta vale 7 giorni.',
+          style: TextStyle(fontSize: 14, color: p.textMuted),
+        ),
+        if (blue.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final c in blue)
+            SpecialCardRow(card: c, member: byId[c.playerId]),
+          Text(
+            'La blu elettrico è automatica e batte la nero/oro.',
+            style: TextStyle(fontSize: 13, color: p.textMuted),
+          ),
+        ],
+        for (final r in reparti) ...[
+          const SizedBox(height: 12),
+          _RepartoPicker(
+            reparto: r,
+            members: members.where((m) => !blueIds.contains(m.id)).toList(),
+            // Chi non si può più scegliere non compare come scelto (e non si
+            // manda): lo dice l'avviso sotto.
+            value: lost(r) == null ? _chosen[r] : null,
+            lost: lost(r),
+            takenBy: (id) => repartoTakenBy(_chosen, id, r),
+            bonus: _bonus[r] ?? 5,
+            onChanged: (id) => setState(() => _chosen[r] = id),
+            onBonus: (b) => setState(() => _bonus[r] = b),
+          ),
+        ],
+      ],
+      actions: [
+        FilledButton.icon(
+          onPressed: saving ? null : _save,
+          icon: const Icon(Icons.military_tech_rounded),
+          label: const Text('Assegna le carte'),
+        ),
+      ],
     );
   }
 }

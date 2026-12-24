@@ -65,7 +65,7 @@ void main() {
 
     await tester.tap(find.text('Aggiungi video'));
     await tester.pumpAndSettle();
-    expect(find.text('Nuovo video'), findsOneWidget);
+    expect(find.text('NUOVO VIDEO'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextField, 'Titolo'),
       'Calci piazzati: i migliori schemi',

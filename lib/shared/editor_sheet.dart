@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../core/errors.dart';
+import '../core/haptics.dart';
 import '../core/theme.dart';
 
 /// Un foglio dove si scrive qualcosa: si chiude dalla X, toccando fuori o con "indietro", mai
-/// trascinandolo per sbaglio mentre si scorre. Dentro va un [EditorSheet].
+/// trascinandolo per sbaglio mentre si scorre. Copre anche la barra delle schede: cambiando
+/// scheda a metà, quello che si è scritto andrebbe perso. Dentro va un [EditorSheet].
 Future<T?> showEditorSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -11,6 +14,7 @@ Future<T?> showEditorSheet<T>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
+  useRootNavigator: true,
   enableDrag: false,
   showDragHandle: false,
   builder: builder,
@@ -47,11 +51,12 @@ class EditorSheet extends StatelessWidget {
   Future<void> _leave(BuildContext context) async {
     if (saving) return;
     final navigator = Navigator.of(context);
-    if (changed() && !await _confirm(context)) return;
+    if (changed() && !await confirmLeave(context)) return;
     if (context.mounted) navigator.pop();
   }
 
-  static Future<bool> _confirm(BuildContext context) async =>
+  /// "Uscire senza salvare?": anche per le pagine intere dove si scrive.
+  static Future<bool> confirmLeave(BuildContext context) async =>
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -152,6 +157,55 @@ class EditorSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Lo stato di un foglio di modifica, da passare a [EditorSheet]: se è cambiato qualcosa, il
+/// salvataggio in corso e l'errore.
+mixin EditorSheetState<W extends StatefulWidget> on State<W> {
+  bool saving = false;
+  String? error;
+
+  /// Quello che c'è scritto adesso, in valori che si confrontano con `==`: un record di
+  /// testi, numeri e date (gli elenchi vanno uniti in un testo).
+  Object written();
+  late final Object _before;
+
+  bool changed() => written() != _before;
+
+  @override
+  void initState() {
+    super.initState();
+    _before = written();
+  }
+
+  /// Quello che non va prima ancora di salvare.
+  void showError(String message) => setState(() => error = message);
+
+  /// Salva (o elimina) e chiude il foglio, che restituisce il risultato di [action]. Se non
+  /// riesce resta aperto, con quello che si è scritto e il motivo. true = fatto.
+  Future<bool> saveAndClose(
+    Future<Object?> Function() action, {
+    required String failed,
+  }) async {
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      final result = await action();
+      Haptics.confirm();
+      if (mounted) Navigator.of(context).pop(result);
+      return true;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          error = friendlyError(e, action: failed);
+        });
+      }
+      return false;
+    }
   }
 }
 

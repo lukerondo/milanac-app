@@ -83,18 +83,13 @@ class MusicaPage extends ConsumerWidget {
     }
 
     Future<void> edit([SharedLink? link]) async {
-      final result = await showSharedLinkEditor(
+      await showSharedLinkEditor(
         context,
         category: LinkCategory.musica,
+        onSave: ref.read(sharedLinksRepositoryProvider).save,
         link: link,
         titleHint: 'es. FIFA 07 – colonna sonora',
       );
-      if (result == null) return;
-      try {
-        await ref.read(sharedLinksRepositoryProvider).save(result);
-      } catch (e) {
-        failed(e, 'Non salvato');
-      }
     }
 
     final wide = OutlinedButton.styleFrom(
