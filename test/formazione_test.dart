@@ -595,11 +595,7 @@ void main() {
 
     // E trascinando in giù il campo.
     await publishElsewhere('5-3-2');
-    await tester.fling(
-      find.textContaining('giocatori in campo'),
-      const Offset(0, 400),
-      1000,
-    );
+    await tester.fling(find.text('9 Rossi'), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
     expect(find.text('5-3-2'), findsOneWidget);
   });

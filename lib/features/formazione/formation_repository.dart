@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../core/auth/providers.dart';
+import '../../core/clock.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/teams.dart';
@@ -20,7 +21,9 @@ abstract class FormationRepository {
 }
 
 final formationRepositoryProvider = Provider<FormationRepository>((ref) {
-  if (AppConfig.isDemo) return DemoFormationRepository();
+  if (AppConfig.isDemo) {
+    return DemoFormationRepository(clock: ref.read(clockProvider));
+  }
   return SupabaseFormationRepository(ref);
 });
 
@@ -248,6 +251,11 @@ class SupabaseFormationRepository implements FormationRepository {
 }
 
 class DemoFormationRepository implements FormationRepository {
+  DemoFormationRepository({this._clock = DateTime.now});
+
+  /// L'orologio dell'app: "pubblicata oggi" vale anche con l'ora finta dei test.
+  final DateTime Function() _clock;
+
   // Rigori e angoli da destra a Rossi, punizioni e angoli da sinistra al Demo; nel
   // Futuro Verdi batte tutto tranne gli angoli da destra (ancora da scegliere).
   final _current = <Team, Formation>{
@@ -286,7 +294,7 @@ class DemoFormationRepository implements FormationRepository {
 
   @override
   Future<Formation> publish(Formation f) async {
-    final now = DateTime.now().toUtc();
+    final now = _clock().toUtc();
     // Come il database: solo battitori in campo.
     final setPieces = setPiecesAmong(f.setPieces, f.players.values);
     return _current[f.team] = f.copyWith(
