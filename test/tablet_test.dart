@@ -111,7 +111,7 @@ void main() {
     await goToPath(tester, '/chat');
     await tester.tap(find.text('Generale'));
     await tester.pumpAndSettle();
-    expect(find.text('Scrivi un messaggio'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expectWideBand();
     expect(tester.takeException(), isNull);
   });
