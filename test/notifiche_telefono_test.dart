@@ -329,6 +329,52 @@ void main() {
     },
   );
 
+  test(
+    'aprendo l\'app senza rete i promemoria già programmati restano',
+    () async {
+      final phone = _FakePhone(on: true);
+      final sera = LocalReminder(
+        id: 1,
+        at: DateTime.utc(2027, 1, 7, 17),
+        title: 'A',
+        body: 'B',
+        route: '/presenze',
+      );
+      phone.scheduled[sera.id] = sera;
+      final account = StreamController<Profile?>();
+      addTearDown(account.close);
+      var known = false;
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          localRemindersSupportedProvider.overrideWithValue(true),
+          localRemindersServiceProvider.overrideWithValue(
+            LocalReminders(phone),
+          ),
+          clockProvider.overrideWithValue(() => _giovedi),
+          accountKnownProvider.overrideWith((ref) => known),
+          profileProvider.overrideWith((ref) => account.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(localRemindersProvider, (_, _) {});
+      // La sessione salvata non è ancora letta: il profilo dice già "nessuno".
+      account.add(null);
+      await pumpEventQueue();
+      expect(phone.scheduled, isNotEmpty);
+      // Poi si sa chi è entrato, ma il suo profilo senza rete non arriva.
+      account.addError(Exception('niente rete'));
+      await pumpEventQueue();
+      known = true;
+      container.invalidate(accountKnownProvider);
+      await pumpEventQueue();
+      expect(phone.scheduled, isNotEmpty);
+      account.add(null);
+      await pumpEventQueue();
+      expect(phone.scheduled, isEmpty, reason: 'uscito dall\'account');
+    },
+  );
+
   test('un avvio fallito del sistema delle notifiche si riprova', () async {
     final phone = _FakePhone(on: true)..initFailures = 1;
     final reminders = LocalReminders(phone);

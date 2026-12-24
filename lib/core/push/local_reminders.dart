@@ -435,10 +435,15 @@ final localRemindersProvider = Provider<void>((ref) {
   if (!ref.watch(localRemindersSupportedProvider)) return;
   final service = ref.watch(localRemindersServiceProvider);
   final profile = ref.watch(profileProvider);
-  // Uscita dall'account: via tutti i promemoria di questo telefono. Con le notifiche dal
-  // server attive arrivano da lì.
-  if ((profile.hasValue && profile.value == null) ||
-      ref.watch(serverPushActiveProvider)) {
+  // Uscita dall'account: via tutti i promemoria di questo telefono. Aprire l'app senza rete
+  // non è un'uscita: il profilo non arriva, e i promemoria tolti qui non tornerebbero.
+  final signedOut =
+      ref.watch(accountKnownProvider) &&
+      !profile.isLoading &&
+      !profile.hasError &&
+      profile.value == null;
+  // Con le notifiche dal server attive arrivano da lì.
+  if (signedOut || ref.watch(serverPushActiveProvider)) {
     unawaited(service.sync(const []));
     return;
   }
