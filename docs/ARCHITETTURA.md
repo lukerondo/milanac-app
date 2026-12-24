@@ -323,10 +323,14 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
 15. **Chat** – canali Generale, MILANAC, MILANAC FUTURO (visibili a chi ci gioca),
     Tattiche & Schemi, Comunicazioni (scrive solo il Direttivo: avvisi, formazioni, carte
     speciali), Sala Direttivo (riservato). In stile Telegram: bolle rosse per i propri
-    messaggi e grigie per gli altri (foto e nome), separatori per giorno, "Nuovi messaggi"
-    dall'ultima lettura, risposta citata, menu a pressione lunga (rispondi, copia, elimina con
-    conferma), **vocali** (tieni premuto il microfono, scorri a sinistra per annullare, max
-    2 minuti, lettore con avanzamento), foto, link cliccabili, pulsante "torna in fondo".
+    messaggi e grigie per gli altri (foto e nome, che aprono la carta), separatori per giorno,
+    "Nuovi messaggi" dall'ultima lettura, risposta citata (anche trascinando il messaggio a
+    destra; un tocco sulla citazione porta al messaggio, come dai risultati della ricerca:
+    `/chat/<canale>?messaggio=<id>`), menu a pressione lunga (rispondi, copia, segnala, blocca,
+    elimina con conferma), **vocali** (tieni premuto il microfono, scorri a sinistra per
+    annullare, max 2 minuti; 1x, 1,5x e 2x, ci si sposta toccando l'onda, finito uno parte il
+    vocale seguente), foto a tutto schermo con lo zoom, link cliccabili, pulsante "torna in
+    fondo". Un testo a metà si ritrova tornando nel canale (finché l'app è aperta).
     Foto e vocali scadono dopo 60 giorni: il messaggio resta con "Allegato scaduto" (pulizia
     notturna). **Sondaggi** (icona accanto alla foto): domanda e da 2 a 10 risposte, una o
     più scelte; si vota toccando una risposta, le barre d'oro con le percentuali compaiono
@@ -341,7 +345,11 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     i messaggi nuovi degli altri canali compaiono in basso con "Apri" anche senza notifiche
     push (arrivano dal tempo reale; stesse regole delle push: niente per i propri messaggi, i
     canali silenziati, la chat spenta salvo gli avvisi ufficiali, il canale che si sta
-    leggendo). Il **replay della lavagna** arriva come riquadro con il campo e il pulsante
+    leggendo). **Segnala e blocca** (dal menu di un messaggio e dalla carta di un membro): la
+    segnalazione, con il motivo, va al Direttivo e chi è segnalato non lo sa; bloccare nasconde,
+    solo a chi blocca, i messaggi di quella persona nella chat, nella ricerca, nelle notifiche e
+    tra i non letti (gli avvisi ufficiali restano); si sblocca da Impostazioni → *Persone
+    bloccate*. Il **replay della lavagna** arriva come riquadro con il campo e il pulsante
     Play: si riproduce nell'app (audio più mosse, pochi KB, non è un video) e scade dopo 3
     giorni. Non letti, canali silenziabili, notifiche. **Stanza vocale** (Agora): le cuffie
     nella barra di ogni canale aprono la stanza a schermo intero (sempre scura): chi c'è
@@ -383,7 +391,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
 21. **Sala Direttivo** – contatori (senza risposta stasera, formazioni da pubblicare, video
     proposti, minuti voce del mese su 10.000) e azioni: presenze di stasera (correzioni anche dopo le 18:30), formazioni,
     nuovo evento, avviso a tutti (in Comunicazioni), nuovo risultato, rosa e squadre,
-    Mondo Proclub, chat del Direttivo, contatti social.
+    Mondo Proclub, chat del Direttivo, contatti social. *Segnalazioni*
+    (`/direttivo/segnalazioni`, anche in "Da fare oggi" se ce ne sono di aperte): che cosa, di
+    chi, quando, il motivo e chi l'ha segnalato, con *Elimina il messaggio*, *Sospendi* e
+    *Archivia*; dalla stessa pagina si scrivono le parole non ammesse in chat.
 
 ## 5. Modello dati (Supabase / PostgreSQL)
 
@@ -479,6 +490,14 @@ poll_votes    message_id(→ messages), user_id(→ profiles), options smallint[
               ritirato), voted_at; una riga per chi vota, aggiornata se cambia idea (il tempo
               reale filtrato riceve le modifiche, non le eliminazioni). RLS: la legge chi
               vede il canale; si scrive solo con vote_poll
+-- dalla migrazione 0051
+member_blocks blocker_id, blocked_id(→ profiles), created_at (RLS: ognuno solo i propri)
+content_reports id, reporter_id, member_id (di chi si parla), message_id (null: eliminato, o
+              segnalata la persona), channel_id, message_at, content (copia di quello che si
+              leggeva), reason, note, created_at, outcome (elimina | sospendi | archivia),
+              handled_by, handled_at. Con l'account di member_id spariscono la segnalazione e
+              la copia. RLS: la legge il Direttivo, tranne chi è segnalato se c'è un altro
+              membro attivo del Direttivo; si scrive solo con le funzioni
 ```
 
 Funzioni e trigger: `notify_push` (chiama la funzione Edge `notify` tramite pg_net),
@@ -537,6 +556,18 @@ sondaggi e lo dice. Reazioni (migrazione `0041`): stanno nel meta del messaggio,
 toglie; un'emoji vera, controllata da `valid_reaction`; chi vede il canale; non sui messaggi
 automatici). Arrivano con il messaggio, anche in tempo reale, senza altre tabelle; un
 messaggio nuovo nasce senza reazioni anche se chi lo manda le scrive nel meta.
+
+Segnalazioni e blocchi (migrazione `0051`, `lib/features/moderazione/`):
+`report_content(motivo, messaggio, membro, nota)` (al massimo 10 al giorno a testa; ripetere la
+stessa non dà errore) copia il testo e, la prima volta, scrive nella Sala Direttivo un messaggio
+automatico di tipo `report` senza nomi né contenuto; `resolve_report(segnalazione, azione)`
+chiude tutte quelle aperte sullo stesso messaggio ("sospendi" elimina anche il messaggio
+segnalato). Chi ha bloccato l'autore non riceve la notifica (`chatPushes` in `notify`) e non lo
+trova in `chat_overview()`; nella chat i messaggi li nasconde l'app (`hiddenFor`), quindi
+sbloccando ricompaiono. Le parole non ammesse (`set_banned_words`, solo Direttivo; vuoto di
+serie) stanno in `app_config` e le applica il trigger `messages_banned_words` ai messaggi delle
+persone, a parole intere, senza guardare accenti e maiuscole: il testo rifiutato torna nella
+riga di scrittura.
 
 Lavori automatici con **pg_cron**: `attendance_tick()` gira ogni minuto e, in ora italiana,
 alle 18:00 manda il promemoria a chi non ha risposto, alle 18:20 l'ultima chiamata (dalla `0043`,
@@ -634,7 +665,7 @@ milanac-app/
     features/  intro/ auth/ registrazione/ home/ mondo/ news/ rosa/ carta/ carte/ formazione/
                calendario/ risultati/ presenze/ chat/ tornei/ albo_doro/ regolamento/
                tattiche/ lavagna/ voce/ musica/ traguardi/ walkout/ foto/ direttivo/
-               impostazioni/ profilo/ club/ partite/
+               impostazioni/ profilo/ club/ partite/ moderazione/
   assets/      video/intro.mp4 (720p), images/ (stemma), fonts/ (Oswald, Barlow)
   supabase/    migrations/ (schema + RLS), seed.sql
   tools/news_fetcher/   script raccolta notizie

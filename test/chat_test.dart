@@ -120,9 +120,14 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
 
   void finishLoad() => _loading?.complete();
 
-  /// Il vocale arriva in fondo.
-  void finishPlaying() =>
-      _states.add(PlayerState(true, ProcessingState.completed));
+  /// Il vocale arriva in fondo. Come in just_audio lo stato resta "finito" anche dopo la
+  /// pausa, finché non si torna all'inizio.
+  void finishPlaying() {
+    _finished = true;
+    _states.add(PlayerState(true, ProcessingState.completed));
+  }
+
+  bool _finished = false;
 
   void _interrupt() {
     final loading = _loading;
@@ -172,13 +177,19 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   Future<void> pause() async {
     pauses++;
     _playing = false;
-    _states.add(PlayerState(false, ProcessingState.ready));
+    _states.add(
+      PlayerState(
+        false,
+        _finished ? ProcessingState.completed : ProcessingState.ready,
+      ),
+    );
   }
 
   @override
   Future<void> stop() async {
     _interrupt();
     _playing = false;
+    _finished = false;
     _states.add(PlayerState(false, ProcessingState.idle));
   }
 
@@ -188,8 +199,10 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   double speed = 1;
 
   @override
-  Future<void> seek(Duration? position, {int? index}) async =>
-      sought = position;
+  Future<void> seek(Duration? position, {int? index}) async {
+    sought = position;
+    _finished = false;
+  }
 
   @override
   Future<void> setSpeed(double value) async => speed = value;

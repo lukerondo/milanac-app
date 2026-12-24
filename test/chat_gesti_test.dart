@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/audio_focus.dart';
 import 'package:milanac/core/auth/profile.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/local_flags.dart';
@@ -155,12 +156,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Rispondi a Luca Bianchi'), findsOneWidget);
       // Si può scrivere subito.
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-        isTrue,
-      );
+      final input = tester.widget<TextField>(find.byType(TextField)).focusNode!;
+      expect(input.hasFocus, isTrue);
       // Lasciato il dito, il messaggio torna al suo posto.
       expect(tester.getTopLeft(message.first).dx, before.dx);
+
+      // Lo stesso scegliendo "Rispondi" dal menu.
+      await tester.tap(find.byTooltip('Annulla risposta'));
+      input.unfocus();
+      await tester.pumpAndSettle();
+      await tester.longPress(message);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rispondi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rispondi a Luca Bianchi'), findsOneWidget);
+      expect(input.hasFocus, isTrue);
     },
   );
 
@@ -354,27 +364,29 @@ void main() {
       expect(player.speed, 1);
     });
 
-    testWidgets('finito un vocale parte quello subito dopo, e poi basta', (
-      tester,
-    ) async {
+    /// Tre vocali di fila, un testo e un altro vocale; in MILANAC solo un vocale.
+    Future<ProviderContainer> row(WidgetTester tester) {
       player = FakeAudioPlayer();
-      ChatMessage voice(String id, int minute, {String? body}) => ChatMessage(
-        id: id,
-        channelId: 'c-main',
-        authorId: 'p2',
-        body: body,
-        audioPath: body == null ? '$id.m4a' : null,
-        durationS: body == null ? 5 : null,
-        createdAt: todayAt(19).add(Duration(minutes: minute)),
-      );
-      final container = await startChat(
+      ChatMessage voice(int n, {String channel = 'c-main', String? body}) =>
+          ChatMessage(
+            id: 'v$n',
+            channelId: channel,
+            authorId: 'p2',
+            body: body,
+            audioPath: body == null ? '$n.m4a' : null,
+            durationS: body == null ? 5 : null,
+            createdAt: todayAt(19).add(Duration(minutes: n)),
+          );
+      return startChat(
         tester,
         repo: DemoChatRepository(
           messages: [
-            voice('v1', 0),
-            voice('v2', 1),
-            voice('t', 2, body: 'Sentiti?'),
-            voice('v3', 3),
+            voice(1),
+            voice(2),
+            voice(3),
+            voice(4, body: 'Sentiti?'),
+            voice(5),
+            voice(6, channel: 'c-milanac'),
           ],
         ),
         overrides: [
@@ -385,24 +397,66 @@ void main() {
           localFlagsProvider.overrideWithValue(flags),
         ],
       );
+    }
+
+    testWidgets('finito un vocale parte quello subito dopo, e poi basta', (
+      tester,
+    ) async {
+      final container = await row(tester);
       await openChannel(tester, 'Generale');
-      VoiceState now() => container.read(voicePlayerProvider);
+      (String?, bool) now() {
+        final s = container.read(voicePlayerProvider);
+        return (s.playingId, s.playing);
+      }
+
       await tester.tap(find.byTooltip('Ascolta il vocale').last);
       await tester.pumpAndSettle();
-      expect(now().playingId, 'v1');
-      // In pausa e ripreso: non è finito.
+      expect(now(), ('v1', true));
+      // La musica di sottofondo non riparte nell'attesa del vocale dopo.
+      final music = <bool>[];
+      container.listen(
+        audioFocusProvider,
+        (_, uses) => music.add(uses.isEmpty),
+      );
+      player.finishPlaying();
+      await tester.pumpAndSettle();
+      expect(now(), ('v2', true));
+      expect(music, isNot(contains(true)));
+
+      // Messo in pausa non è finito.
       await tester.tap(find.byTooltip('Metti in pausa'));
       await tester.pumpAndSettle();
-      expect((now().playingId, now().playing), ('v1', false));
+      expect(now(), ('v2', false));
+      // Dal più recente: il quinto, il terzo, il secondo.
+      await tester.tap(find.byTooltip('Ascolta il vocale').at(2));
+      await tester.pumpAndSettle();
+      player.finishPlaying();
+      await tester.pumpAndSettle();
+      expect(now(), ('v3', true));
 
+      // Dopo c'è un testo: il vocale più avanti non parte, e la musica può tornare.
       player.finishPlaying();
       await tester.pumpAndSettle();
-      expect((now().playingId, now().playing), ('v2', true));
-      // Dopo c'è un testo: il vocale più avanti non parte.
+      expect(now(), ('v3', false));
+      expect(player.loaded, [
+        for (final n in [1, 2, 3]) 'https://chat/$n.m4a',
+      ]);
+      expect(container.read(audioFocusProvider), isEmpty);
+    });
+
+    testWidgets('un vocale che finisce mentre si guarda un altro canale non ne '
+        'fa partire altri', (tester) async {
+      final container = await row(tester);
+      await openChannel(tester, 'Generale');
+      await tester.tap(find.byTooltip('Ascolta il vocale').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Indietro'));
+      await tester.pumpAndSettle();
+      await openChannel(tester, 'MILANAC');
       player.finishPlaying();
       await tester.pumpAndSettle();
-      expect((now().playingId, now().playing), ('v2', false));
-      expect(player.loaded, ['https://chat/v1.m4a', 'https://chat/v2.m4a']);
+      expect(container.read(voicePlayerProvider).playing, isFalse);
+      expect(player.loaded, ['https://chat/1.m4a']);
     });
 
     testWidgets('toccando l\'onda si salta in quel punto; con il lettore di '

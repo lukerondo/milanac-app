@@ -129,22 +129,25 @@ class VoicePlayer extends Notifier<VoiceState> {
         p.playerStateStream.listen(
           (s) {
             final completed = s.processingState == ProcessingState.completed;
-            if (completed) {
+            final playing = s.playing && !completed;
+            final stopped = _wasPlaying && !playing;
+            _wasPlaying = playing;
+            if (!completed) {
+              state = state.copyWith(playing: s.playing);
+            } else if (!state.loading) {
               p.pause();
               p.seek(Duration.zero);
-              final id = state.playingId;
+              // just_audio dice "finito" ancora una volta, dopo la pausa: conta solo
+              // la prima, altrimenti si salterebbe un vocale.
               state = VoiceState(
-                playingId: id,
+                playingId: state.playingId,
                 duration: state.duration,
-                finished: id,
+                finished: stopped ? state.playingId : null,
               );
-            } else {
-              state = state.copyWith(playing: s.playing);
             }
-            // Finito o in pausa (anche dal sistema): l'audio dell'app torna libero.
-            final playing = s.playing && !completed;
-            if (_wasPlaying && !playing) _focus.release(AudioUse.vocale);
-            _wasPlaying = playing;
+            // Finito o in pausa (anche dal sistema): l'audio dell'app torna libero, se
+            // non sta già arrivando un altro vocale.
+            if (stopped && !state.loading) _focus.release(AudioUse.vocale);
           },
           // Riproduzione interrotta da un errore: si torna da capo (non mentre
           // arriva un altro vocale: l'errore sarebbe del caricamento superato).

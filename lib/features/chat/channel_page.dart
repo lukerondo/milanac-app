@@ -572,12 +572,16 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
   void _playNext(String finished) {
     final messages = ref.read(messagesProvider(_channel.id)).value?.messages;
     final blocked = ref.read(blockedMembersProvider).value ?? const <String>{};
-    // Dal più recente al più vecchio: quello dopo viene prima.
-    final next = messages
-        ?.takeWhile((m) => m.id != finished)
-        .where((m) => !m.hiddenFor(blocked))
-        .lastOrNull;
-    if (next == null || next.audioPath == null || next.isReplay) return;
+    final shown = [
+      for (final m in messages ?? const <ChatMessage>[])
+        if (!m.hiddenFor(blocked)) m,
+    ];
+    // Dal più recente al più vecchio: quello dopo viene prima. Non trovarlo vuol dire
+    // che era di un altro canale, lasciato mentre suonava.
+    final at = shown.indexWhere((m) => m.id == finished);
+    if (at < 1) return;
+    final next = shown[at - 1];
+    if (next.audioPath == null || next.isReplay) return;
     _toggleVoice(context, ref, next);
   }
 
