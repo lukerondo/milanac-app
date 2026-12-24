@@ -34,7 +34,9 @@ import '../features/tattiche/tattiche_page.dart';
 import '../shared/app_shell.dart';
 import '../shared/offline_page.dart';
 import '../shared/sections.dart';
+import '../shared/update_page.dart';
 import '../shared/wide_layout.dart';
+import 'app_version.dart';
 import 'auth/profile.dart';
 import 'auth/providers.dart';
 import 'config.dart';
@@ -81,6 +83,10 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(passwordRecoveryProvider, (_, _) => notifyListeners());
     ref.listen(latestRulesProvider, (_, _) => notifyListeners());
     ref.listen(rulesWriteLaterProvider, (_, _) => notifyListeners());
+    ref.listen(
+      updateRequiredProvider.select((v) => v.value ?? false),
+      (_, _) => notifyListeners(),
+    );
   }
 }
 
@@ -115,6 +121,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         }
         return '/';
       }
+
+      // Versione troppo vecchia per il club: prima di tutto, anche dell'accesso.
+      if (ref.read(updateRequiredProvider).value ?? false) {
+        return loc == '/aggiorna' ? null : '/aggiorna';
+      }
+      if (loc == '/aggiorna') return home();
 
       // In demo non c'è login: intro e pagina di blocco rimandano alla Home;
       // accesso e registrazione restano visitabili per provarli.
@@ -156,6 +168,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const NewPasswordPage(),
       ),
       GoRoute(path: '/offline', builder: (_, _) => const OfflinePage()),
+      GoRoute(path: '/aggiorna', builder: (_, _) => const UpdatePage()),
       // Profilo e impostazioni: a tutto schermo, sopra le schede.
       GoRoute(path: '/profilo', builder: (_, _) => const ProfiloPage()),
       GoRoute(
