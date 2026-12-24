@@ -53,9 +53,17 @@ class HomePage extends StatelessWidget {
     // Ogni card è un elemento dell'elenco: una colonna sola con tutte dentro manda in
     // errore il lettore di schermo quando esce per metà dalla vista (Flutter 3.47).
     children: const [
-      // Lo stadio arriva ai bordi; la card della serata sta sul prato.
-      HomeHero(child: HomeLineup(child: TonightCard())),
-      UpdateCard(padding: EdgeInsets.fromLTRB(16, 16, 16, 0)),
+      // Lo stadio arriva ai bordi; la card della serata sta sul prato. La versione nuova viene
+      // prima: chi ha l'APK del link non ha altro modo di saperlo, e più in basso non si vede.
+      HomeHero(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            UpdateCard(padding: EdgeInsets.only(bottom: 12)),
+            HomeLineup(child: TonightCard()),
+          ],
+        ),
+      ),
       Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: NextMatchCard(),

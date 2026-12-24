@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:flutter/material.dart' show AppLifecycleState, NavigationBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/app_version.dart';
@@ -38,6 +38,11 @@ void main() {
       latest: () async => '{"versione": "1.1.0", "build": 263581447}',
     );
     expect(find.text(_title), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.text(_title)).dy,
+      lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy),
+      reason: 'si vede senza scorrere',
+    );
     await goToSection(tester, 'Impostazioni');
     await tester.scrollUntilVisible(
       find.text('Versione 1.1.0 (263581412)'),
