@@ -19,7 +19,10 @@ AppBar gateAppBar({
   leading: leading,
   leadingWidth: leadingWidth,
   automaticallyImplyLeading: automaticallyImplyLeading,
-  title: Text(title),
+  // Senza freccia il titolo parte dove parte la pagina, non attaccato al bordo.
+  titleSpacing: leading == null && !automaticallyImplyLeading ? 16 : null,
+  // Un titolo lungo con il testo grande si stringe invece di finire con i puntini.
+  title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
   actions: [...actions, if (actions.isNotEmpty) const SizedBox(width: 4)],
   flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
   // La barra è sempre scura: il filo sotto usa il bordo del tema scuro.
