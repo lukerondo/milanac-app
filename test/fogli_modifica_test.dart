@@ -115,6 +115,13 @@ void main() {
       expect(find.text(title), findsOneWidget);
       final close = find.byTooltip('Chiudi');
       expect(tester.getRect(close).top, greaterThanOrEqualTo(_notch));
+      // Il pulsante per la foto è largo quanto quello per salvare.
+      final save = tester.getRect(find.bySubtype<FilledButton>().last);
+      final photo = find.bySubtype<OutlinedButton>();
+      if (photo.evaluate().isNotEmpty) {
+        final button = tester.getRect(photo);
+        expect((button.left, button.right), (save.left, save.right));
+      }
       await tester.tap(close);
       await tester.pumpAndSettle();
       expect(find.byType(EditorSheet), findsNothing);

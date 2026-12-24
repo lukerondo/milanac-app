@@ -794,6 +794,7 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor>
       ),
       const SizedBox(height: 12),
       Row(
+        spacing: 12,
         children: [
           if (_photo != null)
             ClipRRect(
@@ -807,7 +808,6 @@ class _TournamentEditorState extends ConsumerState<_TournamentEditor>
             )
           else if (widget.tournament != null)
             TournamentLogo(tournament: widget.tournament!, radius: 28),
-          const SizedBox(width: 12),
           Expanded(
             child: OutlinedButton.icon(
               onPressed: saving ? null : _pickPhoto,
