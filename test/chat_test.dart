@@ -178,8 +178,17 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
     _states.add(PlayerState(false, ProcessingState.idle));
   }
 
+  /// L'ultimo punto a cui si è saltati, e la velocità.
+  Duration? sought;
   @override
-  Future<void> seek(Duration? position, {int? index}) async {}
+  double speed = 1;
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async =>
+      sought = position;
+
+  @override
+  Future<void> setSpeed(double value) async => speed = value;
 
   @override
   Future<void> dispose() async {}

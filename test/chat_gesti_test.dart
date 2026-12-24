@@ -1,0 +1,288 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/local_flags.dart';
+import 'package:milanac/core/router.dart';
+import 'package:milanac/features/carta/carta_page.dart';
+import 'package:milanac/features/chat/channel_page.dart';
+import 'package:milanac/features/chat/chat_repository.dart';
+import 'package:milanac/features/chat/voice_player.dart';
+
+import 'chat_test.dart'
+    show FakeAudioPlayer, openChannel, openSearch, searchFor, startChat;
+import 'helpers.dart';
+import 'home_test.dart' show todayAt;
+
+/// [count] messaggi in Generale, uno al minuto: "Messaggio 1" è il più vecchio. Il più
+/// recente risponde a [quoting].
+DemoChatRepository longChat(int count, {int quoting = 1}) => DemoChatRepository(
+  messages: [
+    for (var i = 1; i <= count; i++)
+      ChatMessage(
+        id: 'g$i',
+        channelId: 'c-main',
+        authorId: i.isEven ? 'p2' : 'p3',
+        body: i == count ? 'Rispondo a quello' : 'Messaggio $i',
+        replyTo: i == count ? 'g$quoting' : null,
+        createdAt: todayAt(19).subtract(Duration(minutes: count - i)),
+      ),
+  ],
+);
+
+/// Il messaggio (non la sua citazione) è sullo schermo.
+Finder shown(String text) => find.text(text).hitTestable();
+
+void main() {
+  setUpAll(() => initializeDateFormatting('it'));
+
+  group('andare a un messaggio', () {
+    testWidgets('toccando la citazione, anche se è molti schermi più su', (
+      tester,
+    ) async {
+      await startChat(tester, repo: longChat(48));
+      await openChannel(tester, 'Generale');
+      expect(find.text('Messaggio 1'), findsOneWidget); // la citazione
+      await tester.tap(find.text('Messaggio 1'));
+      await tester.pumpAndSettle();
+      expect(shown('Messaggio 1'), findsOneWidget);
+      expect(shown('Rispondo a quello'), findsNothing);
+      expect(find.byTooltip('Torna in fondo'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
+    testWidgets('di una pagina precedente: la carica e ci va', (tester) async {
+      await startChat(tester, repo: longChat(130, quoting: 20));
+      await openChannel(tester, 'Generale');
+      await tester.tap(find.text('Messaggio 20'));
+      await tester.pumpAndSettle();
+      expect(shown('Messaggio 20'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
+    testWidgets('troppo vecchio: si legge per intero in un foglio', (
+      tester,
+    ) async {
+      await startChat(tester, repo: longChat(300, quoting: 5));
+      await openChannel(tester, 'Generale');
+      await tester.tap(find.text('Messaggio 5'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Messaggio 5')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Luca Bianchi')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('dalla ricerca: il canale si apre su quel messaggio', (
+      tester,
+    ) async {
+      await startChat(tester, repo: longChat(130));
+      await openSearch(tester);
+      await searchFor(tester, 'Messaggio 33');
+      await tester.tap(
+        find.textContaining('Messaggio 33', findRichText: true).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ChannelPage), findsOneWidget);
+      expect(shown('Messaggio 33'), findsOneWidget);
+      expect(shown('Rispondo a quello'), findsNothing);
+    });
+
+    testWidgets('schermo largo: nel canale già aperto resta quello che si '
+        'scriveva', (tester) async {
+      await startChat(tester, repo: longChat(48));
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpAndSettle();
+      await goToPath(tester, '/chat/main');
+      await tester.enterText(find.byType(TextField), 'A metà');
+      await tester.tap(find.byTooltip('Cerca nei messaggi'));
+      await tester.pumpAndSettle();
+      await searchFor(tester, 'Messaggio 7');
+      await tester.tap(
+        find.textContaining('Messaggio 7', findRichText: true).last,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('Messaggio 7'), findsOneWidget);
+      expect(shown('Rispondo a quello'), findsNothing);
+      expect(find.text('A metà'), findsOneWidget);
+    });
+
+    testWidgets('eliminato o di una persona bloccata: lo si dice', (
+      tester,
+    ) async {
+      final repo = longChat(10);
+      await repo.setBlocked('p3', true);
+      final container = await startChat(tester, repo: repo);
+      final router = container.read(routerProvider);
+      unawaited(router.push('/chat/main?messaggio=mai-visto'));
+      await tester.pumpAndSettle();
+      expect(find.text('Il messaggio non c\'è più.'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      unawaited(router.push('/chat/main?messaggio=g3'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(
+        find.text('Il messaggio è di una persona che hai bloccato.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('toccando la foto o il nome di chi scrive si apre la sua carta; '
+      'tenendo premuto il nome resta il menu', (tester) async {
+    await startChat(tester);
+    await openChannel(tester, 'Generale');
+    await tester.tap(find.bySemanticsLabel('Carta di Luca Bianchi').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerCardPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Luca Bianchi').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerCardPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Luca Bianchi').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerCardPage), findsNothing);
+    expect(find.text('Rispondi'), findsOneWidget);
+  });
+
+  testWidgets('la foto si apre a tutto schermo: due tocchi la ingrandiscono, '
+      '"Chiudi" la chiude', (tester) async {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+    await startChat(
+      tester,
+      repo: DemoChatRepository(
+        messages: [
+          ChatMessage(
+            id: 'f1',
+            channelId: 'c-main',
+            authorId: 'p2',
+            localImage: png,
+            createdAt: todayAt(19),
+          ),
+        ],
+      ),
+    );
+    await openChannel(tester, 'Generale');
+    // Nei test la foto non si decodifica (è alta zero): il tocco si chiama a mano.
+    tester
+        .widget<GestureDetector>(
+          find
+              .ancestor(
+                of: find.byWidgetPredicate(
+                  (w) => w is Image && w.fit == BoxFit.cover,
+                ),
+                matching: find.byType(GestureDetector),
+              )
+              .first,
+        )
+        .onTap!();
+    await tester.pumpAndSettle();
+    final viewer = find.byType(InteractiveViewer);
+    // Grande quanto lo schermo, non quanto la foto: ingrandita si vede dappertutto.
+    expect(tester.getSize(viewer), const Size(360, 780));
+    double scale() => tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+    Future<void> doubleTap() async {
+      await tester.tapAt(const Offset(100, 300));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(const Offset(100, 300));
+      await tester.pumpAndSettle();
+    }
+
+    await doubleTap();
+    expect(scale(), 2.5);
+    await doubleTap();
+    expect(scale(), 1);
+    await tester.tap(find.byTooltip('Chiudi la foto'));
+    await tester.pumpAndSettle();
+    expect(viewer, findsNothing);
+  });
+
+  group('vocali', () {
+    late FakeAudioPlayer player;
+    late MemoryFlags flags;
+
+    Future<ProviderContainer> listen(WidgetTester tester) async {
+      player = FakeAudioPlayer();
+      final container = await startChat(
+        tester,
+        overrides: [
+          voiceAudioPlayerFactoryProvider.overrideWithValue(() => player),
+          chatAudioUrlProvider.overrideWith(
+            (ref, _) => 'https://chat/voce.m4a',
+          ),
+          localFlagsProvider.overrideWithValue(flags),
+        ],
+      );
+      await openChannel(tester, 'Generale');
+      await tester.tap(find.byTooltip('Ascolta il vocale'));
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    setUp(() => flags = MemoryFlags());
+
+    testWidgets('1x, 1,5x, 2x: la velocità scelta resta sul telefono', (
+      tester,
+    ) async {
+      await listen(tester);
+      expect(find.text('1x'), findsOneWidget);
+      await tester.tap(find.text('1x'));
+      await tester.pumpAndSettle();
+      expect(find.text('1,5x'), findsOneWidget);
+      expect(player.speed, 1.5);
+      await tester.tap(find.text('1,5x'));
+      await tester.pumpAndSettle();
+      expect(find.text('2x'), findsOneWidget);
+      expect(player.speed, 2);
+
+      // Al prossimo avvio il vocale parte già così.
+      await tester.pumpWidget(const SizedBox());
+      await listen(tester);
+      expect(find.text('2x'), findsOneWidget);
+      expect(player.speed, 2);
+      await tester.tap(find.text('2x'));
+      await tester.pumpAndSettle();
+      expect(player.speed, 1);
+    });
+
+    testWidgets('toccando l\'onda si salta in quel punto; con il lettore di '
+        'schermo cinque secondi alla volta', (tester) async {
+      final handle = tester.ensureSemantics();
+      final container = await listen(tester);
+      final track = find.bySemanticsLabel('Punto del vocale');
+      await tester.tapAt(tester.getCenter(track));
+      await tester.pumpAndSettle();
+      expect(player.sought, const Duration(seconds: 6));
+      expect(
+        container.read(voicePlayerProvider).position,
+        const Duration(seconds: 6),
+      );
+      expect(find.text('0:06'), findsOneWidget);
+      final node = tester.getSemantics(track);
+      expect(node.value, '0:06 di 0:12');
+      node.owner!.performAction(node.id, SemanticsAction.decrease);
+      await tester.pumpAndSettle();
+      expect(player.sought, const Duration(seconds: 1));
+      handle.dispose();
+    });
+  });
+}

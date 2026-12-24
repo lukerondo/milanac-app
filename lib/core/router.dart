@@ -173,6 +173,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final page = ChannelPage(
             slug: state.pathParameters['slug']!,
             openVoice: state.uri.queryParameters['stanza'] == '1',
+            messageId: state.uri.queryParameters['messaggio'],
           );
           final name = state.name ?? state.path;
           final arguments = <String, String>{

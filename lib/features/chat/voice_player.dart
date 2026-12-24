@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../core/audio_focus.dart';
+import '../../core/local_flags.dart';
 
 /// Stato della riproduzione dei vocali: un solo messaggio alla volta.
 class VoiceState {
@@ -24,13 +25,6 @@ class VoiceState {
   final Duration position;
   final Duration? duration;
 
-  /// Avanzamento 0..1 del messaggio caricato.
-  double get progress {
-    final d = duration;
-    if (d == null || d.inMilliseconds == 0) return 0;
-    return (position.inMilliseconds / d.inMilliseconds).clamp(0, 1).toDouble();
-  }
-
   VoiceState copyWith({
     String? playingId,
     bool? loading,
@@ -45,6 +39,36 @@ class VoiceState {
     duration: duration ?? this.duration,
   );
 }
+
+/// La velocità dei vocali: si sceglie una volta, vale per tutti e resta sul telefono.
+class VoiceSpeed extends Notifier<double> {
+  static const _all = [1.0, 1.5, 2.0];
+  static const _key = 'vocali_velocita';
+
+  @override
+  double build() {
+    _load();
+    return 1;
+  }
+
+  Future<void> _load() async {
+    final saved = await ref.read(localFlagsProvider).getString(_key);
+    final speed = double.tryParse(saved ?? '');
+    if (ref.mounted && _all.contains(speed)) state = speed!;
+  }
+
+  /// La velocità seguente; dopo l'ultima si torna a quella normale.
+  void next() {
+    state = _all[(_all.indexOf(state) + 1) % _all.length];
+    unawaited(ref.read(localFlagsProvider).setString(_key, '$state'));
+  }
+}
+
+final voiceSpeedProvider = NotifierProvider<VoiceSpeed, double>(VoiceSpeed.new);
+
+/// "1x", "1,5x", "2x".
+String formatSpeed(double speed) =>
+    '${speed == speed.toInt() ? speed.toInt() : '$speed'.replaceFirst('.', ',')}x';
 
 /// Crea il lettore dei vocali (nei test se ne usa uno finto).
 final voiceAudioPlayerFactoryProvider = Provider<AudioPlayer Function()>(
@@ -72,6 +96,7 @@ class VoicePlayer extends Notifier<VoiceState> {
         unawaited(p.pause());
       }
     });
+    ref.listen(voiceSpeedProvider, (_, speed) => _player?.setSpeed(speed));
     ref.onDispose(() {
       for (final s in _subs) {
         s.cancel();
@@ -89,6 +114,8 @@ class VoicePlayer extends Notifier<VoiceState> {
     final existing = _player;
     if (existing != null) return existing;
     final p = ref.read(voiceAudioPlayerFactoryProvider)();
+    final speed = ref.read(voiceSpeedProvider);
+    if (speed != 1) unawaited(p.setSpeed(speed));
     _subs
       ..add(
         p.positionStream.listen((pos) => state = state.copyWith(position: pos)),
@@ -175,6 +202,13 @@ class VoicePlayer extends Notifier<VoiceState> {
     if (superseded()) return;
     state = state.copyWith(loading: false);
     _play(p);
+  }
+
+  /// Salta a [to] nel vocale che si sta ascoltando (in pausa resta in pausa).
+  Future<void> seek(Duration to) async {
+    if (state.playingId == null || state.loading) return;
+    state = state.copyWith(position: to);
+    await _player?.seek(to);
   }
 
   Future<void> stop() async {
