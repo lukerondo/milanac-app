@@ -355,7 +355,11 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
           _Artwork(club: s.isClub),
           const SizedBox(height: 16),
           if (s.source == SoundtrackSource.none && !s.hasTrack) ...[
-            const Text('Nessuna musica', style: title),
+            const Text(
+              'Nessuna musica',
+              textAlign: TextAlign.center,
+              style: title,
+            ),
             const SizedBox(height: 6),
             const Text(
               'Rimetti la colonna sonora del club, le nostre canzoni '
@@ -386,7 +390,11 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
               label: const Text('Scegli il file audio'),
             ),
           ] else if (!s.hasTrack && s.downloadFailed) ...[
-            const Text(ClubTrack.title, style: title),
+            const Text(
+              ClubTrack.title,
+              textAlign: TextAlign.center,
+              style: title,
+            ),
             const SizedBox(height: 6),
             const Text(
               'La colonna sonora del club non si è scaricata. Controlla la '
@@ -402,7 +410,11 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
               label: const Text('Riprova'),
             ),
           ] else if (!s.hasTrack) ...[
-            const Text(ClubTrack.title, style: title),
+            const Text(
+              ClubTrack.title,
+              textAlign: TextAlign.center,
+              style: title,
+            ),
             const SizedBox(height: 2),
             Text(
               s.download == null
