@@ -12,8 +12,9 @@ void main() {
   testWidgets('Formazione non pubblicata: il campo con le carte coperte, il '
       'testo sotto e non sopra i giocatori', (tester) async {
     await startAppAt(tester, todayAt(17));
-    tester.view.physicalSize = const Size(320 * 3, 640 * 3);
     await goToPath(tester, '/formazione');
+    tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+    await tester.pumpAndSettle();
     final pitch = find.descendant(
       of: find.byType(EmptyPitch),
       matching: find.byType(AspectRatio),

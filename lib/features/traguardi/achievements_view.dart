@@ -129,23 +129,10 @@ class AchievementsGrid extends ConsumerWidget {
         const SizedBox(height: 10),
         AppCard(
           padding: const EdgeInsets.all(8),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // Con il testo grande due per riga: i nomi non si spezzano.
-              final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-              final perRow = large
-                  ? 2
-                  : (box.maxWidth / 110).floor().clamp(3, 6);
-              return Wrap(
-                children: [
-                  for (final a in sortedForShow(list))
-                    SizedBox(
-                      width: (box.maxWidth / perRow).floorToDouble(),
-                      child: _Medal(progress: a),
-                    ),
-                ],
-              );
-            },
+          child: MedalGrid(
+            children: [
+              for (final a in sortedForShow(list)) _Medal(progress: a),
+            ],
           ),
         ),
       ],

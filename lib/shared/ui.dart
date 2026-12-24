@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -44,13 +46,43 @@ class SectionLabel extends StatelessWidget {
       ),
     );
     if (trailing == null) return label;
-    return Row(
-      children: [
-        Expanded(child: label),
-        trailing!,
-      ],
+    // Su un telefono stretto o con il testo grande quello che sta a destra va sotto,
+    // invece di schiacciare il titolo.
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: 8,
+      overflowSpacing: 4,
+      children: [label, trailing!],
     );
   }
+}
+
+/// Medaglie e trofei uno accanto all'altro: tre per riga sui telefoni, fino a sei dove c'è
+/// posto, due quando con il testo grande i nomi si spezzerebbero.
+class MedalGrid extends StatelessWidget {
+  const MedalGrid({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // Lo spazio che serve alla parola più lunga ("settimana") in grassetto.
+      final word = MediaQuery.textScalerOf(context).scale(74);
+      final perRow = math.max(
+        2,
+        math.min(
+          (box.maxWidth / 110).floor().clamp(3, 6),
+          (box.maxWidth / word).floor(),
+        ),
+      );
+      return Wrap(
+        children: [
+          for (final c in children)
+            SizedBox(width: (box.maxWidth / perRow).floorToDouble(), child: c),
+        ],
+      );
+    },
+  );
 }
 
 /// Card del tema: superficie con bordo sottile; [important] = bordo oro

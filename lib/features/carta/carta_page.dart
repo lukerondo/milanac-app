@@ -265,6 +265,7 @@ class _PlayerCardViewState extends ConsumerState<PlayerCardView> {
                       _back
                           ? 'Tocca la carta per tornare al davanti'
                           : 'Tocca la carta per girarla',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14,
                         color: AppPalette.dark.textMuted,
@@ -604,34 +605,43 @@ class _InfoCard extends StatelessWidget {
       if (member.motto != null && member.motto!.trim().isNotEmpty)
         ('Motto', member.motto!.trim()),
     ];
+    // Con il testo grande il valore va sotto: di fianco si spezzerebbe a metà parola.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    Widget row(String label, String value) {
+      final name = Text(
+        label,
+        style: TextStyle(fontSize: 15, color: p.textMuted),
+      );
+      final data = Text(
+        value,
+        textAlign: large ? null : TextAlign.right,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      );
+      return large
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, data],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                name,
+                const SizedBox(width: 12),
+                Expanded(child: data),
+              ],
+            );
+    }
+
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (i, (label, value)) in rows.indexed) ...[
             if (i > 0) const Divider(),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(fontSize: 15, color: p.textMuted),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      value,
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              child: row(label, value),
             ),
           ],
         ],

@@ -278,6 +278,8 @@ class _CountCard extends StatelessWidget {
       children: [
         Text(
           '$count',
+          // Già grande: con il testo ingrandito toglierebbe il posto alle parole.
+          textScaler: TextScaler.noScaling,
           style: const TextStyle(
             fontFamily: sportFont,
             fontSize: 64,
@@ -291,14 +293,17 @@ class _CountCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                count == 1 ? 'TROFEO' : 'TROFEI',
-                style: const TextStyle(
-                  fontFamily: sportFont,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.2,
-                  color: CardColors.goldText,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  count == 1 ? 'TROFEO' : 'TROFEI',
+                  style: const TextStyle(
+                    fontFamily: sportFont,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.2,
+                    color: CardColors.goldText,
+                  ),
                 ),
               ),
               Text(
