@@ -92,7 +92,8 @@ Chi si registra scegliendo "Faccio parte del Direttivo" deve inserire la **passw
 Nel database c'è solo il suo hash (`app_config`, chiave `direttivo_password_hash`).
 
 > **Cambiala subito.** La password iniziale impostata dalla migrazione `0016` è scritta nella
-> storia del repository (pubblico): chiunque la conosca può registrarsi come Direttivo.
+> storia del repository (pubblico): chiunque la conosca può chiedere di entrare nel Direttivo.
+> Dalla migrazione `0052` qualcuno del Direttivo lo deve accettare, ma cambiala lo stesso.
 
 - Dall'app (serve la password attuale): Impostazioni → Account → *Password del Direttivo*.
 - Dall'SQL Editor di Supabase (anche senza conoscere quella attuale):
@@ -146,7 +147,8 @@ Sulle carte il giocatore compare senza lo sfondo della sua foto. Il ritaglio lo 
 **Ritagli** (`tools/ritaglio_foto/ritaglia.py`), con lo stesso secret `SUPABASE_SECRET_KEY`
 delle notizie: non c'è altro da configurare.
 
-- Parte da solo ogni 15 minuti. Se non ci sono foto nuove finisce in pochi secondi; se ce ne
+- Parte da solo ogni 15 minuti, solo per chi è già stato accettato nel club.
+  Se non ci sono foto nuove finisce in pochi secondi; se ce ne
   sono le ritaglia (una ventina di secondi a foto, al massimo 20 per esecuzione) e salva il
   risultato accanto alla foto, nel bucket `avatars` (`profiles.avatar_cutout_path`).
 - Nel frattempo, e per le foto che non si riescono a ritagliare bene (nessuna persona

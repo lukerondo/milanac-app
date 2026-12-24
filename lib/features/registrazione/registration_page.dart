@@ -662,8 +662,8 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     ),
     const SizedBox(height: 8),
     const _Help(
-      'Per togliere lo sfondo la foto passa per qualche secondo da un server esterno, che '
-      'non la conserva.',
+      'Quando entri nel club, per togliere lo sfondo la foto passa per qualche secondo da un '
+      'server esterno, che non la conserva.',
     ),
   ]);
 
