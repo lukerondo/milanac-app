@@ -14,6 +14,7 @@ class VoiceState {
     this.playing = false,
     this.position = Duration.zero,
     this.duration,
+    this.finished,
   });
 
   /// Messaggio nel lettore (in riproduzione, in pausa o ancora in arrivo).
@@ -24,6 +25,9 @@ class VoiceState {
   final bool playing;
   final Duration position;
   final Duration? duration;
+
+  /// Il vocale appena arrivato in fondo (solo in quel momento: [copyWith] lo toglie).
+  final String? finished;
 
   VoiceState copyWith({
     String? playingId,
@@ -128,7 +132,12 @@ class VoicePlayer extends Notifier<VoiceState> {
             if (completed) {
               p.pause();
               p.seek(Duration.zero);
-              state = state.copyWith(playing: false, position: Duration.zero);
+              final id = state.playingId;
+              state = VoiceState(
+                playingId: id,
+                duration: state.duration,
+                finished: id,
+              );
             } else {
               state = state.copyWith(playing: s.playing);
             }

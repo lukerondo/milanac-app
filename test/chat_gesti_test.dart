@@ -6,6 +6,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/auth/profile.dart';
+import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/local_flags.dart';
 import 'package:milanac/core/router.dart';
 import 'package:milanac/features/carta/carta_page.dart';
@@ -138,6 +140,94 @@ void main() {
     });
   });
 
+  testWidgets(
+    'trascinando un messaggio verso destra si risponde; un trascinamento '
+    'corto non fa niente',
+    (tester) async {
+      await startChat(tester);
+      await openChannel(tester, 'Generale');
+      final message = find.text('Ci sono 💪');
+      await tester.drag(message, const Offset(50, 0));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Annulla risposta'), findsNothing);
+      final before = tester.getTopLeft(message);
+      await tester.drag(message, const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Rispondi a Luca Bianchi'), findsOneWidget);
+      // Si può scrivere subito.
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+      // Lasciato il dito, il messaggio torna al suo posto.
+      expect(tester.getTopLeft(message.first).dx, before.dx);
+    },
+  );
+
+  testWidgets(
+    'in Comunicazioni, dove scrive solo il Direttivo, non si risponde '
+    'nemmeno trascinando',
+    (tester) async {
+      await startChat(
+        tester,
+        repo: DemoChatRepository(
+          messages: [
+            ChatMessage(
+              id: 'a1',
+              channelId: 'c-comunicazioni',
+              authorId: 'p2',
+              body: 'Domani si gioca',
+              createdAt: todayAt(19),
+            ),
+          ],
+        ),
+        overrides: [
+          profileProvider.overrideWith(
+            (ref) => Stream<Profile?>.value(
+              const Profile(
+                id: 'demo',
+                displayName: 'Demo Giocatore',
+                role: ClubRole.giocatore,
+                registrationCompleted: true,
+              ),
+            ),
+          ),
+        ],
+      );
+      await openChannel(tester, 'Comunicazioni');
+      await tester.drag(find.text('Domani si gioca'), const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Annulla risposta'), findsNothing);
+    },
+  );
+
+  testWidgets('quello che si stava scrivendo si ritrova tornando nel canale', (
+    tester,
+  ) async {
+    await startChat(tester);
+    await openChannel(tester, 'Generale');
+    await tester.enterText(find.byType(TextField), 'Arrivo alle');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
+    await openChannel(tester, 'MILANAC');
+    expect(find.text('Arrivo alle'), findsNothing);
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
+    await openChannel(tester, 'Generale');
+    expect(find.text('Arrivo alle'), findsOneWidget);
+    // Inviato, non torna più.
+    await tester.tap(find.byTooltip('Invia'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
+    await openChannel(tester, 'Generale');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+  });
+
   testWidgets('toccando la foto o il nome di chi scrive si apre la sua carta; '
       'tenendo premuto il nome resta il menu', (tester) async {
     await startChat(tester);
@@ -262,6 +352,57 @@ void main() {
       await tester.tap(find.text('2x'));
       await tester.pumpAndSettle();
       expect(player.speed, 1);
+    });
+
+    testWidgets('finito un vocale parte quello subito dopo, e poi basta', (
+      tester,
+    ) async {
+      player = FakeAudioPlayer();
+      ChatMessage voice(String id, int minute, {String? body}) => ChatMessage(
+        id: id,
+        channelId: 'c-main',
+        authorId: 'p2',
+        body: body,
+        audioPath: body == null ? '$id.m4a' : null,
+        durationS: body == null ? 5 : null,
+        createdAt: todayAt(19).add(Duration(minutes: minute)),
+      );
+      final container = await startChat(
+        tester,
+        repo: DemoChatRepository(
+          messages: [
+            voice('v1', 0),
+            voice('v2', 1),
+            voice('t', 2, body: 'Sentiti?'),
+            voice('v3', 3),
+          ],
+        ),
+        overrides: [
+          voiceAudioPlayerFactoryProvider.overrideWithValue(() => player),
+          chatAudioUrlProvider.overrideWith(
+            (ref, path) => 'https://chat/$path',
+          ),
+          localFlagsProvider.overrideWithValue(flags),
+        ],
+      );
+      await openChannel(tester, 'Generale');
+      VoiceState now() => container.read(voicePlayerProvider);
+      await tester.tap(find.byTooltip('Ascolta il vocale').last);
+      await tester.pumpAndSettle();
+      expect(now().playingId, 'v1');
+      // In pausa e ripreso: non è finito.
+      await tester.tap(find.byTooltip('Metti in pausa'));
+      await tester.pumpAndSettle();
+      expect((now().playingId, now().playing), ('v1', false));
+
+      player.finishPlaying();
+      await tester.pumpAndSettle();
+      expect((now().playingId, now().playing), ('v2', true));
+      // Dopo c'è un testo: il vocale più avanti non parte.
+      player.finishPlaying();
+      await tester.pumpAndSettle();
+      expect((now().playingId, now().playing), ('v2', false));
+      expect(player.loaded, ['https://chat/v1.m4a', 'https://chat/v2.m4a']);
     });
 
     testWidgets('toccando l\'onda si salta in quel punto; con il lettore di '

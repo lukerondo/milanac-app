@@ -535,6 +535,13 @@ final blockedMembersProvider = FutureProvider<Set<String>>((ref) async {
   return ref.watch(chatRepositoryProvider).blockedMembers();
 });
 
+/// Quello che si stava scrivendo in ogni canale (id del canale → testo): uscendo dalla
+/// conversazione non si perde. Resta in memoria, di chi è collegato.
+final chatDraftsProvider = Provider<Map<String, String>>((ref) {
+  ref.watch(currentUserIdProvider);
+  return {};
+});
+
 /// Link firmato di una foto: resta in memoria finché serve (scorrendo la chat non si
 /// riscarica) ma si rinnova prima delle 6 ore di validità.
 final chatImageUrlProvider = FutureProvider.autoDispose.family<String, String>((

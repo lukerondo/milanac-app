@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
@@ -219,7 +220,10 @@ class _ChannelView extends ConsumerStatefulWidget {
 }
 
 class _ChannelViewState extends ConsumerState<_ChannelView> {
-  final _text = TextEditingController();
+  /// Riparte da quello che si stava scrivendo l'ultima volta.
+  late final _text = TextEditingController(
+    text: ref.read(chatDraftsProvider)[_channel.id],
+  );
   final _scroll = ScrollController();
   final _inputFocus = FocusNode(debugLabel: 'chat-messaggio');
 
@@ -237,7 +241,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
   late final AudioFocus _audioFocus;
   Uint8List? _image;
   ChatMessage? _replyTo;
-  bool _hasText = false;
+  late bool _hasText = _text.text.trim().isNotEmpty;
   bool _showJump = false;
   DateTime? _readUpTo;
 
@@ -291,6 +295,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
     widget.emojiOpen.addListener(_emojiChanged);
     PushService.instance.shouldShowInApp = _pushFilter;
     _text.addListener(() {
+      ref.read(chatDraftsProvider)[_channel.id] = _text.text;
       final has = _text.text.trim().isNotEmpty;
       if (has != _hasText) setState(() => _hasText = has);
     });
@@ -445,6 +450,13 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
 
   static const _maxMessageLength = 2000;
 
+  /// Risponde a [m]: si comincia subito a scrivere.
+  void _reply(ChatMessage m) {
+    setState(() => _replyTo = m);
+    if (_emojiOpen && !_onDesktop) widget.emojiOpen.value = false;
+    _inputFocus.requestFocus();
+  }
+
   /// Reagisce a [m] con [emoji] (null: toglie la propria reazione).
   Future<void> _react(ChatMessage m, String? emoji) async {
     Haptics.tap();
@@ -554,6 +566,19 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       );
     }
     return false;
+  }
+
+  /// Finito un vocale parte da solo quello subito dopo, se anche quello è un vocale.
+  void _playNext(String finished) {
+    final messages = ref.read(messagesProvider(_channel.id)).value?.messages;
+    final blocked = ref.read(blockedMembersProvider).value ?? const <String>{};
+    // Dal più recente al più vecchio: quello dopo viene prima.
+    final next = messages
+        ?.takeWhile((m) => m.id != finished)
+        .where((m) => !m.hiddenFor(blocked))
+        .lastOrNull;
+    if (next == null || next.audioPath == null || next.isReplay) return;
+    _toggleVoice(context, ref, next);
   }
 
   void _showWhole(ChatMessage message) => showModalBottomSheet<void>(
@@ -858,6 +883,9 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         _finishRecording(send: false);
       }
     });
+    ref.listen(voicePlayerProvider.select((s) => s.finished), (_, finished) {
+      if (finished != null) _playNext(finished);
+    });
     // Il messaggio a cui si sta rispondendo è stato eliminato: via la citazione.
     ref.listen(messagesProvider(channel.id), (_, next) {
       final reply = _replyTo;
@@ -1135,9 +1163,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                             ),
                       canDelete:
                           !m.isLocal && (mine || (me?.isDirettivo ?? false)),
-                      onReply: canWrite
-                          ? () => setState(() => _replyTo = m)
-                          : null,
+                      onReply: canWrite ? () => _reply(m) : null,
                       onDelete: () => _confirmDelete(m),
                       // Di un altro, e con l'account: chi l'ha cancellato non si
                       // può né segnalare né bloccare.
@@ -1165,13 +1191,16 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                       onDiscard: () =>
                           ref.read(provider.notifier).discard(m.id),
                     );
+              final swipe = canWrite && !m.isSystem && !m.isLocal
+                  ? _SwipeToReply(onReply: () => _reply(m), child: row)
+                  : row;
               return Column(
                 children: [
                   if (newDay) _DaySeparator(m.createdAt),
                   if (i == firstNew) const _NewMessagesSeparator(),
                   target?.id == m.id
-                      ? _Flash(key: target!.key, child: row)
-                      : row,
+                      ? _Flash(key: target!.key, child: swipe)
+                      : swipe,
                 ],
               );
             },
@@ -2606,6 +2635,74 @@ class _Quote extends ConsumerWidget {
   }
 }
 
+/// Trascinando un messaggio verso destra si risponde, come nelle altre chat: segue il
+/// dito e, quando basta, una vibrazione leggera dice che si può lasciare.
+class _SwipeToReply extends StatefulWidget {
+  const _SwipeToReply({required this.onReply, required this.child});
+  final VoidCallback onReply;
+  final Widget child;
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply> {
+  static const _enough = 56.0;
+  static const _most = 72.0;
+  double _moved = 0;
+  bool _dragging = false;
+
+  void _move(DragUpdateDetails d) {
+    final before = _moved;
+    setState(() {
+      _dragging = true;
+      _moved = (_moved + d.delta.dx).clamp(0.0, _most);
+    });
+    if (before < _enough && _moved >= _enough) Haptics.tap();
+  }
+
+  void _release({bool reply = false}) {
+    setState(() {
+      _dragging = false;
+      _moved = 0;
+    });
+    if (reply) widget.onReply();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    // Con il mouse c'è il menu del tasto destro; con il lettore di schermo quello della
+    // pressione lunga.
+    supportedDevices: const {PointerDeviceKind.touch},
+    excludeFromSemantics: true,
+    onHorizontalDragUpdate: _move,
+    onHorizontalDragEnd: (_) => _release(reply: _moved >= _enough),
+    onHorizontalDragCancel: _release,
+    child: Stack(
+      children: [
+        if (_moved > 0)
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Opacity(
+                opacity: math.min(1, _moved / _enough),
+                child: Icon(Icons.reply_rounded, color: context.pal.accentText),
+              ),
+            ),
+          ),
+        AnimatedContainer(
+          duration: _dragging || MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          transform: Matrix4.translationValues(_moved, 0, 0),
+          child: widget.child,
+        ),
+      ],
+    ),
+  );
+}
+
 /// Lampo d'oro sul messaggio a cui si è appena arrivati.
 class _Flash extends StatelessWidget {
   const _Flash({super.key, required this.child});
@@ -2876,40 +2973,44 @@ class _ExpiredChip extends StatelessWidget {
   }
 }
 
+/// Ascolta il vocale di [message], lo mette in pausa o lo riprende.
+Future<void> _toggleVoice(
+  BuildContext context,
+  WidgetRef ref,
+  ChatMessage message,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final player = ref.read(voicePlayerProvider.notifier);
+  void notice(String text) =>
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+  final path = message.audioPath;
+  if (path == null && message.isLocal) {
+    notice('Il vocale si ascolta appena è inviato.');
+    return;
+  }
+  try {
+    // Il link firmato serve solo per caricare il vocale, e resta in memoria: pausa e
+    // ripresa di quello già nel lettore non lo chiedono (vanno anche senza rete).
+    await player.toggle(message.id, () async {
+      final url = path == null
+          ? ''
+          : await ref.read(chatAudioUrlProvider(path).future);
+      if (url.isEmpty) {
+        throw const AppError('Vocale non disponibile nella demo.');
+      }
+      return url;
+    });
+  } catch (e) {
+    // Il lettore è tornato libero: toccando di nuovo si riprova.
+    notice(friendlyError(e, action: 'Vocale non disponibile'));
+  }
+}
+
 /// Messaggio vocale: ascolta/pausa, forma d'onda (oro fin dove si è ascoltato) e
 /// durata.
 class _VoiceBubble extends ConsumerWidget {
   const _VoiceBubble({required this.message});
   final ChatMessage message;
-
-  Future<void> _toggle(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final player = ref.read(voicePlayerProvider.notifier);
-    void notice(String text) =>
-        messenger.showSnackBar(SnackBar(content: Text(text)));
-    final path = message.audioPath;
-    if (path == null && message.isLocal) {
-      notice('Il vocale si ascolta appena è inviato.');
-      return;
-    }
-    try {
-      // Il link firmato serve solo per caricare il vocale, e resta in memoria:
-      // pausa e ripresa di quello già nel lettore non lo chiedono (vanno anche
-      // senza rete).
-      await player.toggle(message.id, () async {
-        final url = path == null
-            ? ''
-            : await ref.read(chatAudioUrlProvider(path).future);
-        if (url.isEmpty) {
-          throw const AppError('Vocale non disponibile nella demo.');
-        }
-        return url;
-      });
-    } catch (e) {
-      // Il lettore è tornato libero: toccando di nuovo si riprova.
-      notice(friendlyError(e, action: 'Vocale non disponibile'));
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2951,7 +3052,7 @@ class _VoiceBubble extends ConsumerWidget {
               fixedSize: const Size(40, 40),
               padding: EdgeInsets.zero,
             ),
-            onPressed: () => _toggle(context, ref),
+            onPressed: () => _toggleVoice(context, ref, message),
             icon: loading
                 ? SizedBox(
                     width: 18,

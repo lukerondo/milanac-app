@@ -120,6 +120,10 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
 
   void finishLoad() => _loading?.complete();
 
+  /// Il vocale arriva in fondo.
+  void finishPlaying() =>
+      _states.add(PlayerState(true, ProcessingState.completed));
+
   void _interrupt() {
     final loading = _loading;
     _loading = null;
