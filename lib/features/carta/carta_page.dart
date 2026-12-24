@@ -23,6 +23,7 @@ import '../albo_doro/won_trophies.dart';
 import '../carte/carte_speciali_page.dart' show openSpecialCards;
 import '../carte/special_cards_repository.dart';
 import '../foto/photo_upload.dart';
+import '../moderazione/report_sheet.dart' show MemberSafetyMenu;
 import '../presenze/attendance_repository.dart';
 import '../risultati/matches_repository.dart';
 import '../risultati/result_ui.dart';
@@ -88,6 +89,7 @@ class PlayerCardPage extends StatelessWidget {
     appBar: AppBar(
       backgroundColor: MilanacColors.black,
       title: const Text('CARTA GIOCATORE'),
+      actions: [MemberSafetyMenu(memberId: memberId)],
       flexibleSpace: const Align(
         alignment: Alignment.topCenter,
         child: GoldRule(),

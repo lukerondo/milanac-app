@@ -11,6 +11,7 @@ import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../formazione/formation_repository.dart';
+import '../moderazione/moderation_repository.dart' show openReportsProvider;
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
 import '../presenze/evening.dart';
@@ -23,6 +24,7 @@ import '../rosa/rosa_repository.dart';
 class DirettivoTodo {
   const DirettivoTodo({
     this.requests = 0,
+    this.reports = 0,
     this.missing,
     this.noEvening = false,
     this.paused = false,
@@ -33,6 +35,9 @@ class DirettivoTodo {
 
   /// Chi ha chiesto di entrare e aspetta una risposta.
   final int requests;
+
+  /// Messaggi e persone segnalati, da decidere.
+  final int reports;
 
   /// Chi non ha ancora risposto per stasera (null = dati non arrivati).
   final int? missing;
@@ -55,6 +60,7 @@ class DirettivoTodo {
   /// Quante voci hanno qualcosa da fare.
   int get open => [
     requests,
+    reports,
     missing ?? 0,
     toPublish ?? 0,
     proposals,
@@ -69,6 +75,8 @@ class DirettivoTodo {
         requests == 1
             ? "1 richiesta d'ingresso"
             : "$requests richieste d'ingresso",
+      if (reports > 0)
+        reports == 1 ? '1 segnalazione' : '$reports segnalazioni',
       if (holiday != null) '${holiday!.name}: si gioca?',
       if ((missing ?? 0) > 0) '$missing senza risposta',
       if ((toPublish ?? 0) > 0)
@@ -87,6 +95,7 @@ class DirettivoTodo {
   bool operator ==(Object other) =>
       other is DirettivoTodo &&
       other.requests == requests &&
+      other.reports == reports &&
       other.missing == missing &&
       other.noEvening == noEvening &&
       other.paused == paused &&
@@ -97,6 +106,7 @@ class DirettivoTodo {
   @override
   int get hashCode => Object.hash(
     requests,
+    reports,
     missing,
     noEvening,
     paused,
@@ -139,6 +149,7 @@ final direttivoTodoProvider = Provider<DirettivoTodo>((ref) {
   };
   return DirettivoTodo(
     requests: ref.watch(entryRequestsProvider),
+    reports: ref.watch(openReportsProvider),
     // Finché i dati non arrivano i numeri restano vuoti (non "tutti senza risposta").
     missing: all == null || attendance == null
         ? null

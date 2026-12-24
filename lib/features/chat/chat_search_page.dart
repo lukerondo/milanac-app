@@ -18,8 +18,8 @@ import 'chat_widgets.dart';
 class ChatSearchButton extends StatelessWidget {
   const ChatSearchButton({super.key, this.onOpen});
 
-  /// Schermi larghi: la ricerca si chiude e il canale scelto si apre accanto
-  /// all'elenco. Senza, la conversazione si apre sopra la ricerca.
+  /// Schermi larghi: la ricerca si chiude e il messaggio scelto (il suo indirizzo) si
+  /// apre accanto all'elenco. Senza, la conversazione si apre sopra la ricerca.
   final ValueChanged<String>? onOpen;
 
   @override
@@ -28,14 +28,14 @@ class ChatSearchButton extends StatelessWidget {
     icon: const Icon(Icons.search_rounded, size: 22),
     onPressed: () async {
       final open = onOpen;
-      final slug = await showChatSearch(context, pick: open != null);
-      if (slug != null) open?.call(slug);
+      final path = await showChatSearch(context, pick: open != null);
+      if (path != null) open?.call(path);
     },
   );
 }
 
 /// Apre la ricerca nei messaggi a schermo intero, sopra le schede. Con [pick] il
-/// messaggio scelto chiude la ricerca e restituisce lo slug del suo canale.
+/// messaggio scelto chiude la ricerca e restituisce il suo indirizzo.
 Future<String?> showChatSearch(BuildContext context, {bool pick = false}) =>
     Navigator.of(context, rootNavigator: true).push<String>(
       MaterialPageRoute(
@@ -45,11 +45,11 @@ Future<String?> showChatSearch(BuildContext context, {bool pick = false}) =>
     );
 
 /// Ricerca nei messaggi dei canali che si vedono: canale, autore, data e il testo
-/// con la parola evidenziata; un tocco apre il canale.
+/// con la parola evidenziata; un tocco apre il canale su quel messaggio.
 class ChatSearchPage extends ConsumerStatefulWidget {
   const ChatSearchPage({super.key, this.pick = false});
 
-  /// Il canale scelto non si apre qui sopra: lo riceve chi ha aperto la ricerca.
+  /// Il messaggio scelto non si apre qui sopra: lo riceve chi ha aperto la ricerca.
   final bool pick;
 
   @override
@@ -161,16 +161,18 @@ class _ChatSearchPageState extends ConsumerState<ChatSearchPage> {
         : id == me
         ? 'Tu'
         : members[id] ?? 'Ex membro';
+    final blocked = ref.watch(blockedMembersProvider).value ?? const <String>{};
     final provider = chatSearchProvider(q);
     return AsyncView<List<ChatMessage>>(
       value: ref.watch(provider),
       onRetry: () => ref.invalidate(provider),
       action: 'Ricerca non riuscita',
       data: (found) {
-        // Solo i canali che si vedono (le regole del database fanno già così).
+        // Solo i canali che si vedono (le regole del database fanno già così) e niente
+        // di chi è bloccato.
         final shown = [
           for (final m in found)
-            if (channels.containsKey(m.channelId)) m,
+            if (channels.containsKey(m.channelId) && !m.hiddenFor(blocked)) m,
         ];
         if (shown.isEmpty) {
           return _SearchNote(
@@ -230,10 +232,9 @@ class _SearchResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final path = '/chat/${channel.slug}?messaggio=${message.id}';
     return InkWell(
-      onTap: () => pick
-          ? Navigator.of(context).pop(channel.slug)
-          : context.push('/chat/${channel.slug}'),
+      onTap: () => pick ? Navigator.of(context).pop(path) : context.push(path),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(

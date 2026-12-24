@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../core/audio_focus.dart';
+import '../../core/local_flags.dart';
 
 /// Stato della riproduzione dei vocali: un solo messaggio alla volta.
 class VoiceState {
@@ -13,6 +14,7 @@ class VoiceState {
     this.playing = false,
     this.position = Duration.zero,
     this.duration,
+    this.finished,
   });
 
   /// Messaggio nel lettore (in riproduzione, in pausa o ancora in arrivo).
@@ -24,12 +26,8 @@ class VoiceState {
   final Duration position;
   final Duration? duration;
 
-  /// Avanzamento 0..1 del messaggio caricato.
-  double get progress {
-    final d = duration;
-    if (d == null || d.inMilliseconds == 0) return 0;
-    return (position.inMilliseconds / d.inMilliseconds).clamp(0, 1).toDouble();
-  }
+  /// Il vocale appena arrivato in fondo (solo in quel momento: [copyWith] lo toglie).
+  final String? finished;
 
   VoiceState copyWith({
     String? playingId,
@@ -45,6 +43,36 @@ class VoiceState {
     duration: duration ?? this.duration,
   );
 }
+
+/// La velocità dei vocali: si sceglie una volta, vale per tutti e resta sul telefono.
+class VoiceSpeed extends Notifier<double> {
+  static const _all = [1.0, 1.5, 2.0];
+  static const _key = 'vocali_velocita';
+
+  @override
+  double build() {
+    _load();
+    return 1;
+  }
+
+  Future<void> _load() async {
+    final saved = await ref.read(localFlagsProvider).getString(_key);
+    final speed = double.tryParse(saved ?? '');
+    if (ref.mounted && _all.contains(speed)) state = speed!;
+  }
+
+  /// La velocità seguente; dopo l'ultima si torna a quella normale.
+  void next() {
+    state = _all[(_all.indexOf(state) + 1) % _all.length];
+    unawaited(ref.read(localFlagsProvider).setString(_key, '$state'));
+  }
+}
+
+final voiceSpeedProvider = NotifierProvider<VoiceSpeed, double>(VoiceSpeed.new);
+
+/// "1x", "1,5x", "2x".
+String formatSpeed(double speed) =>
+    '${speed == speed.toInt() ? speed.toInt() : '$speed'.replaceFirst('.', ',')}x';
 
 /// Crea il lettore dei vocali (nei test se ne usa uno finto).
 final voiceAudioPlayerFactoryProvider = Provider<AudioPlayer Function()>(
@@ -72,6 +100,7 @@ class VoicePlayer extends Notifier<VoiceState> {
         unawaited(p.pause());
       }
     });
+    ref.listen(voiceSpeedProvider, (_, speed) => _player?.setSpeed(speed));
     ref.onDispose(() {
       for (final s in _subs) {
         s.cancel();
@@ -89,6 +118,8 @@ class VoicePlayer extends Notifier<VoiceState> {
     final existing = _player;
     if (existing != null) return existing;
     final p = ref.read(voiceAudioPlayerFactoryProvider)();
+    final speed = ref.read(voiceSpeedProvider);
+    if (speed != 1) unawaited(p.setSpeed(speed));
     _subs
       ..add(
         p.positionStream.listen((pos) => state = state.copyWith(position: pos)),
@@ -98,17 +129,25 @@ class VoicePlayer extends Notifier<VoiceState> {
         p.playerStateStream.listen(
           (s) {
             final completed = s.processingState == ProcessingState.completed;
-            if (completed) {
+            final playing = s.playing && !completed;
+            final stopped = _wasPlaying && !playing;
+            _wasPlaying = playing;
+            if (!completed) {
+              state = state.copyWith(playing: s.playing);
+            } else if (!state.loading) {
               p.pause();
               p.seek(Duration.zero);
-              state = state.copyWith(playing: false, position: Duration.zero);
-            } else {
-              state = state.copyWith(playing: s.playing);
+              // just_audio dice "finito" ancora una volta, dopo la pausa: conta solo
+              // la prima, altrimenti si salterebbe un vocale.
+              state = VoiceState(
+                playingId: state.playingId,
+                duration: state.duration,
+                finished: stopped ? state.playingId : null,
+              );
             }
-            // Finito o in pausa (anche dal sistema): l'audio dell'app torna libero.
-            final playing = s.playing && !completed;
-            if (_wasPlaying && !playing) _focus.release(AudioUse.vocale);
-            _wasPlaying = playing;
+            // Finito o in pausa (anche dal sistema): l'audio dell'app torna libero, se
+            // non sta già arrivando un altro vocale.
+            if (stopped && !state.loading) _focus.release(AudioUse.vocale);
           },
           // Riproduzione interrotta da un errore: si torna da capo (non mentre
           // arriva un altro vocale: l'errore sarebbe del caricamento superato).
@@ -175,6 +214,13 @@ class VoicePlayer extends Notifier<VoiceState> {
     if (superseded()) return;
     state = state.copyWith(loading: false);
     _play(p);
+  }
+
+  /// Salta a [to] nel vocale che si sta ascoltando (in pausa resta in pausa).
+  Future<void> seek(Duration to) async {
+    if (state.playingId == null || state.loading) return;
+    state = state.copyWith(position: to);
+    await _player?.seek(to);
   }
 
   Future<void> stop() async {

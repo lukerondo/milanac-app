@@ -11,6 +11,7 @@ import 'package:milanac/features/impostazioni/impostazioni_page.dart';
 import 'package:milanac/shared/sections.dart';
 import 'package:milanac/shared/ui.dart';
 
+import 'chat_test.dart' show openChannel, startChat;
 import 'home_test.dart' show italyAt, startAppAt;
 
 /// Testi misurati con i caratteri veri, su un telefono stretto (360 dp).
@@ -94,6 +95,61 @@ void main() {
       for (final scale in [1.0, 1.3, 2.0]) {
         await check(scale);
       }
+    },
+  );
+
+  testWidgets(
+    'Chat: la riga di scrittura resta bassa anche a 320 dp, con i tasti '
+    'da 48, e mentre si scrive il testo ha più posto',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      await startChat(tester);
+      await openChannel(tester, 'Generale');
+      final field = find.byType(TextField);
+      Finder button(String tooltip) => find.ancestor(
+        of: find.byTooltip(tooltip),
+        matching: find.byType(IconButton),
+      );
+      final photo = button('Aggiungi una foto');
+      final poll = button('Crea un sondaggio');
+      for (final (width, text) in [
+        (390, 1.0),
+        (360, 1.0),
+        (320, 1.0),
+        (320, 1.3),
+      ]) {
+        tester.view.physicalSize = Size(width * 3, 2340);
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        // Una riga sola: con l'invito che andava a capo era alta 70.
+        expect(
+          tester.getSize(field).height,
+          lessThan(55),
+          reason: '$width, $text',
+        );
+        for (final b in [photo, poll, button('Emoji')]) {
+          expect(tester.getSize(b), const Size(48, 48));
+        }
+      }
+      // Il lettore di schermo dice il nome del campo una volta sola.
+      expect(find.bySemanticsLabel('Messaggio'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.enterText(field, 'Ci sono');
+      await tester.pumpAndSettle();
+      expect(poll, findsNothing);
+      expect(photo, findsOneWidget);
+      // Prima erano 142.
+      expect(
+        tester.getSize(find.byType(EditableText)).width,
+        greaterThanOrEqualTo(170),
+      );
+      await tester.enterText(field, '');
+      await tester.pumpAndSettle();
+      expect(poll, findsOneWidget);
+      handle.dispose();
     },
   );
 

@@ -239,6 +239,7 @@ void main() {
     test('Sala Direttivo solo per il Direttivo; le porte superate tornano alla Home', () {
       expect(gate('/direttivo'), '/');
       expect(gate('/direttivo/stasera'), '/');
+      expect(gate('/direttivo/segnalazioni'), '/');
       expect(gate('/rosa'), isNull);
       expect(gate('/login'), goHome);
       expect(gate('/registrazione'), goHome);
