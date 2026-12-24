@@ -17,6 +17,7 @@ import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../carte/special_cards_repository.dart';
+import '../carte/week_strip.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../news/news_item.dart';
 import '../news/news_page.dart';
@@ -55,6 +56,7 @@ class HomePage extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: NextMatchCard(),
       ),
+      WeekStrip(),
       Padding(
         padding: EdgeInsets.symmetric(horizontal: 16),
         child: LastResultCard(),

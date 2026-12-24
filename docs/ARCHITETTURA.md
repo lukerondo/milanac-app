@@ -164,6 +164,8 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    devono essere in party come da regolamento, e dieci minuti prima per la lobby, o
    "spenti" con il link alle impostazioni) e, per il Direttivo, *Chiama* la squadra in
    lobby; la partita di stasera non si ripete in "Prossima partita".
+   Nei due giorni dopo l'assegnazione c'è la striscia **Carte della settimana**
+   (`carte/week_strip.dart`), con la propria per prima; poi restano solo nel Club.
 3. **Barra in basso a cinque schede** (sempre visibile, ognuna ricorda dove eri rimasto):
    - *Home* · *Presenze* · *Partite* (Calendario, Risultati, Tornei; da qui Formazione e
      dettaglio partita) · *Chat* (con i non letti sull'icona) · *Club* (Rosa, Carte speciali,
@@ -217,9 +219,11 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    Per ogni partita il Direttivo allega media in **due modi**:
    - **Link** (YouTube, Twitch, Instagram, TikTok…) → riprodotto/aperto nell'app
    - **Clip caricata**: video **max 15 secondi** (tagliato nell'app) o foto, compressi prima dell'upload
-8. **Albo d'oro** – stagioni a schede (es. 2025/26, 2026/27), targa con il numero di trofei ed
-   elenco dei trofei caricati dal Direttivo (foto o sagoma disegnata); tocco su un trofeo →
-   dettaglio (competizione, data, finale, foto).
+8. **Albo d'oro** – stagioni a schede (es. 2025/26, 2026/27), targa con il numero di trofei e
+   i trofei caricati dal Direttivo (foto o disegno) in piedi sui ripiani, lo stesso mobile
+   della bacheca delle carte (`shared/shelf.dart`); tocco su un trofeo → dettaglio
+   (competizione, data, finale, foto). Una stagione senza trofei mostra le sagome di quelli
+   da vincere e, al Direttivo, il pulsante per aggiungere il primo.
 9. **Regolamento & Storia** – una pagina con due schede, testo formattato modificabile dal Direttivo
    (grassetto con `**testo**`, organigramma a elenco anche sotto la Storia).
 10. **Presenze** – settimana a colpo d'occhio (e mese intero): oggi in oro, un puntino per ogni evento. Per il
