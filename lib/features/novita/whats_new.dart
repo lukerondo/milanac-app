@@ -22,6 +22,8 @@ const _icons = {
   'stadio': Icons.stadium_rounded,
   'presenze': Icons.how_to_reg_rounded,
   'classifica': Icons.leaderboard_rounded,
+  'chat': Icons.forum_rounded,
+  'formazione': Icons.groups_rounded,
   'pausa': Icons.pause_circle_rounded,
 };
 

@@ -557,6 +557,7 @@ class NextMatchCard extends ConsumerWidget {
                   child: TextButton(
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       foregroundColor: HeroText.accent,
                       textStyle: const TextStyle(
                         fontFamily: bodyFont,
@@ -591,6 +592,8 @@ final _posterAnswer = FilledButton.styleFrom(
 
 final _posterButton = OutlinedButton.styleFrom(
   minimumSize: const Size(0, 44),
+  // Stretti ai lati: su un telefono piccolo la parola deve starci intera.
+  padding: const EdgeInsets.symmetric(horizontal: 6),
   foregroundColor: HeroText.primary,
   backgroundColor: MilanacColors.black.withValues(alpha: .35),
   side: BorderSide(color: MilanacColors.ivory.withValues(alpha: .55)),
@@ -704,7 +707,7 @@ class LastResultCard extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       'ULTIMO RISULTATO · ${round.toUpperCase()}',
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: posterLabel,
                     ),

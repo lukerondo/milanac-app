@@ -46,37 +46,47 @@ class Fixture extends StatelessWidget {
   final Widget middle;
 
   @override
-  Widget build(BuildContext context) {
-    Widget side(FixtureSide s) => Expanded(
-      child: Column(
-        children: [
-          s.crest,
-          const SizedBox(height: 8),
-          _SideName(s.name.toUpperCase()),
-        ],
-      ),
-    );
+  Widget build(BuildContext context) => Semantics(
     // Una voce sola per il lettore di schermo: gli stemmi sono solo un disegno.
-    return Semantics(
-      label: '${home.name} contro ${away.name}',
-      excludeSemantics: true,
-      child: Row(
-        children: [
-          side(home),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: middle,
-          ),
-          side(away),
-        ],
-      ),
-    );
-  }
+    label: '${home.name} contro ${away.name}',
+    excludeSemantics: true,
+    // Gli stemmi su una riga e i nomi sotto: restano allineati anche se un nome va a capo
+    // e l'altro no.
+    child: Table(
+      columnWidths: const {1: IntrinsicColumnWidth()},
+      children: [
+        TableRow(
+          children: [
+            _middle(Center(child: home.crest)),
+            _middle(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: middle,
+              ),
+            ),
+            _middle(Center(child: away.crest)),
+          ],
+        ),
+        TableRow(
+          children: [
+            _SideName(home.name.toUpperCase()),
+            const SizedBox.shrink(),
+            _SideName(away.name.toUpperCase()),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  static Widget _middle(Widget child) => TableCell(
+    verticalAlignment: TableCellVerticalAlignment.middle,
+    child: child,
+  );
 }
 
 /// Il nome sotto lo stemma: va a capo tra le parole, mai in mezzo. Se una parola non ci sta
 /// (schermo stretto, testo ingrandito) rimpicciolisce quanto basta, ma la riga resta alta
-/// uguale: i due nomi stanno sempre alla stessa altezza.
+/// uguale.
 class _SideName extends StatelessWidget {
   const _SideName(this.name);
   final String name;
@@ -92,18 +102,21 @@ class _SideName extends StatelessWidget {
       )..layout();
       final fit = box.maxWidth / (word.width + 1);
       word.dispose();
-      return Text(
-        name,
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: fit < 1
-            ? posterName.apply(
-                fontSizeFactor: fit,
-                letterSpacingFactor: fit,
-                heightFactor: 1 / fit,
-              )
-            : posterName,
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          name,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: fit < 1
+              ? posterName.apply(
+                  fontSizeFactor: fit,
+                  letterSpacingFactor: fit,
+                  heightFactor: 1 / fit,
+                )
+              : posterName,
+        ),
       );
     },
   );

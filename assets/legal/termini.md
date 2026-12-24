@@ -8,7 +8,7 @@ MILANAC Pro Club è un club amatoriale: un gruppo di amici che gioca a calcio on
 
 ## Chi può entrare
 - Devi avere almeno 14 anni.
-- Chiunque può iscriversi. Nel club si entra quando un membro del Direttivo accetta la richiesta: può anche dire di no.
+- Chiunque può iscriversi; a volte il Direttivo chiede anche la password del club. Nel club si entra quando un membro del Direttivo accetta la richiesta: può anche dire di no.
 - L'account è solo tuo: non prestarlo e non dire a nessuno la tua password.
 
 ## Come ci si comporta

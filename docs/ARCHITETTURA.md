@@ -12,8 +12,8 @@ con un unico codice.
 | Database, login, file, permessi | **Supabase** (piano Free) | 0 € |
 | Raccolta notizie | **GitHub Actions** (job programmato ogni 3h) | 0 € |
 | Notifiche push | **Firebase Cloud Messaging** (solo FCM) | 0 € |
-| Sito web | Flutter Web su **GitHub Pages** | 0 € |
-| Build iOS | **Codemagic** free / GitHub Actions macOS | 0 € |
+| Sito e app nel browser | `sito/` e Flutter Web su **Vercel** (progetto `milanacproclub`), pubblicati a mano a ogni versione | 0 € |
+| Build iOS | GitHub Actions macOS: link diretto (`iphone.yml`) e TestFlight (`testflight.yml`) | 0 € |
 | App per Mac (di prova) | Flutter macOS, `.dmg` firmato ad-hoc dal workflow **Mac** (release `mac-di-prova`); niente notifiche push | 0 € |
 | Account store | Google Play + Apple Developer | già pagati |
 
@@ -458,7 +458,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     nessuna; se il server non risponde si entra lo stesso; vedi `docs/SETUP_SUPABASE.md`).
     **"Cosa c'è di nuovo"** una volta dopo ogni aggiornamento, mai alla prima apertura né da una
     notifica: i testi stanno in `assets/novita.json` e si riscrivono a ogni versione (un test lo
-    ricorda).
+    ricorda). **"C'è una versione nuova"** (`UpdateCard`, in Home e in Impostazioni) solo per chi ha
+    l'APK del link: si confronta con il `versione.json` accanto all'APK. L'APK sa di essere quello
+    del link perché è compilato con `APK_DI_PROVA`: le app dei negozi e di TestFlight si
+    aggiornano da sole.
 18. **Carte speciali** – al posto dei voti. Dal dettaglio di una partita con risultato il
     Direttivo sceglie un premiato per reparto (POR, DIF, CEN, ATT) per la **carta nero/oro
     della settimana**, con bonus da +1 a +5 sull'overall; la **blu elettrico** (+5) arriva da
@@ -487,11 +490,16 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     speciale che si somma), con vibrazioni a tempo; a carta ferma la carta è viva. Parte alla
     prima apertura dopo l'approvazione, quando l'overall sale e quando arriva una carta
     speciale (con i suoi colori); rivedibile dalla carta.
-21. **Sala Direttivo** – contatori (senza risposta stasera, formazioni da pubblicare, video
-    proposti, minuti voce del mese su 10.000) e azioni: presenze di stasera (chi manca si segna con
-    un tocco, correzioni anche dopo le 18:30, "Sollecita chi manca" e il messaggio per il gruppo), formazioni,
-    nuovo evento, avviso a tutti (in Comunicazioni), nuovo risultato, rosa e squadre,
-    Mondo Proclub, chat del Direttivo, contatti social. *Segnalazioni*
+21. **Sala Direttivo** – in cima **Stasera** (`control_room.dart`): la serata delle due squadre,
+    quanto manca alle 18:30, i quattro numeri (ci sono, in ritardo, assenti, senza risposta) e i
+    volti di chi c'è; un tocco apre le presenze di stasera (chi manca si segna con un tocco,
+    correzioni anche dopo le 18:30, "Sollecita chi manca" e il messaggio per il gruppo). Nei
+    giorni di riposo o di pausa dice quando si torna in campo. Poi **Da fare oggi**: prima quello
+    che aspetta, chiamato per nome ("Formazione del FUTURO da pubblicare"); le voci a zero restano
+    in fondo, spente, e quando non manca niente "Tutto a posto per stasera". Sotto la **Gestione** a
+    riquadri: nuovo evento, nuovo risultato, avviso a tutti (in Comunicazioni), pause del club, rosa
+    e squadre, moderazione, regolamento e storia, contatti social. In fondo i minuti voce del mese
+    (su 10.000), che salgono sopra la gestione quando stanno per finire. *Segnalazioni*
     (`/direttivo/segnalazioni`, anche in "Da fare oggi" se ce ne sono di aperte): che cosa, di
     chi, quando, il motivo e chi l'ha segnalato, con *Elimina il messaggio*, *Sospendi* e
     *Archivia*; dalla stessa pagina si scrivono le parole non ammesse in chat.
@@ -801,7 +809,7 @@ la testata e il link, la descrizione rimanda all'articolo originale.
 | 5 GB traffico/mese | ~1.000 visualizzazioni clip/mese | cache locale dei video, preferire i link per video lunghi |
 | pausa dopo 7 gg inattivi | app ferma | job notizie ogni 3h la tiene attiva |
 | Agora Free: 10.000 minuti-partecipante/mese | 4 persone per un'ora = 240 minuti | contatore nella Sala Direttivo, stanze chiuse da sole quando vuote |
-| Peso dell'APK (Agora porta circa 75 MB di librerie native per architettura) | APK arm64 ≈ 70 MB, universale ≈ 180 MB | le estensioni facoltative di Agora (video, lip sync, effetti) restano fuori (`packaging.jniLibs.excludes`), l'APK universale non include x86, sul Play Store l'app bundle manda solo la parte del telefono |
+| Peso dell'APK (Agora porta circa 75 MB di librerie native per architettura, non compresse) | `MILANAC.apk`, per tutti i telefoni, 78,5 MB; solo arm64 70,5 MB (il limite del club è 80) | le estensioni facoltative di Agora (video, lip sync, effetti) restano fuori (`packaging.jniLibs.excludes`), l'APK universale non include x86, sul Play Store l'app bundle manda solo la parte del telefono |
 
 ## 8. Struttura del codice
 
@@ -816,10 +824,29 @@ milanac-app/
                tattiche/ lavagna/ voce/ musica/ traguardi/ walkout/ foto/ direttivo/
                impostazioni/ profilo/ club/ partite/ moderazione/
   assets/      video/intro.mp4 (720p), images/ (stemma), fonts/ (Oswald, Barlow)
-  supabase/    migrations/ (schema + RLS), seed.sql
-  tools/news_fetcher/   script raccolta notizie
-  .github/workflows/    news.yml, build-android.yml, build-ios.yml, web-pages.yml
+  supabase/    migrations/ (schema + RLS), functions/ (notify, voice-token)
+  sito/        il sito del club; `tools/web/build_vercel.sh` ci aggiunge l'app in /app
+  tools/       db/ (prove delle migrazioni, copia e ripristino), news_fetcher/, ritaglio_foto/,
+               ios/, mac/, web/, flutter/, numero_build.sh, video/, scene/, carte/
 ```
+
+| Workflow | Quando | Cosa fa |
+|---|---|---|
+| `ci.yml` | a ogni push e PR | analisi, prove, database di prova; da `main` compila gli APK e li mette nella release `apk-di-prova` con `versione.json` |
+| `database.yml` | push su `main` con migrazioni nuove | le applica al database vero |
+| `functions.yml` | push su `main` con funzioni cambiate, o a mano | pubblica `notify` e `voice-token` |
+| `iphone.yml`, `mac.yml` | push su `main`, o a mano (`macos-15-intel` se GitHub non ha Mac Apple Silicon liberi) | `.ipa` per gli iPhone registrati e `.dmg`, nelle release `iphone-di-prova` e `mac-di-prova` |
+| `testflight.yml`, `release-android.yml` | solo a mano | TestFlight e l'App Bundle per Google Play |
+| `news.yml`, `ritagli.yml` | a orario | notizie e ritaglio delle foto |
+| `backup.yml`, `ripristino.yml`, `azzeramento.yml` | domenica, o a mano | copia cifrata, ritorno a una copia, ripartenza da zero |
+
+- **Numero di build** (`tools/numero_build.sh`): anno, giorno dell'anno, ore e minuti in UTC, uguale
+  per tutte le piattaforme. Cresce sempre: Android installa solo un numero più alto, quindi l'App
+  Bundle per Google Play va compilato dopo l'ultimo APK dato ai membri.
+- **Flutter corretto** (`tools/flutter/prepara.sh`): prima di compilare o provare, i workflow
+  applicano una correzione che nelle versioni pubblicate manca ancora (con un lettore di schermo
+  acceso l'app restava sulla pagina vecchia). Quando Flutter la contiene non fa niente: allora si
+  può togliere la cartella.
 
 ## 9. Roadmap
 

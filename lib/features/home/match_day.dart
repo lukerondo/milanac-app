@@ -369,10 +369,14 @@ class MatchDayExtras extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.pal;
-    final isDirettivo = ref.watch(profileProvider).value?.isDirettivo ?? false;
+    final me = ref.watch(profileProvider).value;
+    final isDirettivo = me?.isDirettivo ?? false;
     final today = italianDay(ref.watch(clockProvider)());
     final formation = ref.watch(formationProvider(team)).value;
     final published = formation != null && formation.isPublishedOn(today);
+    // Chi c'è la trova già in cima alla Home (HomeLineup).
+    final alreadyTold =
+        published && !absent && (me?.teams.contains(team) ?? false);
     final code = event.partyCode;
     Widget row({
       required IconData icon,
@@ -428,15 +432,18 @@ class MatchDayExtras extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 4),
-        row(
-          icon: Icons.groups_rounded,
-          text: published
-              ? 'Formazione ${formation.publishedModule ?? formation.module} '
-                    'pubblicata'
-              : 'La formazione non è ancora pubblicata',
-          onTap: () => context.go(formationPath(team)),
-          actions: [Icon(Icons.chevron_right_rounded, color: p.textSecondary)],
-        ),
+        if (!alreadyTold)
+          row(
+            icon: Icons.groups_rounded,
+            text: published
+                ? 'Formazione ${formation.publishedModule ?? formation.module} '
+                      'pubblicata'
+                : 'La formazione non è ancora pubblicata',
+            onTap: () => context.go(formationPath(team)),
+            actions: [
+              Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+            ],
+          ),
         row(
           icon: Icons.sports_esports_rounded,
           text: code != null

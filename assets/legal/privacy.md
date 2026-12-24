@@ -12,6 +12,7 @@ Il Direttivo del MILANAC Pro Club. Contatto: {{EMAIL}}
 - Profilo nel club, visibile ai membri: nome sulla carta, foto del profilo (quella che carichi tu dalla galleria, inquadrata sulla carta), motto, gamertag, squadra, ruolo nel club e in campo, numero di maglia, piattaforma di gioco e carta del giocatore (overall, statistiche e stile di gioco). Se li indichi nelle Impostazioni, anche città, nazionalità e piede preferito.
 - Presenze: le risposte per le serate (presente, in ritardo con la nota, assente) e il loro storico.
 - Chat: messaggi, foto e messaggi vocali, e i replay della lavagna tattica (voce e mosse). Foto e vocali si cancellano dopo 60 giorni (il messaggio resta, con "Allegato scaduto"), i replay dopo 3 giorni.
+- Segnalazioni: se segnali un messaggio o una persona, il Direttivo legge il motivo, la tua nota, il tuo nome e una copia del testo segnalato. Chi è segnalato non lo viene a sapere dall'app. Le persone che blocchi le vedi solo tu.
 - Stanza vocale: la voce passa in tempo reale dal servizio Agora e non viene registrata né conservata. Il server tiene solo chi è nella stanza, con il microfono acceso o spento, e per quanto tempo (per contare i minuti del mese).
 - Notifiche push: il codice del telefono per le notifiche (Firebase Cloud Messaging di Google), solo se le autorizzi. Uscendo dall'account il telefono smette di riceverle. Nella web app, se le attivi: l'indirizzo e le chiavi che il tuo browser crea per riceverle; si tolgono spegnendole o uscendo dall'account.
 - Contenuti del club pubblicati dal Direttivo: formazioni, risultati, foto e clip delle partite, carte speciali, trofei, eventi del calendario e regolamento (con la versione che hai accettato).
@@ -32,6 +33,7 @@ Non usiamo i dati per profilazione, pubblicità o statistiche di terze parti.
 - I dati del tuo account e del profilo: finché l'account è attivo.
 - Un'iscrizione lasciata a metà: dopo 30 giorni l'account si cancella da solo. Se hai chiesto di entrare e aspetti il Direttivo, la tua richiesta resta.
 - Foto e vocali della chat: 60 giorni. Replay della lavagna: 3 giorni. Notizie: 60 giorni.
+- Una segnalazione, con la copia del testo: finché la persona segnalata ha l'account. Se elimina l'account chi ha segnalato, sparisce il suo nome.
 - La voce della stanza vocale non viene mai registrata.
 - Copia di sicurezza: una volta a settimana copiamo i dati del club, senza foto né vocali, in un file cifrato che resta su GitHub per 90 giorni. La password per aprirlo ce l'ha solo chi gestisce l'app. Chi elimina l'account può restare in queste copie finché scadono.
 

@@ -1,26 +1,26 @@
 {
-  "versione": "1.1",
+  "versione": "1.2",
   "titolo": "Cosa c'è di nuovo",
   "righe": [
-    {
-      "icona": "stadio",
-      "titolo": "Una Home da stadio",
-      "testo": "In cima la tua carta, subito sotto la serata di stasera."
-    },
     {
       "icona": "presenze",
       "titolo": "Presenze con un tocco",
       "testo": "Rispondi dalla Home. E se dopo le 18:30 hai un imprevisto, c'è «Non vengo più»."
     },
     {
-      "icona": "classifica",
-      "titolo": "Chi segna di più?",
-      "testo": "La classifica dei marcatori è in Partite, sotto Risultati."
+      "icona": "formazione",
+      "titolo": "Sei titolare?",
+      "testo": "Appena esce la formazione, in cima alla Home leggi se giochi e in che ruolo."
     },
     {
-      "icona": "pausa",
-      "titolo": "Le pause del club",
-      "testo": "Quando si stacca lo vedi in Home e nel calendario. Niente presenze da segnare, niente promemoria."
+      "icona": "classifica",
+      "titolo": "I numeri della stagione",
+      "testo": "Marcatori, portieri e carte speciali: sono in Partite, sotto Risultati."
+    },
+    {
+      "icona": "chat",
+      "titolo": "Una chat più comoda",
+      "testo": "Trascina un messaggio per rispondere, ingrandisci le foto e ascolta i vocali più veloci."
     }
   ]
 }

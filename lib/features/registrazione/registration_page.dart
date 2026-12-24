@@ -634,7 +634,7 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     const _Legend(
       'La tua foto',
       text:
-          'Una foto vera dalla galleria: va sulla tua carta FUT, nella rosa e in '
+          'Una foto vera dalla galleria: va sulla tua carta, nella rosa e in '
           'chat. Inquadra viso e spalle. Puoi cambiarla quando vuoi dalle '
           'Impostazioni.',
     ),
