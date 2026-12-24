@@ -25,6 +25,7 @@ import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
 import '../presenze/evening.dart';
 import '../presenze/my_answer.dart';
+import '../presenze/squad_count.dart';
 import '../risultati/match.dart';
 import '../risultati/match_detail_page.dart';
 import '../risultati/matches_repository.dart';
@@ -152,7 +153,7 @@ class TonightCard extends ConsumerWidget {
                         m.role != ClubRole.pending &&
                         m.teams.contains(team))
                       m,
-                ];
+                ]..sort((a, b) => a.displayName.compareTo(b.displayName));
                 final tonight = {
                   for (final e in entries.where((e) => e.date == today))
                     e.playerId: e,
@@ -162,11 +163,13 @@ class TonightCard extends ConsumerWidget {
                   children: [
                     _Tonight(
                       me: me,
+                      team: team,
                       members: members,
                       tonight: tonight,
                       today: today,
                       now: now,
                       event: event,
+                      matchDay: matchDay,
                     ),
                     if (matchDay)
                       MatchDayExtras(
@@ -277,18 +280,22 @@ class _NoEvening extends StatelessWidget {
 class _Tonight extends StatelessWidget {
   const _Tonight({
     required this.me,
+    required this.team,
     required this.members,
     required this.tonight,
     required this.today,
     required this.now,
     required this.event,
+    required this.matchDay,
   });
   final Profile? me;
+  final Team team;
   final List<Member> members;
   final Map<String, AttendanceEntry> tonight;
   final DateTime today;
   final DateTime now;
   final ClubEvent event;
+  final bool matchDay;
 
   @override
   Widget build(BuildContext context) {
@@ -297,7 +304,6 @@ class _Tonight extends StatelessWidget {
     final mine = me == null ? null : tonight[me.id];
     final isMember = me != null && members.any((m) => m.id == me.id);
     final open = answersOpen(today, now);
-    final counts = DayCounts(members.map((m) => m.id), tonight);
 
     final status = !isMember
         ? null
@@ -307,11 +313,6 @@ class _Tonight extends StatelessWidget {
         : open
         ? 'Ci sei? Rispondi entro le $attendanceDeadlineLabel.'
         : 'Risposte chiuse alle $attendanceDeadlineLabel: chi non ha risposto risulta assente.';
-
-    TextSpan number(int n) => TextSpan(
-      text: '$n',
-      style: TextStyle(color: p.text, fontWeight: FontWeight.w700),
-    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -335,37 +336,25 @@ class _Tonight extends StatelessWidget {
           label: 'Apri le presenze',
           child: InkWell(
             onTap: () => context.go('/presenze'),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 15,
-                          ),
-                          children: [
-                            number(counts.present),
-                            const TextSpan(text: ' presenti · '),
-                            number(counts.late),
-                            const TextSpan(text: ' in ritardo · '),
-                            if (counts.absent > 0) ...[
-                              number(counts.absent),
-                              const TextSpan(text: ' assenti · '),
-                            ],
-                            number(counts.waiting),
-                            const TextSpan(text: ' senza risposta'),
-                          ],
-                        ),
-                      ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SquadCount(
+                      team: team,
+                      day: today,
+                      now: now,
+                      members: members,
+                      answers: tonight,
+                      myId: me?.id,
+                      small: true,
+                      faces: !matchDay,
                     ),
-                    Icon(Icons.chevron_right_rounded, color: p.textSecondary),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+                ],
               ),
             ),
           ),

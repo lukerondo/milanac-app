@@ -67,6 +67,8 @@ class AnswerStamp extends StatefulWidget {
   final String? detail;
   final VoidCallback onDone;
 
+  static const duration = Duration(milliseconds: 1500);
+
   @override
   State<AnswerStamp> createState() => _AnswerStampState();
 }
@@ -75,7 +77,7 @@ class _AnswerStampState extends State<AnswerStamp>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
+    duration: AnswerStamp.duration,
   );
 
   /// Il timbro cade (grande, poi a misura), resta un attimo e svanisce.

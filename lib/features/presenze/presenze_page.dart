@@ -26,6 +26,7 @@ import 'attendance_repository.dart';
 import 'attendance_ui.dart';
 import 'evening.dart';
 import 'my_answer.dart';
+import 'squad_count.dart';
 
 String _capitalized(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
@@ -789,6 +790,20 @@ class _DayView extends ConsumerWidget {
                       child: Text(
                         'Nessun giocatore in ${team.label}.',
                         style: TextStyle(color: p.textMuted, fontSize: 15),
+                      ),
+                    )
+                  else if (event != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
+                      child: SquadCount(
+                        // Un'altra squadra o un altro giorno: si riparte, senza maglie che entrano.
+                        key: ValueKey((team, day)),
+                        team: team,
+                        day: day,
+                        now: now,
+                        members: members,
+                        answers: ofDay,
+                        myId: me?.id,
                       ),
                     ),
                   for (final (title, status) in groups)
