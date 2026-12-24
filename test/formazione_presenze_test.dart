@@ -116,6 +116,23 @@ void main() {
     expect(find.text('4 Bianchi'), findsOneWidget);
   });
 
+  testWidgets('Chi gioca: il ruolo, poi chi è ancora libero, poi i più forti', (
+    tester,
+  ) async {
+    await openEditor(tester, everyone: true);
+    await tester.tap(find.text('4 Bianchi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Libera la posizione'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 Neri'));
+    await tester.pumpAndSettle();
+    double y(String name) => tester.getTopLeft(find.text(name)).dy;
+    // Il portiere; Bianchi (78), libero; Rossi (86) e il Direttivo (82), già in campo.
+    expect(y('Luca Bianchi'), greaterThan(y('Andrea Neri')));
+    expect(y('Marco Rossi'), greaterThan(y('Luca Bianchi')));
+    expect(y('Demo Direttivo'), greaterThan(y('Marco Rossi')));
+  });
+
   testWidgets('In campo e sotto: chi c\'è, chi manca e quanti sono', (
     tester,
   ) async {

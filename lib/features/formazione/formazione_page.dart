@@ -399,7 +399,11 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: Text(absent.isEmpty ? 'Pubblica' : 'Pubblica lo stesso'),
+            // Su una riga sola anche con lo schermo piccolo e le scritte grandi.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(absent.isEmpty ? 'Pubblica' : 'Pubblica lo stesso'),
+            ),
           ),
         ],
       ),
@@ -940,7 +944,7 @@ class _TonightRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final split = tonight.split(members);
-    if (split == null) return const SizedBox.shrink();
+    if (split == null || members.isEmpty) return const SizedBox.shrink();
     final late = split.here
         .where(
           (m) => tonight.answerOf(m.id)?.status == AttendanceStatus.ritardo,
@@ -1405,21 +1409,25 @@ Future<String?> _pickPlayer(
   required Formation formation,
   required TeamTonight tonight,
 }) {
-  // Prima chi gioca in quel ruolo, poi in quel reparto, poi i più forti.
+  // Chi è già in questo posto non si sposta.
+  bool moves(Member m) =>
+      m.id != current?.id && formation.players.containsValue(m.id);
+  // Prima chi gioca in quel ruolo, poi in quel reparto, poi gli altri; tra loro chi è ancora
+  // libero, poi i più forti.
   int distance(Member m) => m.fieldPosition == slot.label
       ? 0
       : repartoOf(m.fieldPosition) == repartoOf(slot.label)
       ? 1
       : 2;
   final sorted = List.of(members)
-    ..sort((a, b) {
-      final byRole = distance(a) - distance(b);
-      if (byRole != 0) return byRole;
-      final byOverall = (b.overall ?? 0) - (a.overall ?? 0);
-      return byOverall != 0
-          ? byOverall
-          : a.displayName.compareTo(b.displayName);
-    });
+    ..sort(
+      (a, b) => [
+        distance(a) - distance(b),
+        (moves(a) ? 1 : 0) - (moves(b) ? 1 : 0),
+        (b.overall ?? 0) - (a.overall ?? 0),
+        a.displayName.compareTo(b.displayName),
+      ].firstWhere((order) => order != 0, orElse: () => 0),
+    );
   final split = tonight.split(sorted);
   final groups = <(String?, AttendanceStatus?, List<Member>)>[
     if (split == null)
@@ -1447,9 +1455,7 @@ Future<String?> _pickPlayer(
           if (answer != null)
             if (attendanceDetail(answer) case final detail?)
               (detail, late ? p.warning : null),
-          // Chi è già in questo posto non si sposta.
-          if (formation.players.containsValue(m.id) && m.id != current?.id)
-            ('già in campo: verrà spostato', null),
+          if (moves(m)) ('già in campo: verrà spostato', null),
         ];
         return Text.rich(
           TextSpan(
