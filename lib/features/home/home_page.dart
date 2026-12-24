@@ -23,6 +23,7 @@ import '../news/news_page.dart';
 import '../news/news_repository.dart';
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
+import '../presenze/attendance_ui.dart' show statusIcon;
 import '../presenze/evening.dart';
 import '../presenze/my_answer.dart';
 import '../presenze/squad_count.dart';
@@ -34,6 +35,7 @@ import '../risultati/result_ui.dart' show ClubCrest;
 import '../risultati/versus.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'closing_pill.dart';
 import 'home_hero.dart';
 import 'match_day.dart';
 
@@ -106,6 +108,9 @@ class TonightCard extends ConsumerWidget {
     final team = event.team ?? mainTeam(myTeams);
     // Giorno di partita: la card diventa il Match Day.
     final matchDay = event.type.isMatch && event.id.isNotEmpty;
+    final answered = attendance.value?.any(
+      (e) => e.playerId == me?.id && e.date == today,
+    );
 
     void retry() {
       ref.invalidate(rosaProvider);
@@ -120,6 +125,7 @@ class TonightCard extends ConsumerWidget {
           SectionLabel(
             '${matchDay ? 'Match day' : 'Stasera'} · ${team.label}',
             gold: true,
+            trailing: answered == false ? ClosingPill(day: today) : null,
           ),
           const SizedBox(height: 2),
           if (matchDay) ...[
@@ -237,14 +243,7 @@ class _NoEvening extends StatelessWidget {
             button: true,
             label: 'Apri la prossima serata',
             child: InkWell(
-              onTap: () => context.go(
-                Uri(
-                  path: '/presenze',
-                  queryParameters: {
-                    'giorno': DateFormat('yyyy-MM-dd').format(next.day),
-                  },
-                ).toString(),
-              ),
+              onTap: () => context.go('/presenze?giorno=${dateKey(next.day)}'),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Padding(
@@ -414,6 +413,19 @@ class NextMatchCard extends ConsumerWidget {
         competition ??
         (event.type == EventType.torneo ? 'Torneo' : 'Amichevole');
     final opponent = headline.opponent;
+    final day = dayOnly(event.startsAt);
+    final answer = ref.watch(
+      attendanceProvider.select(
+        (entries) => entries.value
+            ?.where((e) => e.playerId == me?.id && e.date == day)
+            .firstOrNull,
+      ),
+    );
+    // Per oggi si risponde già qui sopra; per una partita troppo lontana non ancora.
+    final canTell =
+        me != null &&
+        day != dayOnly(now) &&
+        canAnswer(day, ref.watch(clockProvider)());
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: _PosterCard(
@@ -496,6 +508,23 @@ class NextMatchCard extends ConsumerWidget {
               style: const TextStyle(color: HeroText.secondary, fontSize: 15),
             ),
             const SizedBox(height: 12),
+            if (canTell) ...[
+              FilledButton.icon(
+                style: answer == null ? _posterGold : _posterAnswer,
+                onPressed: () => context.go('/presenze?giorno=${dateKey(day)}'),
+                icon: Icon(
+                  answer == null
+                      ? Icons.how_to_reg_rounded
+                      : statusIcon(answer.status),
+                ),
+                label: Text(
+                  answer == null
+                      ? 'Ci sei?'
+                      : 'La tua risposta: ${answer.status.label}',
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             Row(
               children: [
                 Expanded(
@@ -530,6 +559,18 @@ class NextMatchCard extends ConsumerWidget {
     );
   }
 }
+
+/// "Ci sei?": l'invito in oro; dopo la risposta resta la scelta, più discreta.
+final _posterGold = FilledButton.styleFrom(
+  minimumSize: const Size(0, 48),
+  foregroundColor: MilanacColors.ink,
+  backgroundColor: MilanacColors.gold,
+);
+final _posterAnswer = FilledButton.styleFrom(
+  minimumSize: const Size(0, 48),
+  foregroundColor: HeroText.primary,
+  backgroundColor: MilanacColors.ivory.withValues(alpha: .14),
+);
 
 final _posterButton = OutlinedButton.styleFrom(
   minimumSize: const Size(0, 44),

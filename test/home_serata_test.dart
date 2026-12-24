@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/router.dart';
+import 'package:milanac/features/home/closing_pill.dart';
+
+import 'helpers.dart';
+import 'home_test.dart' show italyAt, startAppAt;
+
+void main() {
+  setUpAll(() => initializeDateFormatting('it'));
+
+  test('quanto manca alla chiusura, in poche parole', () {
+    String closes(int h, int m, [int s = 0]) =>
+        closesIn(Duration(hours: h, minutes: m, seconds: s));
+    expect(closes(3, 0), 'Chiude tra 3 ore');
+    expect(closes(2, 5), 'Chiude tra 2 h 05');
+    expect(closes(1, 0), 'Chiude tra 1 ora');
+    expect(closes(0, 59, 30), 'Chiude tra 1 ora');
+    expect(closes(0, 5), 'Chiude tra 5 min');
+    expect(closes(0, 0, 10), 'Chiude tra 1 min');
+  });
+
+  testWidgets('"Chiude tra…" nelle ultime tre ore, finché non si risponde', (
+    tester,
+  ) async {
+    var now = italyAt(2026, 10, 12, 15, 29);
+    await startAppAt(tester, now, clock: () => now);
+    expect(find.textContaining('Chiude tra'), findsNothing);
+
+    // La Home resta aperta: la scritta arriva e scende da sola.
+    now = italyAt(2026, 10, 12, 17);
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('Chiude tra 1 h 30'), findsOneWidget);
+    now = italyAt(2026, 10, 12, 17, 1);
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('Chiude tra 1 h 29'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Presente'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chiude tra'), findsNothing);
+  });
+
+  testWidgets('dopo le 18:30 non c\'è più niente che chiude', (tester) async {
+    await startAppAt(tester, italyAt(2026, 10, 12, 18, 30));
+    expect(find.textContaining('Chiude tra'), findsNothing);
+  });
+
+  testWidgets('la prossima partita chiede "Ci sei?" e poi mostra la risposta', (
+    tester,
+  ) async {
+    // Lunedì 12: nella demo si gioca mercoledì 14.
+    final container = await startAppAt(tester, italyAt(2026, 10, 12, 12));
+    final button = find.text('Ci sei?');
+    await tester.scrollUntilVisible(
+      button,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(routerProvider)
+          .routeInformationProvider
+          .value
+          .uri
+          .toString(),
+      '/presenze?giorno=2026-10-14',
+    );
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Presente'));
+    await tester.pumpAndSettle();
+
+    await goToSection(tester, 'Home');
+    expect(button, findsNothing);
+    expect(
+      find.widgetWithText(FilledButton, 'La tua risposta: Presente'),
+      findsOneWidget,
+    );
+  });
+}
