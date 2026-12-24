@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/auth/private_data.dart' show isMissingTable;
+import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
 import '../../core/config.dart';
@@ -262,6 +263,12 @@ class DemoModerationRepository implements ModerationRepository {
         content: message?.summary ?? '',
       ),
     );
+    // Segnalato uno del Direttivo: in Sala l'avviso lo leggerebbe anche lui.
+    final direttivo = [
+      for (final m in await _ref.read(rosaRepositoryProvider).watchAll().first)
+        if (m.active && m.role == ClubRole.direttivo) m.id,
+    ];
+    if (direttivo.length > 1 && direttivo.contains(memberId)) return;
     final chat = _chat;
     if (chat is DemoChatRepository) {
       chat.receive(

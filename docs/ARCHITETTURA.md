@@ -703,7 +703,8 @@ messaggio nuovo nasce senza reazioni anche se chi lo manda le scrive nel meta.
 Segnalazioni e blocchi (migrazione `0051`, `lib/features/moderazione/`):
 `report_content(motivo, messaggio, membro, nota)` (al massimo 10 al giorno a testa; ripetere la
 stessa non dà errore) copia il testo e, la prima volta, scrive nella Sala Direttivo un messaggio
-automatico di tipo `report` senza nomi né contenuto; `resolve_report(segnalazione, azione)`
+automatico di tipo `report` senza nomi né contenuto (non se è segnalato uno del Direttivo e ce n'è
+un altro: lo leggerebbe anche lui, resta "Da fare oggi"); `resolve_report(segnalazione, azione)`
 chiude tutte quelle aperte sullo stesso messaggio ("sospendi" elimina anche il messaggio
 segnalato). Chi ha bloccato l'autore non riceve la notifica (`chatPushes` in `notify`) e non lo
 trova in `chat_overview()`; nella chat i messaggi li nasconde l'app (`hiddenFor`), quindi
@@ -761,7 +762,8 @@ Stanza vocale (migrazione `0020`): `voice_rooms` (una aperta per canale, `opened
 `closed_at`) e `voice_sessions` (ingressi con `agora_uid`, `heartbeat_at`, `muted`, `left_at`),
 lette in tempo reale dall'app e scritte solo dalle funzioni `open_voice_room` (crea o riusa la
 stanza, avvisa i membri del canale con l'evento `voice_room`), `join_voice_room`,
-`voice_heartbeat` (ogni minuto dall'app), `leave_voice_room` (chiude la stanza se è vuota) e
+`voice_heartbeat` (ogni minuto dall'app; a chi è stato sospeso risponde di no e l'app chiude la
+chiamata), `leave_voice_room` (chiude la stanza se è vuota) e
 `voice_minutes(mese)` (minuti-partecipante, per la Sala Direttivo). `voice_tick()` gira ogni
 minuto con pg_cron (`stanze-vocali`): segna uscito chi non dà segni di vita da 3 minuti e chiude
 le stanze rimaste vuote. L'audio non passa da Supabase: va su Agora (`agora_rtc_engine`, profilo
