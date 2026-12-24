@@ -178,19 +178,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     }
   }
 
-  Future<void> _setBrowserPush(bool on) async {
-    // Senza attese prima: il browser mostra la richiesta del permesso solo dentro al clic.
-    final notifications = ref.read(browserNotificationsProvider.notifier);
-    final change = on
-        ? notifications.turnOn()
-        : notifications.turnOff().then<String?>((_) => null);
-    setState(() => _browserBusy = true);
-    final error = await change;
-    if (!mounted) return;
-    setState(() => _browserBusy = false);
-    if (error != null) showAppMessage(error);
-  }
-
   /// Approvazione dei nuovi iscritti: spegnendola si entra con le sole password, anche nel
   /// Direttivo.
   Future<void> _setApproval(bool on) async {
@@ -231,6 +218,19 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     } catch (e) {
       if (mounted) _toast(friendlyRegistrationError(e));
     }
+  }
+
+  Future<void> _setBrowserPush(bool on) async {
+    // Senza attese prima: il browser mostra la richiesta del permesso solo dentro al clic.
+    final notifications = ref.read(browserNotificationsProvider.notifier);
+    final change = on
+        ? notifications.turnOn()
+        : notifications.turnOff().then<String?>((_) => null);
+    setState(() => _browserBusy = true);
+    final error = await change;
+    if (!mounted) return;
+    setState(() => _browserBusy = false);
+    if (error != null) showAppMessage(error);
   }
 
   @override

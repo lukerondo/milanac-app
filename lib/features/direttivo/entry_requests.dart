@@ -133,7 +133,10 @@ class _DirettivoRequestSheet extends StatefulWidget {
 
 class _DirettivoRequestSheetState extends State<_DirettivoRequestSheet> {
   /// La squadra se entra come giocatore: una sola, la prima che ha scelto.
-  late Team _team = Team.values.firstWhere(widget.member.teams.contains);
+  late Team _team = Team.values.firstWhere(
+    widget.member.teams.contains,
+    orElse: () => Team.milanac,
+  );
 
   @override
   Widget build(BuildContext context) {
