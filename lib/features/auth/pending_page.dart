@@ -1,21 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/push/device_tokens.dart';
 import '../../core/theme.dart';
 import '../../shared/ui.dart';
+import '../walkout/celebrations.dart';
 import 'gate_ui.dart';
 
-/// Account rimosso o sospeso dal Direttivo: non si entra finché non viene riattivato
-/// (Sala Direttivo → Rosa e squadre → Rimossi → Riattiva). Il profilo è ascoltato in
-/// tempo reale, quindi la pagina si sblocca da sola.
+/// Fuori dal club finché il Direttivo non decide:
+/// - richiesta d'ingresso fatta (regolamento accettato): si aspetta che un membro del
+///   Direttivo la accetti da Rosa e squadre;
+/// - account rimosso o sospeso: si aspetta che venga riattivato (Rosa e squadre →
+///   Rimossi → Riattiva).
+/// Il profilo è ascoltato in tempo reale, quindi la pagina si sblocca da sola.
 class PendingPage extends ConsumerWidget {
   const PendingPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Accettato mentre aspettava: la Home si apre sotto la copertura e parte il walkout
+    // con la sua carta, come per chi entra accettando il regolamento.
+    ref.listen<AsyncValue<Profile?>>(profileProvider, (prev, next) {
+      final before = prev?.value;
+      final now = next.value;
+      if (before != null &&
+          before.role == ClubRole.pending &&
+          (now?.isApproved ?? false)) {
+        ref.read(entranceProvider.notifier).begin();
+      }
+    });
     final profile = ref.watch(profileProvider).value;
+    final waiting = profile?.awaitingApproval ?? false;
     final p = context.pal;
     return Scaffold(
       body: SafeArea(
@@ -52,20 +69,35 @@ class PendingPage extends ConsumerWidget {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: p.dangerBg,
+                            color: waiting ? p.accentTint : p.dangerBg,
                             borderRadius: BorderRadius.circular(16),
+                            border: waiting
+                                ? Border.all(color: p.accentTintBorder)
+                                : null,
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.block_rounded, color: p.danger),
+                              Icon(
+                                waiting
+                                    ? Icons.hourglass_top_rounded
+                                    : Icons.block_rounded,
+                                color: waiting ? p.accentText : p.danger,
+                              ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  'Il tuo account è stato rimosso o sospeso dal '
-                                  'Direttivo. Chiedi a un membro del Direttivo di '
-                                  'riattivarlo da Rosa e squadre: appena lo fa, '
-                                  'questa pagina si sblocca da sola.',
+                                  waiting
+                                      ? 'Richiesta inviata. Un membro del '
+                                            'Direttivo deve accettare il tuo '
+                                            'ingresso nel club: appena lo fa, '
+                                            'questa pagina si sblocca da sola e '
+                                            'parte la tua carta.'
+                                      : 'Il tuo account è stato rimosso o '
+                                            'sospeso dal Direttivo. Chiedi a un '
+                                            'membro del Direttivo di riattivarlo '
+                                            'da Rosa e squadre: appena lo fa, '
+                                            'questa pagina si sblocca da sola.',
                                   style: TextStyle(
                                     color: p.text,
                                     fontSize: 15,
@@ -76,6 +108,14 @@ class PendingPage extends ConsumerWidget {
                             ],
                           ),
                         ),
+                        if (waiting) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Se ci mette troppo, scrivi a qualcuno del Direttivo.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.textMuted, fontSize: 14),
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         OutlinedButton.icon(
                           onPressed: () => logout(ref),

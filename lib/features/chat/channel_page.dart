@@ -1599,6 +1599,8 @@ class _SystemMessage extends StatelessWidget {
       'formation' => Icons.sports_soccer_rounded,
       'special_cards' => Icons.military_tech_rounded,
       'new_member' => Icons.person_add_alt_1_rounded,
+      'results_reminder' => Icons.scoreboard_rounded,
+      'join_request' => Icons.how_to_reg_rounded,
       _ => Icons.info_rounded,
     };
     // Pagine dentro le schede, mentre la conversazione sta sopra: ci si va con go
@@ -1608,6 +1610,10 @@ class _SystemMessage extends StatelessWidget {
       'formation' => formationPath(Team.parse(message.meta['team'])),
       'special_cards' => '/carte-speciali',
       'new_member' => '/rosa',
+      // Promemoria del lunedì e del mercoledì: dritti ai risultati.
+      'results_reminder' => '/partite?scheda=risultati',
+      // Richiesta d'ingresso: dove si accetta o si rifiuta.
+      'join_request' => '/direttivo/rosa',
       _ => null,
     };
     return Padding(

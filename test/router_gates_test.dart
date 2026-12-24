@@ -137,6 +137,51 @@ void main() {
       );
     });
 
+    test('richiesta d\'ingresso: si aspetta il Direttivo sulla pagina d\'attesa', () {
+      const waiting = Profile(
+        id: 'w',
+        displayName: 'In attesa',
+        role: ClubRole.pending,
+        registrationCompleted: true,
+        rulesAcceptedVersion: 2,
+        entryRequested: true,
+      );
+      expect(gate('/', profile: const AsyncData(waiting)), '/attesa');
+      expect(gate('/attesa', profile: const AsyncData(waiting)), isNull);
+      expect(
+        gate('/regolamento/accetta', profile: const AsyncData(waiting)),
+        '/attesa',
+      );
+      // Nessun regolamento pubblicato (o non si carica): si aspetta lo stesso.
+      expect(
+        gate(
+          '/',
+          profile: const AsyncData(waiting),
+          rules: const AsyncData(null),
+        ),
+        '/attesa',
+      );
+      // Versione nuova uscita nel frattempo: prima la si legge e accetta.
+      expect(
+        gate('/', profile: const AsyncData(waiting), rules: const AsyncData(3)),
+        '/regolamento/accetta',
+      );
+      // Il Direttivo lo accetta: la pagina d'attesa porta alla Home.
+      expect(gate('/attesa'), goHome);
+      // Sospeso mentre aspettava: resta fuori.
+      expect(
+        waiting.awaitingApproval &&
+            !const Profile(
+              id: 'w',
+              displayName: 'In attesa',
+              role: ClubRole.pending,
+              active: false,
+              entryRequested: true,
+            ).awaitingApproval,
+        isTrue,
+      );
+    });
+
     test('regolamento che non si carica: chi è in regola entra comunque', () {
       final err = AsyncError<int?>(Exception('rete'), StackTrace.empty);
       expect(gate('/', rules: err), isNull);

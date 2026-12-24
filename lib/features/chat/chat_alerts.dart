@@ -64,7 +64,11 @@ final chatAlertsProvider = Provider<void>((ref) {
     if (ref.read(mutedChannelsProvider).value?.contains(channel.id) ?? false) {
       return;
     }
-    final official = m.isAnnouncement || m.systemType == 'new_member';
+    final official =
+        m.isAnnouncement ||
+        m.systemType == 'new_member' ||
+        m.systemType == 'results_reminder' ||
+        m.systemType == 'join_request';
     final prefs = ref.read(profileProvider).value?.notifyPrefs;
     if (!official && !(prefs?.isOn(NotifyCategory.chat) ?? true)) return;
     final author = ref

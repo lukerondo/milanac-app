@@ -86,6 +86,10 @@ class PushService {
 
   final PushClient _client;
   bool _ready = false;
+
+  /// true se le notifiche dal server (Firebase) sono configurate su questo telefono: i
+  /// promemoria programmati sul telefono allora non servono.
+  bool get serverPushActive => _ready;
   bool _subscribed = false;
   void Function(String route)? _onOpenRoute;
   String? _pendingRoute;

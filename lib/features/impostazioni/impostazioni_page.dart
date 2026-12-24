@@ -14,6 +14,7 @@ import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/push/browser_notifications.dart';
 import '../../core/push/device_tokens.dart';
+import '../../core/push/local_reminders.dart';
 import '../../core/push/push_service.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
@@ -171,6 +172,21 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
       if (mounted) _toast('Password del Direttivo aggiornata.');
     } catch (e) {
       if (mounted) _toast(friendlyRegistrationError(e));
+    }
+  }
+
+  /// Approvazione dei nuovi iscritti: spegnendola si entra con la sola password.
+  Future<void> _setApproval(bool on) async {
+    try {
+      await ref.read(signupGateRepositoryProvider).setApproval(on);
+      ref.invalidate(signupApprovalProvider);
+      if (mounted) {
+        _toast(
+          on ? 'I nuovi giocatori entrano dopo che il Direttivo li accetta.' : 'I nuovi giocatori entrano subito con la password di iscrizione.',
+        );
+      }
+    } catch (e) {
+      if (mounted) _toast(friendlyError(e, action: 'Impostazione non salvata'));
     }
   }
 
@@ -356,6 +372,15 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           c.label,
                           style: const TextStyle(fontSize: 16),
                         ),
+                        subtitle: c == NotifyCategory.presenze
+                            ? Text(
+                                attendanceReminderHint(),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: p.textMuted,
+                                ),
+                              )
+                            : null,
                       ),
                   ],
                 ),
@@ -417,6 +442,21 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                         },
                         onTap: _changeSignupPassword,
                       ),
+                      // Con un database prima della 0044 la voce non c'è.
+                      if (ref.watch(signupApprovalProvider).value
+                          case final approval?)
+                        SwitchListTile(
+                          title: const Text('Approvazione dei nuovi iscritti'),
+                          subtitle: Text(
+                            approval
+                                ? 'Chi si iscrive come giocatore entra solo dopo '
+                                      'che un membro del Direttivo lo accetta.'
+                                : 'Chi ha la password di iscrizione entra subito, '
+                                      'senza aspettare il Direttivo.',
+                          ),
+                          value: approval,
+                          onChanged: _setApproval,
+                        ),
                     ],
                     _Row(
                       title: 'Privacy',

@@ -35,6 +35,11 @@ begin
     false);
 end $$;
 
+-- L'approvazione dei nuovi iscritti (0044) è accesa di serie: i controlli fino a quelli
+-- dell'approvazione la tengono spenta, così chi accetta il regolamento entra subito.
+insert into app_config (key, value) values ('signup_approval', 'off')
+on conflict (key) do update set value = excluded.value;
+
 -- ---------------------------------------------------------------- regolamento ufficiale 2026 (0033)
 -- Dopo le migrazioni: la versione 1 (l'organigramma della vecchia app, 0016) e la 2 con il
 -- regolamento 2026, uguale alla bozza, e la storia nuova.
@@ -2662,6 +2667,103 @@ do $$ begin
 end $$;
 select set_config('milanac.now', '', false);
 
+-- Ultima chiamata delle 18:20 (0043): a chi non ha ancora risposto, una volta sola.
+-- Lunedì 7 gennaio: promemoria alle 18:05, un giocatore risponde alle 18:10.
+select set_config('milanac.now', '2030-01-07 18:05 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-01-07 18:10 Europe/Rome', false);
+insert into attendance (player_id, date, status)
+values ('00000000-0000-0000-0000-0000000000e2', '2030-01-07', 'presente');
+select set_config('milanac.now', '2030-01-07 18:19 Europe/Rome', false);
+select attendance_tick();
+do $$ begin
+  assert pg_temp.avvisi('attendance_last_call', '2030-01-07') = 0, 'prima delle 18:20 niente ultima chiamata';
+end $$;
+select set_config('milanac.now', '2030-01-07 18:21 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-01-07 18:25 Europe/Rome', false);
+select attendance_tick();
+do $$ begin
+  assert extract(isodow from date '2030-01-07') = 1, 'il 7 è lunedì';
+  assert pg_temp.avvisi('attendance_reminder', '2030-01-07') = pg_temp.membri(null), 'promemoria a tutti';
+  assert pg_temp.avvisi('attendance_last_call', '2030-01-07') = pg_temp.membri(null)
+           - (select count(*) from attendance a join profiles p on p.id = a.player_id
+              where a.date = '2030-01-07' and p.active and p.club_role <> 'pending'),
+    'ultima chiamata solo a chi non ha risposto';
+  assert (select count(*) from net.calls where body->>'kind' = 'attendance_last_call'
+          and body->>'day' = '2030-01-07') = 1, 'una sola ultima chiamata';
+  assert not exists (select 1 from net.calls c, jsonb_array_elements_text(c.body->'users') u
+                     where c.body->>'kind' = 'attendance_last_call' and c.body->>'day' = '2030-01-07'
+                       and u = '00000000-0000-0000-0000-0000000000e2'), 'chi ha risposto non la riceve';
+end $$;
+-- Sabato 9 febbraio: evento messo alle 18:21, il promemoria parte subito; l'ultima chiamata
+-- non lo segue a ruota.
+insert into events (type, title, starts_at, created_at) values
+  ('amichevole', 'Amichevole vs Gufi', '2030-02-09 21:30 Europe/Rome', '2030-02-09 18:21 Europe/Rome');
+select set_config('milanac.now', '2030-02-09 18:21 Europe/Rome', false);
+select attendance_tick();
+select set_config('milanac.now', '2030-02-09 18:25 Europe/Rome', false);
+select attendance_tick();
+do $$ begin
+  assert pg_temp.avvisi('attendance_reminder', '2030-02-09') = pg_temp.membri(null), 'promemoria dell''evento tardivo';
+  assert pg_temp.avvisi('attendance_last_call', '2030-02-09') = 0, 'nessuna ultima chiamata subito dopo il promemoria';
+end $$;
+
+-- Promemoria dei risultati (0043): lunedì e mercoledì alle 23:40, nella Sala Direttivo.
+create function pg_temp.promemoria_risultati(p_day text) returns int language sql as $$
+  select count(*)::int from messages where meta->>'type' = 'results_reminder' and meta->>'day' = p_day
+$$;
+-- Lunedì 14 senza partite in calendario né risultati: promemoria generico, una volta sola.
+select set_config('milanac.now', '2030-01-14 23:39 Europe/Rome', false);
+select results_reminder_tick();
+do $$ begin
+  assert pg_temp.promemoria_risultati('2030-01-14') = 0, 'prima delle 23:40 niente';
+end $$;
+select set_config('milanac.now', '2030-01-14 23:41 Europe/Rome', false);
+select results_reminder_tick();
+select results_reminder_tick();
+do $$ begin
+  assert pg_temp.promemoria_risultati('2030-01-14') = 1, 'un promemoria il lunedì';
+  assert (select body from messages where meta->>'type' = 'results_reminder' and meta->>'day' = '2030-01-14')
+         = 'Promemoria del lunedì: se stasera avete giocato, inserite il risultato da Partite, scheda Risultati, con «Nuova partita».',
+    'testo del promemoria generico';
+  assert (select channel_id from messages where meta->>'type' = 'results_reminder' and meta->>'day' = '2030-01-14')
+         = (select id from channels where slug = 'direttivo'), 'nella Sala Direttivo';
+  assert (select count(*) from net.calls c join messages m on m.id::text = c.body->>'id'
+          where c.body->>'kind' = 'chat_message' and m.meta->>'day' = '2030-01-14'
+            and m.meta->>'type' = 'results_reminder') = 1, 'con la notifica della chat al Direttivo';
+end $$;
+-- Martedì 15: nessun promemoria.
+select set_config('milanac.now', '2030-01-15 23:45 Europe/Rome', false);
+select results_reminder_tick();
+-- Mercoledì 16: partite in calendario per tutte e due le squadre, risultato solo del MILANAC.
+insert into events (type, title, starts_at, team, created_at) values
+  ('torneo', 'FVPA vs Lupi', '2030-01-16 21:30 Europe/Rome', 'milanac', '2030-01-10 12:00 Europe/Rome'),
+  ('torneo', 'FVPA vs Orsi', '2030-01-16 22:15 Europe/Rome', 'futuro', '2030-01-10 12:00 Europe/Rome');
+insert into matches (kind, opponent, played_at, team, goals_for, goals_against)
+values ('torneo', 'Lupi', '2030-01-16 21:30 Europe/Rome', 'milanac', 2, 0),
+       ('torneo', 'Orsi', '2030-01-16 22:15 Europe/Rome', 'futuro', null, null);
+select set_config('milanac.now', '2030-01-16 23:45 Europe/Rome', false);
+select results_reminder_tick();
+-- Lunedì 21: niente in calendario, ma il risultato c'è già.
+insert into matches (kind, opponent, played_at, team, goals_for, goals_against)
+values ('amichevole', 'Gufi', '2030-01-21 21:30 Europe/Rome', 'futuro', 1, 1);
+select set_config('milanac.now', '2030-01-21 23:50 Europe/Rome', false);
+select results_reminder_tick();
+do $$ begin
+  assert pg_temp.promemoria_risultati('2030-01-15') = 0, 'il martedì niente';
+  assert pg_temp.promemoria_risultati('2030-01-16') = 1, 'il mercoledì sì';
+  assert (select body from messages where meta->>'type' = 'results_reminder' and meta->>'day' = '2030-01-16')
+         = 'Promemoria del mercoledì: manca il risultato di stasera di MILANAC FUTURO. Inseritelo da Partite, scheda Risultati, con «Nuova partita».',
+    'solo la squadra senza risultato (la partita senza gol è ancora da giocare)';
+  assert (select meta->'teams' from messages where meta->>'type' = 'results_reminder' and meta->>'day' = '2030-01-16')
+         = '["futuro"]'::jsonb, 'squadre mancanti nel messaggio';
+  assert pg_temp.promemoria_risultati('2030-01-21') = 0, 'risultato già inserito: niente promemoria';
+  assert not has_function_privilege('authenticated', 'public.results_reminder_tick()', 'execute'),
+    'il promemoria lo fa partire solo il server';
+end $$;
+select set_config('milanac.now', '', false);
+
 -- Etichette del Direttivo come nell'organigramma; i nomi di prima si traducono.
 do $$ begin
   assert direttivo_roles_normalized(array['reclutatore', 'gestore', 'organizzatore', 'capitano', 'capitano'])
@@ -3141,4 +3243,155 @@ do $$ begin
     'la registrazione nuova: solo per chi è collegato';
   assert (select count(*) from pg_proc where proname = 'complete_registration') = 1,
     'una sola versione di complete_registration (le app di prima usano i valori predefiniti)';
+end $$;
+
+-- ---------------------------------------------------------------- approvazione degli ingressi (0044)
+reset role;
+select pg_temp.as_user(null);
+delete from net.calls;
+insert into app_config (key, value) values ('signup_mode', 'aperte')
+on conflict (key) do update set value = excluded.value;
+update app_config set value = crypt('prova-test', gen_salt('bf')) where key = 'direttivo_password_hash';
+-- Accesa: senza la riga in app_config.
+delete from app_config where key = 'signup_approval';
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000044a1', 'attesa1@example.com'),
+  ('00000000-0000-0000-0000-0000000044a2', 'attesa2@example.com'),
+  ('00000000-0000-0000-0000-0000000044a3', 'direttivo44@example.com'),
+  ('00000000-0000-0000-0000-0000000044a4', 'libero44@example.com');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a1');
+do $$ begin
+  assert complete_registration('Ugo', 'Attesa', 2000, 'ATTESA', null, array['futuro'], false, null, null, 'DC', 3, 'ps5', null, null, 70, null)
+         = 'ok', 'registrato';
+end $$;
+select accept_rules((select max(number) from rules_versions));
+do $$ begin
+  assert (select club_role from profiles where id = auth.uid()) = 'pending', 'resta in attesa del Direttivo';
+  assert (select entry_requested_at from profiles where id = auth.uid()) is not null, 'richiesta scritta';
+  assert (select rules_accepted_version from profiles where id = auth.uid()) = (select max(number) from rules_versions),
+    'regolamento accettato';
+  assert (select count(*) from events) = 0, 'in attesa non legge i dati del club';
+end $$;
+-- La richiesta non la cambia da solo e non si accetta da solo.
+select pg_temp.expect_error($q$update profiles set entry_requested_at = null where id = auth.uid()$q$, 'Solo il Direttivo');
+select pg_temp.expect_error($q$select approve_member(auth.uid())$q$, 'Solo il Direttivo');
+select pg_temp.expect_error($q$select signup_approval_status()$q$, 'Solo il Direttivo');
+select pg_temp.expect_error($q$select set_signup_approval(false)$q$, 'Solo il Direttivo');
+-- Riaccettare non ripete la richiesta.
+select accept_rules((select max(number) from rules_versions));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a2');
+do $$ begin
+  assert complete_registration('Ivo', 'Ignoto', 1999, 'IGNOTO', null, array['milanac'], false, null, null, 'ATT', 11, 'ps5', null, null, 60, null)
+         = 'ok', 'registrato';
+end $$;
+select accept_rules((select max(number) from rules_versions));
+reset role;
+select pg_temp.as_user(null);
+do $$ begin
+  assert (select count(*) from messages where meta->>'type' = 'join_request') = 2, 'una richiesta a testa nella Sala Direttivo';
+  assert (select body from messages where meta->>'type' = 'join_request'
+          and meta->>'member' = '00000000-0000-0000-0000-0000000044a1')
+         = 'Richiesta d''ingresso: ATTESA (Ugo Attesa) · MILANAC FUTURO · DC. Accettala o rifiutala da Rosa e squadre.',
+    'testo della richiesta';
+  assert (select count(*) from messages m join channels c on c.id = m.channel_id
+          where m.meta->>'type' = 'join_request' and c.slug = 'direttivo') = 2, 'nella Sala Direttivo';
+  assert (select count(*) from net.calls where body->>'kind' = 'chat_message') = 2, 'con la notifica al Direttivo';
+  assert (select count(*) from messages where meta->>'type' = 'new_member'
+          and meta->>'member' = '00000000-0000-0000-0000-0000000044a1') = 0, 'non ancora entrato';
+end $$;
+-- Il Direttivo vede le richieste, accetta il primo e rifiuta il secondo.
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+do $$ begin
+  assert signup_approval_status(), 'accesa di serie';
+  assert (select count(*) from profiles where club_role = 'pending' and entry_requested_at is not null) = 2,
+    'il Direttivo vede le richieste';
+end $$;
+select pg_temp.expect_error($q$select approve_member('00000000-0000-0000-0000-0000000044a3')$q$, 'Non ha ancora chiesto');
+select approve_member('00000000-0000-0000-0000-0000000044a1');
+select approve_member('00000000-0000-0000-0000-0000000044a1');  -- già dentro: niente da fare
+select delete_member_account('00000000-0000-0000-0000-0000000044a2');
+do $$ begin
+  assert (select club_role from profiles where id = '00000000-0000-0000-0000-0000000044a1') = 'giocatore', 'accettato';
+  assert not exists (select 1 from profiles where id = '00000000-0000-0000-0000-0000000044a2'), 'rifiutato: account eliminato';
+end $$;
+reset role;
+select pg_temp.as_user(null);
+do $$ begin
+  assert (select count(*) from net.calls where body->>'kind' = 'member_approved'
+          and body->'users' ? '00000000-0000-0000-0000-0000000044a1') = 1, 'notifica a chi è entrato, una volta';
+  assert (select body from messages where meta->>'type' = 'new_member'
+          and meta->>'member' = '00000000-0000-0000-0000-0000000044a1')
+         like 'Nuovo ingresso: ATTESA (Ugo Attesa) · Giocatore · MILANAC FUTURO · DC · overall 70. Accettato da %. '
+              'Controllate l''overall (si corregge dalla sua carta).',
+    'l''avviso dice chi l''ha accettato';
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a1');
+do $$ begin
+  assert (select count(*) from events) >= 1, 'accettato, legge i dati del club';
+end $$;
+-- Chi chiede il Direttivo ha dato la password del Direttivo: entra subito.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
+do $$ begin
+  assert complete_registration('Dario', 'Diretto', 1990, 'DIRETTO', null, array['milanac'], true, 'prova-test', array['capitano'], 'CC', 8, 'ps5', null, null, 75, null)
+         = 'ok', 'chiede il Direttivo con la sua password';
+end $$;
+select accept_rules((select max(number) from rules_versions));
+do $$ begin
+  assert (select club_role from profiles where id = auth.uid()) = 'direttivo', 'entrato subito nel Direttivo';
+end $$;
+-- Spenta dal Direttivo: si entra subito come prima.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select set_signup_approval(false);
+do $$ begin
+  assert not signup_approval_status(), 'spenta';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+do $$ begin
+  assert complete_registration('Leo', 'Libero', 2001, 'LIBERO', null, array['milanac'], false, null, null, 'ATT', 7, 'ps5', null, null, 65, null)
+         = 'ok', 'registrato';
+end $$;
+select accept_rules((select max(number) from rules_versions));
+do $$ begin
+  assert (select club_role from profiles where id = auth.uid()) = 'giocatore', 'spenta: entrato subito';
+  assert (select entry_requested_at from profiles where id = auth.uid()) is null, 'nessuna richiesta';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select set_signup_approval(true);
+do $$ begin
+  assert signup_approval_status(), 'riaccesa';
+end $$;
+-- Nessun Direttivo attivo: nessuno potrebbe accettare, quindi si entra.
+reset role;
+select pg_temp.as_user(null);
+begin;
+-- (solo nella prova: di solito l'ultimo del Direttivo non si toglie)
+alter table profiles disable trigger direttivo_guard;
+update profiles set active = false where club_role = 'direttivo';
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000044a5', 'solo44@example.com');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a5');
+do $$ begin
+  assert complete_registration('Sole', 'Solo', 2001, 'SOLO', null, array['milanac'], false, null, null, 'ATT', 7, 'ps5', null, null, 65, null)
+         = 'ok', 'registrato';
+end $$;
+select accept_rules((select max(number) from rules_versions));
+do $$ begin
+  assert (select club_role from profiles where id = auth.uid()) = 'giocatore', 'senza Direttivo attivo si entra';
+end $$;
+reset role;
+rollback;
+select pg_temp.as_user(null);
+delete from app_config where key = 'signup_mode';
+do $$ begin
+  assert not has_function_privilege('authenticated', 'public.entry_needs_approval(uuid)', 'execute')
+     and not has_function_privilege('authenticated', 'public.post_entry_request(uuid)', 'execute')
+     and not has_function_privilege('authenticated', 'public.require_signup_pass(uuid)', 'execute')
+     and not has_function_privilege('authenticated', 'public.signup_approval_on()', 'execute'),
+    'funzioni interne non chiamabili dalle app';
+  assert not has_function_privilege('anon', 'public.approve_member(uuid)', 'execute')
+     and has_function_privilege('authenticated', 'public.approve_member(uuid)', 'execute'),
+    'accettare: solo per chi è collegato (e poi solo il Direttivo)';
 end $$;

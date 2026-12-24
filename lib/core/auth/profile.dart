@@ -48,6 +48,7 @@ class Profile {
     this.overall,
     this.registrationCompleted = false,
     this.rulesAcceptedVersion,
+    this.entryRequested = false,
     this.notifyPrefs = const NotifyPrefs(),
   });
 
@@ -88,11 +89,19 @@ class Profile {
   /// Ultima versione del regolamento accettata (null = mai).
   final int? rulesAcceptedVersion;
 
+  /// Ha accettato il regolamento e chiesto di entrare: aspetta che il Direttivo lo
+  /// accetti (migrazione 0044).
+  final bool entryRequested;
+
   /// Notifiche spente dal membro (Impostazioni → Notifiche).
   final NotifyPrefs notifyPrefs;
 
   bool get isDirettivo => role == ClubRole.direttivo && active;
   bool get isApproved => role != ClubRole.pending && active;
+
+  /// In attesa del Direttivo: richiesta fatta, non ancora accettato.
+  bool get awaitingApproval =>
+      role == ClubRole.pending && active && entryRequested;
 
   /// Nome e cognome (visibili al Direttivo), altrimenti il nome sulla carta.
   String get fullName {
@@ -133,6 +142,8 @@ class Profile {
     overall: (m['overall'] as num?)?.toInt(),
     registrationCompleted: m['registration_completed_at'] != null,
     rulesAcceptedVersion: (m['rules_accepted_version'] as num?)?.toInt(),
+    // Prima della migrazione 0044 la colonna non c'è: nessuna richiesta.
+    entryRequested: m['entry_requested_at'] != null,
     // Colonna nuova (migrazione 0024): se manca valgono tutte attive.
     notifyPrefs: NotifyPrefs.fromJson(m['notify_prefs']),
   );
@@ -159,6 +170,7 @@ class Profile {
     overall: overall,
     registrationCompleted: registrationCompleted,
     rulesAcceptedVersion: rulesAcceptedVersion,
+    entryRequested: entryRequested,
     notifyPrefs: prefs,
   );
 
