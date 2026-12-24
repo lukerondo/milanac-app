@@ -354,7 +354,8 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     pagina senza uscire). La stanza si chiude quando esce l'ultimo o dopo 3 minuti
     senza segni di vita dell'app. Sul web la stanza non è disponibile.
 16. **Tornei** – foto o logo (caricati dal Direttivo), link al sito, squadra, stato,
-    classifica facoltativa compilata dal Direttivo, partite collegate.
+    classifica facoltativa compilata dal Direttivo (sui telefoni nome intero, sotto vinte,
+    pari e perse, a destra i punti), partite collegate.
 17. **Colonna sonora** – di partenza le canzoni autoprodotte del club (strumentali suonate da
     noi, `sito/audio/canzoni_autoprodotte.mp3`): il telefono le scarica dal sito la prima volta
     e poi le suona dal file, il browser le ascolta dall'indirizzo. In alternativa ognuno sceglie
@@ -384,6 +385,23 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     proposti, minuti voce del mese su 10.000) e azioni: presenze di stasera (correzioni anche dopo le 18:30), formazioni,
     nuovo evento, avviso a tutti (in Comunicazioni), nuovo risultato, rosa e squadre,
     Mondo Proclub, chat del Direttivo, contatti social.
+
+### Fogli, schermi e testo del telefono
+
+- **Fogli di modifica** (`lib/shared/editor_sheet.dart`): dove si scrive si usa
+  `showEditorSheet` con un `EditorSheet`, e lo stato del foglio prende `EditorSheetState`.
+  Titolo e X in alto, errore sopra il pulsante, "Uscire senza salvare?" solo se è cambiato
+  qualcosa. I fogli dove si sceglie soltanto restano `showModalBottomSheet`.
+- **Verticale sui telefoni** (`lib/shared/rotation.dart`): tablet e PC girano. Foto e video a
+  tutto schermo girano anche sui telefoni: la pagina prende `RotatesOnPhones`.
+- **Testo del telefono fino al doppio** (il limite sta nel `builder` di `lib/main.dart`): i
+  comandi crescono o vanno a capo. Solo quelli che coprono la pagina (barre, pulsanti che
+  galleggiano) si fermano a 1,3 con `LimitedText`; i campi affiancati di un foglio stanno in
+  una `FieldRow`, che con il testo grande li mette uno sotto l'altro (`lib/shared/big_text.dart`).
+- **Tablet e PC**: le pagine sono una colonna di 720 punti al centro (`ContentWidth`). Dai lati
+  si scorre lo stesso e gli sfondi arrivano ai bordi (`WideBand` e `ColumnSides`, in
+  `lib/shared/column_sides.dart`). Da 1000 punti ci sono il menu laterale e la chat a due
+  colonne (`lib/shared/wide_layout.dart`).
 
 ## 5. Modello dati (Supabase / PostgreSQL)
 
