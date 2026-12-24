@@ -216,7 +216,7 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     con orario e nota obbligatoria · *Assente* con nota facoltativa), totali e gli elenchi
     (senza risposta, presenti, in ritardo, assenti). Le risposte chiudono alle **18:30**
     (anche per i giorni successivi si risponde in anticipo); alle 18:00 promemoria a chi
-    non ha risposto; alle 18:30 chi non ha risposto diventa "assente, non ha risposto"
+    non ha risposto e alle 18:20 l'ultima chiamata; alle 18:30 chi non ha risposto diventa "assente, non ha risposto"
     (in grigio, conta come assenza). Dopo, solo il Direttivo corregge, e resta registrato.
     Sabato e domenica non c'è la serata (giorno più chiaro, "Riposo", niente risposte,
     promemoria né assenze), a meno che il Direttivo non metta un evento in calendario:
@@ -530,8 +530,16 @@ automatici). Arrivano con il messaggio, anche in tempo reale, senza altre tabell
 messaggio nuovo nasce senza reazioni anche se chi lo manda le scrive nel meta.
 
 Lavori automatici con **pg_cron**: `attendance_tick()` gira ogni minuto e, in ora italiana,
-alle 18:00 manda il promemoria a chi non ha risposto e alle 18:30 segna le assenze automatiche
-(una volta sola al giorno, grazie a `daily_jobs`). Dalla migrazione `0034` solo nei giorni con
+alle 18:00 manda il promemoria a chi non ha risposto, alle 18:20 l'ultima chiamata (dalla `0043`,
+solo se il promemoria è partito almeno dieci minuti prima) e alle 18:30 segna le assenze
+automatiche (una volta sola al giorno, grazie a `daily_jobs`). `results_reminder_tick()` (`0043`,
+ogni minuto) il lunedì e il mercoledì alle 23:40 scrive nella Sala Direttivo il promemoria dei
+risultati, se manca quello di una squadra con una partita in calendario (o, senza partite in
+calendario, se non ne è stato inserito nessuno); il messaggio porta la notifica della chat al
+Direttivo. Senza Firebase gli stessi promemoria li programma il telefono
+(`lib/core/push/local_reminders.dart`: presenze alle 17:45 e alle 18:10, risultati alle 23:40,
+per sette giorni, riprogrammati a ogni apertura; spariscono quando le notifiche dal server sono
+attive). Dalla migrazione `0034` solo nei giorni con
 la serata (`club_evening(giorno, squadre)`): dal lunedì al venerdì per tutti; sabato e domenica
 solo con un evento (non una riunione) e solo per chi gioca nella sua squadra; un evento del
 fine settimana messo in calendario (o spostato su quel giorno) dopo le 18:30 non fa assenze

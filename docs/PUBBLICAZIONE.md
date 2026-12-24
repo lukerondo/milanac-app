@@ -38,7 +38,11 @@ Nome: **MILANAC** · Versione: in `pubspec.yaml` (`version: 1.0.0+1`)
 Notifiche a tutto il club (argomento `milanac`, solo ai membri approvati):
 - **Nuovo aggiornamento FC 27** – dopo la raccolta notizie (ogni 3 ore)
 - **Nuovo evento in calendario** – entro 3 ore dalla creazione
-- **Promemoria presenze** – ogni giorno alle ~15:45 se in serata c'è partita/allenamento
+- **Promemoria presenze** – alle 18:00 e alle 18:20 a chi non ha ancora risposto (serate dal
+  lunedì al venerdì; sabato e domenica solo con un evento). Finché Firebase non è configurato
+  li fa suonare il telefono stesso (alle 17:45 e alle 18:10, vedi `local_reminders.dart`)
+- **Risultati da inserire** – il lunedì e il mercoledì alle 23:40, al Direttivo, se manca il
+  risultato della serata (messaggio nella Sala Direttivo; senza Firebase, dal telefono)
 
 Notifiche personali (funzione `notify`, a ogni telefono registrato):
 - **Formazione pubblicata** – ai giocatori di quella squadra: "giochi DC titolare" o "parti dalla panchina"
@@ -50,11 +54,12 @@ Prove manuali: Actions → *Notizie* o *Promemoria presenze* → Run workflow co
 
 ## 2. Privacy (obbligatoria per entrambi gli store)
 
-1. In `env/prod.json` imposta `CONTACT_EMAIL` (email del club). Finché è vuoto l'informativa
-   nell'app dice di scrivere al Direttivo nella chat del club; per gli store serve l'email.
-2. Pubblica il testo di `assets/legal/privacy.md` (sostituendo `{{EMAIL}}`) come **Gist pubblico**
-   su https://gist.github.com (gratuito) e usa il suo link come *URL dell'informativa privacy* negli store.
-   La stessa informativa è nell'app: foto in alto a destra → Impostazioni → **Privacy**.
+1. In `env/prod.json` c'è `CONTACT_EMAIL` (milanacproclub@gmail.com): è il contatto
+   dell'informativa nell'app e nella pagina pubblica.
+2. **URL dell'informativa privacy** da mettere negli store: <https://milanacproclub.vercel.app/privacy>.
+   La pagina (`sito/privacy.html`) si genera da `assets/legal/privacy.md` con
+   `python3 tools/web/privacy_page.py`; la CI controlla che sia aggiornata. La stessa
+   informativa è nell'app: foto in alto a destra → Impostazioni → **Privacy**.
 3. Nell'app è presente **Elimina il mio account** (richiesto da Apple) – Impostazioni → Account.
 4. **Servizio in primo piano di tipo microfono** (stanza vocale con lo schermo spento): su Google
    Play va dichiarato in *Play Console → Contenuti dell'app → Servizi in primo piano* scegliendo

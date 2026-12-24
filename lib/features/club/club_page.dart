@@ -40,11 +40,13 @@ class ClubPage extends ConsumerWidget {
       padding: const EdgeInsets.all(14),
       radius: 16,
       onTap: onTap,
+      // Icona in alto e titoli alla stessa altezza in tutte le tessere, anche quando
+      // la descrizione va su una riga sola.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconTile(icon),
+          const Spacer(),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -62,14 +64,18 @@ class ClubPage extends ConsumerWidget {
                   ),
                 ),
               ),
-              Text(
-                subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: p.textMuted,
-                  fontSize: 14,
-                  height: 1.25,
+              // Sempre lo spazio di due righe: i titoli restano allineati.
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(14 * 1.25 * 2),
+                child: Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.textMuted,
+                    fontSize: 14,
+                    height: 1.25,
+                  ),
                 ),
               ),
             ],

@@ -14,6 +14,7 @@ import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/push/browser_notifications.dart';
 import '../../core/push/device_tokens.dart';
+import '../../core/push/local_reminders.dart';
 import '../../core/push/push_service.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
@@ -356,6 +357,15 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           c.label,
                           style: const TextStyle(fontSize: 16),
                         ),
+                        subtitle: c == NotifyCategory.presenze
+                            ? Text(
+                                attendanceReminderHint(),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: p.textMuted,
+                                ),
+                              )
+                            : null,
                       ),
                   ],
                 ),

@@ -14,6 +14,7 @@
 //   { kind: "attendance_reminder", users }  → alle 18:00 a chi non ha ancora risposto per stasera
 //                                             (serate dal lunedì al venerdì; sabato e domenica
 //                                             solo con un evento in calendario)
+//   { kind: "attendance_last_call", users } → alle 18:20 a chi ancora non ha risposto
 //   { kind: "attendance_auto_absent", users } → alle 18:30 a chi è risultato assente senza rispondere
 //   { kind: "video_proposed", id }          → al Direttivo: un giocatore propone un video
 //   { kind: "video_published", id }         → a chi l'ha proposto: il video è stato pubblicato
@@ -64,6 +65,7 @@ Deno.serve(async (req) => {
   else if (kind === "rules") pushes = await rulesPushes(db, version);
   else if (kind === "event") pushes = await eventPushes(db, id);
   else if (kind === "attendance_reminder") pushes = attendancePushes(users, "reminder");
+  else if (kind === "attendance_last_call") pushes = attendancePushes(users, "last_call");
   else if (kind === "attendance_auto_absent") pushes = attendancePushes(users, "absent");
   else if (kind === "video_proposed") pushes = await videoProposedPushes(db, id);
   else if (kind === "video_published") pushes = await videoPublishedPushes(db, id);
@@ -97,6 +99,7 @@ Deno.serve(async (req) => {
 const CATEGORY: Record<string, string> = {
   event: "presenze",
   attendance_reminder: "presenze",
+  attendance_last_call: "presenze",
   attendance_auto_absent: "presenze",
   chat_message: "chat",
   voice_room: "chat",
@@ -296,13 +299,20 @@ async function matchReminderPushes(db: SupabaseClient, eventId: string, when: un
 
 // ------------------------------------------------------------------ presenze (18:00 e 18:30)
 
-function attendancePushes(users: unknown, what: "reminder" | "absent"): Push[] {
+function attendancePushes(users: unknown, what: "reminder" | "last_call" | "absent"): Push[] {
   const ids = Array.isArray(users) ? users.filter((u) => typeof u === "string") as string[] : [];
   return ids.map((userId) => what === "reminder"
     ? {
       userId,
       title: "⚽ Ci sei stasera?",
       body: "Rispondi entro le 18:30: presente, in ritardo o assente.",
+      route: "/presenze",
+    }
+    : what === "last_call"
+    ? {
+      userId,
+      title: "⏰ Ultimi 10 minuti per le presenze",
+      body: "Alle 18:30 chi non ha risposto risulta assente. Segnati ora.",
       route: "/presenze",
     }
     : {
@@ -402,7 +412,8 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
-  const official = msg.meta?.type === "announcement" || msg.meta?.type === "new_member";
+  const official = msg.meta?.type === "announcement" || msg.meta?.type === "new_member" ||
+    msg.meta?.type === "results_reminder";
   const text = msg.meta?.type === "replay"
     ? `🎬 Nuovo schema con audio${msg.meta?.title ? `: ${msg.meta.title}` : ""}`
     : msg.meta?.type === "poll"
@@ -415,9 +426,12 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
       // I messaggi automatici contengono già il nome.
       title: msg.meta?.type === "announcement"
         ? `📣 Avviso del Direttivo · ${author}`
+        : msg.meta?.type === "results_reminder"
+        ? "🏁 Risultati di stasera"
         : msg.kind === "system" ? `#${channel?.name ?? "chat"}` : `#${channel?.name ?? "chat"} · ${author}`,
       body: text.length > 140 ? text.slice(0, 137) + "…" : text,
-      route: `/chat/${channel?.slug ?? ""}`,
+      // Il promemoria dei risultati porta dritto dove si inseriscono.
+      route: msg.meta?.type === "results_reminder" ? "/partite?scheda=risultati" : `/chat/${channel?.slug ?? ""}`,
       // L'id serve all'app aperta per non avvisare due volte (ha già il tempo reale).
       data: { channel: channel?.slug ?? "", message: msg.id },
       always: official,

@@ -432,7 +432,30 @@ class NextMatchCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionLabel('Prossima partita · $kind'),
+            SectionLabel(
+              'Prossima partita · $kind',
+              // Quanto manca, a colpo d'occhio.
+              trailing: Container(
+                margin: const EdgeInsets.only(left: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: p.accentTint,
+                  border: Border.all(color: p.accentTintBorder),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  countdownLabel(now, event.startsAt),
+                  style: TextStyle(
+                    color: p.accentText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -841,4 +864,20 @@ class _LatestVideo extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Quanto manca alla partita ([startsAt]) da [now], tutti e due in ora italiana: "Stasera",
+/// "Domani", "Tra 3 giorni".
+@visibleForTesting
+String countdownLabel(DateTime now, DateTime startsAt) {
+  final days = DateTime.utc(
+    startsAt.year,
+    startsAt.month,
+    startsAt.day,
+  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+  return switch (days) {
+    <= 0 => startsAt.hour >= 18 ? 'Stasera' : 'Oggi',
+    1 => 'Domani',
+    _ => 'Tra $days giorni',
+  };
 }

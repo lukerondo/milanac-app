@@ -11,6 +11,7 @@ import 'core/errors.dart';
 import 'core/haptics.dart';
 import 'core/push/browser_notifications.dart';
 import 'core/push/device_tokens.dart';
+import 'core/push/local_reminders.dart';
 import 'core/push/push_service.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
@@ -59,6 +60,9 @@ class MilanacApp extends ConsumerWidget {
     ref.listen(browserNotificationsProvider, (_, _) {});
     // Avvisi dei messaggi nuovi mentre l'app è aperta (dal tempo reale della chat).
     ref.listen(chatAlertsProvider, (_, _) {});
+    // Promemoria programmati sul telefono: presenze da segnare e, per il Direttivo, i
+    // risultati del lunedì e del mercoledì.
+    ref.listen(localRemindersProvider, (_, _) {});
 
     // Musica di sottofondo: resta attiva per tutta la vita dell'app.
     ref.listen(soundtrackProvider, (_, _) {});
