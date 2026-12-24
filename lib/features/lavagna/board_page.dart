@@ -16,6 +16,7 @@ import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/editor_sheet.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
@@ -1305,25 +1306,30 @@ class _BoardPageState extends ConsumerState<BoardPage>
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    hint,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.3,
-                      color: p.textMuted,
+                  // Prima il campo: con il testo grande il suggerimento non lo stringe.
+                  LimitedText(
+                    child: Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.3,
+                        color: p.textMuted,
+                      ),
                     ),
                   ),
                   if (positionsBar) ...[
                     const SizedBox(height: 8),
-                    _ZoneBar(
-                      zone: shown.ballZone,
-                      saved: shown.zoneSaved,
-                      onSave: (zone) {
-                        Haptics.light();
-                        _editor.apply(SaveZone(zone));
-                      },
-                      onDelete: (zone) => _editor.apply(ClearZone(zone)),
+                    LimitedText(
+                      child: _ZoneBar(
+                        zone: shown.ballZone,
+                        saved: shown.zoneSaved,
+                        onSave: (zone) {
+                          Haptics.light();
+                          _editor.apply(SaveZone(zone));
+                        },
+                        onDelete: (zone) => _editor.apply(ClearZone(zone)),
+                      ),
                     ),
                   ],
                 ],

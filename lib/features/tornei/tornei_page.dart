@@ -11,6 +11,7 @@ import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show WideContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/editor_sheet.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/shared_links.dart';
@@ -40,10 +41,12 @@ class TorneiPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isDirettivo
-          ? FloatingActionButton.extended(
-              onPressed: () => showTournamentEditor(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuovo torneo'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                onPressed: () => showTournamentEditor(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuovo torneo'),
+              ),
             )
           : null,
       // Tornando sulla scheda Partite le classifiche si rileggono (non arrivano in tempo
@@ -177,6 +180,11 @@ class _TournamentCard extends ConsumerWidget {
     final standings = live
         ? ref.watch(standingsProvider(t.id)).value ?? const <StandingRow>[]
         : const <StandingRow>[];
+    final pill = _statusPill(context, t.status);
+    // Su un telefono stretto, o con il testo grande, accanto al nome non ci sta.
+    final beside =
+        MediaQuery.sizeOf(context).width >=
+        MediaQuery.textScalerOf(context).scale(14) * 25;
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -217,11 +225,11 @@ class _TournamentCard extends ConsumerWidget {
                             color: p.textSecondary,
                           ),
                         ),
+                        if (!beside) ...[const SizedBox(height: 8), pill],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _statusPill(context, t.status),
+                  if (beside) ...[const SizedBox(width: 8), pill],
                 ],
               ),
             ),
@@ -1001,10 +1009,12 @@ class _StandingsEditorPageState extends ConsumerState<StandingsEditorPage> {
             const SizedBox(width: 4),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: _saving ? null : () => _edit(),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Aggiungi squadra'),
+        floatingActionButton: LimitedText(
+          child: FloatingActionButton.extended(
+            onPressed: _saving ? null : () => _edit(),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Aggiungi squadra'),
+          ),
         ),
         body: WideContentWidth(
           child: ListView(
@@ -1090,23 +1100,21 @@ class _StandingRowEditorState extends State<_StandingRowEditor>
     );
   }
 
-  Widget _number(String label) => Expanded(
-    child: TextField(
-      controller: _fields[label],
-      // Il numero di prima si riscrive direttamente, senza doverlo cancellare.
-      onTap: () => _fields[label]!.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: _fields[label]!.text.length,
-      ),
-      textAlign: TextAlign.center,
-      keyboardType: TextInputType.number,
-      textInputAction: TextInputAction.next,
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(3),
-      ],
-      decoration: InputDecoration(labelText: label),
+  Widget _number(String label) => TextField(
+    controller: _fields[label],
+    // Il numero di prima si riscrive direttamente, senza doverlo cancellare.
+    onTap: () => _fields[label]!.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _fields[label]!.text.length,
     ),
+    textAlign: TextAlign.center,
+    keyboardType: TextInputType.number,
+    textInputAction: TextInputAction.next,
+    inputFormatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(3),
+    ],
+    decoration: InputDecoration(labelText: label),
   );
 
   @override
@@ -1122,20 +1130,10 @@ class _StandingRowEditorState extends State<_StandingRowEditor>
         decoration: const InputDecoration(labelText: 'Squadra'),
       ),
       const SizedBox(height: 8),
-      for (final row in const [
-        ['Vinte', 'Pari', 'Perse'],
-        ['Gol fatti', 'Gol subiti'],
-      ]) ...[
-        Row(
-          children: [
-            for (final (i, label) in row.indexed) ...[
-              if (i > 0) const SizedBox(width: 10),
-              _number(label),
-            ],
-          ],
-        ),
-        const SizedBox(height: 12),
-      ],
+      FieldRow(fields: [_number('Vinte'), _number('Pari'), _number('Perse')]),
+      const SizedBox(height: 12),
+      FieldRow(fields: [_number('Gol fatti'), _number('Gol subiti')]),
+      const SizedBox(height: 12),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _isUs,

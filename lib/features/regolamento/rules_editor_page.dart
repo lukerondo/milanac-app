@@ -7,6 +7,7 @@ import '../../core/errors.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show WideContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/editor_sheet.dart';
 import '../../shared/ui.dart';
 import '../auth/gate_ui.dart';
@@ -123,61 +124,63 @@ class _RulesEditorPageState extends ConsumerState<RulesEditorPage> {
   }
 
   Widget _body(List<RulesArticle> list) {
-    final content = list.isEmpty
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                'Nessun articolo: aggiungi il primo e poi pubblica.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.pal.textMuted, fontSize: 16),
-              ),
+    const padding = EdgeInsets.fromLTRB(16, 12, 16, 96);
+    // Scorre insieme agli articoli: con il testo grande da sola riempirebbe lo schermo.
+    final intro = widget.firstTime ? const _FirstTimeIntro() : null;
+    if (list.isEmpty) {
+      return ListView(
+        padding: padding,
+        children: [
+          ?intro,
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              'Nessun articolo: aggiungi il primo e poi pubblica.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.pal.textMuted, fontSize: 16),
             ),
-          )
-        : ReorderableListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-            itemCount: list.length,
-            onReorderItem: (from, to) => _reorder(list, from, to),
-            itemBuilder: (context, i) {
-              final a = list[i];
-              return Padding(
-                key: ValueKey(a.id ?? i),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: AppCard(
-                  radius: 16,
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    leading: ReorderableDragStartListener(
-                      index: i,
-                      child: const Icon(Icons.drag_handle_rounded),
-                    ),
-                    title: Text(a.title),
-                    subtitle: Text.rich(
-                      boldSpan(a.body),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      tooltip: 'Azioni',
-                      onSelected: (v) =>
-                          v == 'edit' ? _edit(a, list.length) : _delete(a),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Modifica')),
-                        PopupMenuItem(value: 'delete', child: Text('Elimina')),
-                      ],
-                    ),
-                    onTap: () => _edit(a, list.length),
-                  ),
-                ),
-              );
-            },
-          );
-    if (!widget.firstTime) return content;
-    return Column(
-      children: [
-        const _FirstTimeIntro(),
-        Expanded(child: content),
-      ],
+          ),
+        ],
+      );
+    }
+    return ReorderableListView.builder(
+      padding: padding,
+      header: intro,
+      itemCount: list.length,
+      onReorderItem: (from, to) => _reorder(list, from, to),
+      itemBuilder: (context, i) {
+        final a = list[i];
+        return Padding(
+          key: ValueKey(a.id ?? i),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: AppCard(
+            radius: 16,
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              leading: ReorderableDragStartListener(
+                index: i,
+                child: const Icon(Icons.drag_handle_rounded),
+              ),
+              title: Text(a.title),
+              subtitle: Text.rich(
+                boldSpan(a.body),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Azioni',
+                onSelected: (v) =>
+                    v == 'edit' ? _edit(a, list.length) : _delete(a),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Modifica')),
+                  PopupMenuItem(value: 'delete', child: Text('Elimina')),
+                ],
+              ),
+              onTap: () => _edit(a, list.length),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -207,28 +210,35 @@ class _RulesEditorPageState extends ConsumerState<RulesEditorPage> {
               : 'BOZZA DEL REGOLAMENTO',
           automaticallyImplyLeading: !widget.firstTime,
           actions: [
+            // Il testo grande si ferma prima: accanto deve restare posto per il titolo.
             if (widget.firstTime)
-              TextButton(
-                onPressed: _later,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppPalette.dark.textSecondary,
+              LimitedText(
+                child: TextButton(
+                  onPressed: _later,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppPalette.dark.textSecondary,
+                  ),
+                  child: const Text('Più tardi'),
                 ),
-                child: const Text('Più tardi'),
               ),
-            TextButton.icon(
-              onPressed: _publishing ? null : _publish,
-              style: TextButton.styleFrom(
-                foregroundColor: MilanacColors.goldLight,
+            LimitedText(
+              child: TextButton.icon(
+                onPressed: _publishing ? null : _publish,
+                style: TextButton.styleFrom(
+                  foregroundColor: MilanacColors.goldLight,
+                ),
+                icon: const Icon(Icons.publish_rounded),
+                label: const Text('PUBBLICA'),
               ),
-              icon: const Icon(Icons.publish_rounded),
-              label: const Text('PUBBLICA'),
             ),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _edit(null, draft.value?.length ?? 0),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Nuovo articolo'),
+        floatingActionButton: LimitedText(
+          child: FloatingActionButton.extended(
+            onPressed: () => _edit(null, draft.value?.length ?? 0),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Nuovo articolo'),
+          ),
         ),
         body: WideContentWidth(
           child: AsyncView<List<RulesArticle>>(
@@ -334,7 +344,7 @@ class _FirstTimeIntro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    padding: const EdgeInsets.only(bottom: 12),
     child: AppCard(
       important: true,
       padding: const EdgeInsets.all(14),

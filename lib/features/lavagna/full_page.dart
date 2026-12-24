@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/ui.dart';
 
 /// Le pagine a schermo intero di lavagna, replay e schemi: barra in alto con la
@@ -19,7 +20,8 @@ AppBar fullPageBar(
     // maybePop: rispetta le conferme (registrazione in corso, replay non inviato).
     onPressed: onBack ?? () => Navigator.maybePop(context),
   ),
-  title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+  // I titoli sono corti: accanto ai pulsanti si stringono invece di tagliarsi.
+  title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
   actions: actions,
   bottom: bottom ?? const _BarLine(),
   flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
@@ -57,11 +59,15 @@ ButtonStyle dangerButtonStyle(BuildContext context) {
 final _darkTheme = buildTheme(Brightness.dark);
 
 /// Una parte sempre scura (la barra in alto con modulo e squadra, gli strumenti in
-/// basso): dentro, `context.pal` dà i colori del tema scuro.
+/// basso): dentro, `context.pal` dà i colori del tema scuro. Con il testo grande del telefono
+/// le barre non crescono troppo: toglierebbero spazio al campo.
 class AlwaysDark extends StatelessWidget {
   const AlwaysDark({super.key, required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Theme(data: _darkTheme, child: child);
+  Widget build(BuildContext context) => Theme(
+    data: _darkTheme,
+    child: LimitedText(child: child),
+  );
 }

@@ -62,19 +62,30 @@ void main() {
     );
     await tester.ensureVisible(find.byType(SegmentedTabs));
     await tester.pumpAndSettle();
+    // Dove una scelta non ci sta si stringe (serve con il testo grande): qui non succede.
+    double room(String text) => tester
+        .renderObject<RenderBox>(
+          find.ancestor(of: label(text), matching: find.byType(FittedBox)),
+        )
+        .constraints
+        .maxWidth;
     for (final a in Appearance.values) {
       final text = tester.renderObject<RenderParagraph>(label(a.label));
-      expect(text.didExceedMaxLines, isFalse, reason: a.label);
+      expect(
+        text.size.width,
+        lessThanOrEqualTo(room(a.label)),
+        reason: a.label,
+      );
     }
 
-    // Con l'etichetta di prima la terza scelta veniva tagliata ("Come il telef…").
+    // L'etichetta di prima era troppo lunga ("Come il telef…").
     final auto = tester.renderObject<RenderParagraph>(label('Automatico'));
     final before = TextPainter(
       text: TextSpan(text: 'Come il telefono', style: auto.text.style),
       textDirection: TextDirection.ltr,
       textScaler: auto.textScaler,
     )..layout();
-    expect(before.width, greaterThan(auto.constraints.maxWidth));
+    expect(before.width, greaterThan(room('Automatico')));
     before.dispose();
   });
 

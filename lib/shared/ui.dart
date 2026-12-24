@@ -228,8 +228,9 @@ class _Segment extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
           onTap: onTap,
-          child: SizedBox(
+          child: Container(
             height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -237,15 +238,20 @@ class _Segment extends StatelessWidget {
                   Icon(icon, size: 18, color: color),
                   const SizedBox(width: 6),
                 ],
+                // Intera anche con il testo grande: si stringe invece di tagliarsi.
                 Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 15,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 15,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -289,11 +295,12 @@ class FilterPill extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             // Larga quanto il testo anche dentro una Wrap.
             child: Center(
               widthFactor: 1,
+              heightFactor: 1,
               child: Text(
                 label,
                 style: TextStyle(
@@ -317,20 +324,22 @@ class CountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 22),
-    height: 22,
+    constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
     padding: const EdgeInsets.symmetric(horizontal: 6),
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
+    decoration: const ShapeDecoration(
       color: MilanacColors.gold,
-      borderRadius: BorderRadius.circular(11),
+      shape: StadiumBorder(),
     ),
-    child: Text(
-      count > 99 ? '99+' : '$count',
-      style: const TextStyle(
-        color: MilanacColors.ink,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: const TextStyle(
+          color: MilanacColors.ink,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     ),
   );
