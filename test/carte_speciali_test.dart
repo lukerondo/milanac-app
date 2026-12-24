@@ -122,13 +122,7 @@ void main() {
 
     // Dal risultato dell'amichevole del Futuro il Direttivo assegna una nero/oro.
     await goToSection(tester, 'Risultati');
-    await tester.scrollUntilVisible(
-      find.text('Real Brianza'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Real Brianza'));
-    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.text('Real Brianza'));
     expect(find.text('CARTE SPECIALI DELLA GIORNATA'), findsOneWidget);
     expect(
       find.text('Nessuna carta assegnata per questa partita.'),

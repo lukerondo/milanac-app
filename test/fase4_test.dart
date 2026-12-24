@@ -68,6 +68,8 @@ void main() {
     await tester.tap(find.text('Nuovo evento'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Allenamento').last);
+    // Il titolo si scrive solo per gli eventi che non sono partite.
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Titolo'),
       'Allenamento difesa',
@@ -99,6 +101,9 @@ void main() {
     await tester.ensureVisible(find.text('Salva partita'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salva partita'));
+    await tester.pumpAndSettle();
+    expect(find.text('PARTITA SALVATA'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
 
     expect(find.text('Inter Digitale'), findsOneWidget);

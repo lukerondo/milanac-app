@@ -17,6 +17,7 @@ import 'package:milanac/features/risultati/matches_repository.dart';
 import 'package:milanac/features/risultati/risultati_page.dart';
 import 'package:milanac/main.dart';
 import 'package:milanac/shared/gold_loader.dart';
+import 'package:milanac/shared/ui.dart';
 
 import 'helpers.dart';
 import 'home_test.dart' show startAppAt, todayInItalyAt;
@@ -129,6 +130,68 @@ void main() {
     );
   });
 
+  testWidgets('Le ultime cinque partite: esito e avversario, dalla meno recente, '
+      'con i filtri della pagina', (tester) async {
+    final container = await startAppAt(tester, todayInItalyAt(17));
+    await goToSection(tester, 'Risultati');
+    // Le caselle da sinistra a destra, come le legge il lettore di schermo.
+    List<String> form() => [
+      for (final e
+          in find
+              .bySemanticsLabel(RegExp(r'^(Ultima: )?\w+ \d+ a \d+ contro '))
+              .evaluate())
+        (e.widget as Semantics).properties.label!,
+    ];
+    // Con meno di cinque partite solo quelle giocate.
+    expect(find.text('ULTIME 3 PARTITE'), findsOneWidget);
+    expect(form(), [
+      'Sconfitta 0 a 1 contro Sporting Joypad',
+      'Pareggio 2 a 2 contro Real Brianza',
+      'Ultima: Vittoria 3 a 1 contro Dinamo Pixel',
+    ]);
+    await tester.tap(find.widgetWithText(FilterPill, 'FUTURO'));
+    await tester.pumpAndSettle();
+    expect(find.text('ULTIMA PARTITA'), findsOneWidget);
+    expect(form(), ['Ultima: Pareggio 2 a 2 contro Real Brianza']);
+    await tester.tap(find.widgetWithText(FilterPill, 'Tutte'));
+
+    // Altre tre: restano le ultime cinque. Quella ancora da giocare non conta.
+    final repo = container.read(matchesRepositoryProvider);
+    for (final (days, goals) in [(1, 4), (2, 5), (3, 6), (-2, null)]) {
+      final today = italianClock(todayInItalyAt(17));
+      await repo.save(
+        ClubMatch(
+          id: '',
+          kind: MatchKind.torneo,
+          opponent: 'Prova $days',
+          playedAt: DateTime.utc(today.year, today.month, today.day - days, 21),
+          goalsFor: goals,
+          goalsAgainst: goals == null ? null : 0,
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('ULTIME 5 PARTITE'), findsOneWidget);
+    expect(form(), [
+      'Pareggio 2 a 2 contro Real Brianza',
+      'Vittoria 3 a 1 contro Dinamo Pixel',
+      'Vittoria 6 a 0 contro Prova 3',
+      'Vittoria 5 a 0 contro Prova 2',
+      'Ultima: Vittoria 4 a 0 contro Prova 1',
+    ]);
+    // Una casella apre la sua partita.
+    await tester.tap(find.bySemanticsLabel(RegExp('^Ultima: ')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MatchDetailPage>(find.byType(MatchDetailPage)).matchId,
+      container
+          .read(matchesProvider)
+          .value!
+          .firstWhere((m) => m.opponent == 'Prova 1')
+          .id,
+    );
+  });
+
   testWidgets('Due partite nella stessa sera: l\'ultima inserita è l\'ultimo '
       'risultato in Home, Calendario e Risultati', (tester) async {
     final container = await startAppAt(tester, todayInItalyAt(23, 30));
@@ -155,6 +218,10 @@ void main() {
       await tester.ensureVisible(find.text('Salva partita'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Salva partita'));
+      await tester.pumpAndSettle();
+      // Salvata: la locandina da condividere, poi si torna ai Risultati.
+      expect(find.text('PARTITA SALVATA'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
     }
 

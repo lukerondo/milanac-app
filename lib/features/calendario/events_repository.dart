@@ -201,6 +201,7 @@ class DemoEventsRepository implements EventsRepository {
               description: e.description,
               location: e.location,
               team: e.team,
+              createdAt: _clock(),
             )
           : e.withPartyCode(e.partyCode ?? old?.partyCode),
     );

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/auth/providers.dart';
+import '../../core/clock.dart';
 import '../../core/config.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
@@ -41,7 +42,9 @@ abstract class MatchesRepository {
 }
 
 final matchesRepositoryProvider = Provider<MatchesRepository>((ref) {
-  if (AppConfig.isDemo) return DemoMatchesRepository();
+  if (AppConfig.isDemo) {
+    return DemoMatchesRepository(clock: ref.read(clockProvider));
+  }
   return SupabaseMatchesRepository(ref);
 });
 
@@ -72,20 +75,27 @@ final matchMediaProvider =
           ),
     );
 
-/// Scrive la partita con [write]. Un database prima della 0027 non ha la colonna dei
-/// minuti dei gol (PostgREST risponde PGRST204): si riscrive senza, e da lì in poi non
-/// la si manda più. Restituisce l'id e se la colonna manca.
+/// Scrive la partita con [write]. Un database non ancora aggiornato non ha la colonna dei
+/// minuti dei gol (0027) o quella dei marcatori riconosciuti (0048): PostgREST risponde
+/// PGRST204 nominandola e si riscrive senza. I minuti, che si vedono, da lì in poi non si
+/// mandano più. Restituisce l'id e se mancano i minuti.
 Future<(String, bool)> writeMatch(
   Map<String, dynamic> map,
   Future<String> Function(Map<String, dynamic> map) write, {
   bool timelineMissing = false,
 }) async {
-  if (timelineMissing) return (await write(map..remove('timeline')), true);
-  try {
-    return (await write(map), false);
-  } on PostgrestException catch (e) {
-    if (e.code != 'PGRST204') rethrow;
-    return (await write(map..remove('timeline')), true);
+  if (timelineMissing) map.remove('timeline');
+  while (true) {
+    try {
+      return (await write(map), timelineMissing);
+    } on PostgrestException catch (e) {
+      final missing = ['timeline', 'scorer_ids']
+          .where((c) => map.containsKey(c) && e.message.contains("'$c'"))
+          .firstOrNull;
+      if (e.code != 'PGRST204' || missing == null) rethrow;
+      map.remove(missing);
+      timelineMissing = timelineMissing || missing == 'timeline';
+    }
   }
 }
 
@@ -227,9 +237,10 @@ class SupabaseMatchesRepository implements MatchesRepository {
 }
 
 class DemoMatchesRepository implements MatchesRepository {
-  DemoMatchesRepository() {
+  /// Le partite stanno intorno al giorno di [clock], come gli eventi della demo.
+  DemoMatchesRepository({DateTime Function() clock = DateTime.now}) {
     // Ore italiane, come le partite lette dal server.
-    final today = italianClock(DateTime.now());
+    final today = italianClock(clock());
     DateTime ago(int d) =>
         DateTime.utc(today.year, today.month, today.day - d, 21, 30);
     // Inserite a fine partita, come fa il Direttivo.
@@ -335,8 +346,10 @@ class DemoMatchesRepository implements MatchesRepository {
         goalsFor: m.goalsFor,
         goalsAgainst: m.goalsAgainst,
         scorers: m.scorers,
+        scorerIds: m.scorerIds,
         notes: m.notes,
         team: m.team,
+        eventId: m.eventId,
         tournamentId: m.tournamentId,
         goalkeeperId: m.goalkeeperId,
         timeline: sortedGoals(m.timeline),

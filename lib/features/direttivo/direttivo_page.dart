@@ -88,6 +88,17 @@ class DirettivoPage extends ConsumerWidget {
                 ),
                 const Divider(indent: 74),
               ],
+              if (todo.results.isNotEmpty) ...[
+                _TodoRow(
+                  value: todo.results.length,
+                  title: todo.results.length == 1
+                      ? 'Risultato da inserire'
+                      : 'Risultati da inserire',
+                  subtitle: todo.results.join(', '),
+                  onTap: () => showMatchEditor(context),
+                ),
+                const Divider(indent: 74),
+              ],
               if (todo.holiday case final h?) ...[
                 _TodoRow(
                   icon: Icons.celebration_rounded,

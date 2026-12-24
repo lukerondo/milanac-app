@@ -177,7 +177,9 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    in lobby (dieci minuti prima; si parla di "promemoria" solo dove qualcosa suona davvero,
    o "spenti" con il link alle impostazioni) e, per il Direttivo, *Chiama* la squadra in
    lobby, con il messaggio pronto da mandare anche nel gruppo; la partita di stasera non si
-   ripete in "Prossima partita".
+   ripete in "Prossima partita". Venti minuti dopo il calcio d'inizio il Direttivo trova
+   *Inserisci il risultato* (la stessa riga sta in "Da fare oggi" della Sala Direttivo finché
+   manca, per una settimana); scritto, il tabellone mostra a tutti il punteggio finale.
 3. **Barra in basso a cinque schede** (sempre visibile, ognuna ricorda dove eri rimasto):
    - *Home* · *Presenze* · *Partite* (Calendario, Risultati, Tornei; da qui Formazione e
      dettaglio partita) · *Chat* (con i non letti sull'icona) · *Club* (Rosa, Carte speciali,
@@ -233,12 +235,23 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    Prima di pubblicare l'app dice i nomi dei titolari assenti o senza risposta. Le modifiche
    non ancora lette dal server restano sul telefono (una bozza per squadra) finché una
    lettura riuscita non le sostituisce.
-6. **Calendario** – vista mensile + lista; tipi evento: *Partita torneo*, *Amichevole*,
-   *Allenamento*, *Riunione*, *Altro*. Solo il Direttivo crea eventi (notifica alla squadra
-   o a tutti). Ogni giorno compare l'allenamento automatico delle 21:30 per la squadra che
-   non ha altro in programma.
-7. **Risultati** – partite (torneo/amichevole, avversario, punteggio, marcatori e, se il
-   Direttivo li scrive, i minuti dei gol). La pagina della partita è come una diretta TV:
+6. **Calendario** – questa settimana e più avanti, solo ciò che cambia rispetto agli
+   allenamenti; la prossima partita è una locandina con gli stemmi, sotto ci sono gli ultimi
+   risultati. Tipi evento: *Partita torneo*, *Amichevole*, *Allenamento*, *Riunione*, *Altro*.
+   Solo il Direttivo crea eventi (notifica alla squadra o a tutti). Nel modulo la squadra si
+   sceglie sempre (nessuna è scelta prima) e per le partite Avversario, Torneo e Giornata
+   compongono il titolo, "FVPA Serie B – 3ª giornata vs Real Prova" (`match_title.dart`):
+   l'app e il server leggono l'avversario da lì. *Duplica* apre un evento nuovo già compilato
+   da uno che c'è. Se una partita si sposta o si annulla la squadra riceve un avviso.
+7. **Risultati** – bilancio, ultime cinque partite (esito e scudetto dell'avversario) ed
+   elenco, con i filtri per squadra e tipo. **I numeri della stagione** (`season_table.dart`,
+   da luglio come l'Albo d'oro, stessi filtri): marcatori, porte inviolate del portiere scritto
+   nella partita e carte speciali; podio, primi dieci e la propria riga. Ogni partita ha
+   torneo/amichevole, avversario, punteggio, marcatori e, se il Direttivo li scrive, i minuti
+   dei gol. Il modulo aperto da una partita del calendario è già compilato; i marcatori si
+   scelgono dai nomi della rosa (`matches.scorer_ids`), con un avviso se i gol non tornano con
+   il punteggio o un nome non è di nessuno; salvato, si apre la grafica da condividere.
+   La pagina della partita è come una diretta TV:
    tabellone con le caselle del punteggio e i marcatori con i minuti sotto ogni squadra,
    cronaca dal calcio d'inizio al fischio finale (linea del tempo, gol con la foto del
    marcatore e il punteggio dopo ogni gol), foto, clip e video di YouTube in grande da
@@ -423,7 +436,8 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     della settimana**, con bonus da +1 a +5 sull'overall; la **blu elettrico** (+5) arriva da
     sola quando si salva il risultato: tripletta (dai marcatori) o portiere alla terza partita
     ufficiale di fila senza subire gol (il portiere della partita viene dalla formazione
-    pubblicata, correggibile nell'editor). Durano 7 giorni; la blu batte la nero/oro.
+    pubblicata quel giorno, altrimenti lo sceglie il Direttivo). Durano 7 giorni; la blu batte
+    la nero/oro.
     Ogni assegnazione aggiorna l'annuncio in *Comunicazioni* ("Carte speciali della Nª
     giornata…"), avvisa la squadra e manda al premiato la notifica che apre la sua carta
     con il walkout dedicato. La sezione *Carte speciali* mette le carte della settimana su un
@@ -499,7 +513,7 @@ news          + platform (ps5|xbox) per la categoria console
 messages      + reply_to (stesso canale), audio_path, duration_s(<=120), expires_at, expired_at
               (foto e vocali scadono dopo 60 giorni: resta "Allegato scaduto")
 storage_cleanup bucket, path, queued_at              -- file da togliere dallo Storage (solo server)
-matches       + goalkeeper_id (dalla formazione pubblicata al primo risultato)
+matches       + goalkeeper_id (al primo risultato, dalla formazione pubblicata quel giorno: 0048)
 special_cards id, player_id, kind(nero_oro|blu), reparto(POR|DIF|CEN|ATT), bonus(1-5), reason,
               match_id, team, starts_at, ends_at(+7 giorni), assigned_by
               (per partita: una carta per giocatore e tipo, una nero/oro per reparto)
@@ -551,6 +565,11 @@ poll_votes    message_id(→ messages), user_id(→ profiles), options smallint[
               ritirato), voted_at; una riga per chi vota, aggiornata se cambia idea (il tempo
               reale filtrato riceve le modifiche, non le eliminazioni). RLS: la legge chi
               vede il canale; si scrive solo con vote_poll
+-- dalla migrazione 0048
+matches       + scorer_ids (jsonb: {"nome scritto, minuscolo": id del giocatore, o null se
+              il Direttivo ha confermato che non è della rosa}; un nome che manca non è
+              riconosciuto; i gol restano contati nel testo scorers). event_id (0001) collega
+              il risultato alla partita del calendario
 -- dalla migrazione 0051
 member_blocks blocker_id, blocked_id(→ profiles), created_at (RLS: ognuno solo i propri)
 content_reports id, reporter_id, member_id (di chi si parla), message_id (null: eliminato, o
@@ -573,12 +592,20 @@ Carte speciali: `assign_special_cards(partita, premi)` (solo Direttivo: una nero
 reparto, sostituisce l'elenco precedente, aggiorna l'annuncio in *Comunicazioni* con
 `announce_special_cards` e manda gli avvisi `special_card` / `special_cards_week`);
 `award_blue_cards` gira dal trigger del risultato e legge i marcatori con `scorer_goals`
-(nome sulla carta, cognome o gamertag, "Rossi (3)" / "x3") e la serie del portiere;
+("Rossi (3)" / "x3") e la serie del portiere. Di chi è ogni nome lo dice `matches.scorer_ids`
+(migrazione `0048`): lo riempie `resolve_scorers` prima del salvataggio (nome sulla carta,
+cognome o gamertag nella squadra della partita, omonimi a nessuno; valgono gli id mandati
+dall'app) e chi cambia nome o squadra tiene gol e carte;
 `match_number` numera le giornate (partite ufficiali con risultato dal 1° agosto). Eliminare
 una partita toglie le sue carte e il loro annuncio e ricontrolla la serie del portiere delle
 due partite ufficiali successive; la blu ha sempre la precedenza sulla nero/oro della stessa
 partita; correggere un bonus o un reparto non manda nuovi avvisi. La formazione pubblicata
-prende l'ora del server e il portiere del risultato viene dalla formazione pubblicata.
+prende l'ora del server; il portiere del risultato viene dalla formazione solo se è stata
+pubblicata il giorno della partita (`match_goalkeeper`, `0048`), altrimenti resta da scegliere.
+Partita spostata, annullata, con un altro avversario o di un'altra squadra (`0048`,
+`on_match_event_changed`): messaggio di sistema `event_moved` / `event_cancelled` nel canale
+della squadra (in *Comunicazioni* se è di tutti o cambia squadra), che porta la notifica; niente
+per le partite passate e per quelle create da meno di dieci minuti.
 `save_standings` e `save_club_links` (solo Direttivo) salvano classifica e contatti in una
 transazione. Richiesta d'ingresso (regolamento accettato da un giocatore) → messaggio nella
 Sala Direttivo (`post_entry_request`); nuovo ingresso (`pending` → giocatore/Direttivo) →

@@ -25,8 +25,10 @@ class ClubMatch {
     this.goalsFor,
     this.goalsAgainst,
     this.scorers,
+    this.scorerIds,
     this.notes,
     this.team = Team.milanac,
+    this.eventId,
     this.tournamentId,
     this.goalkeeperId,
     this.createdAt,
@@ -47,6 +49,9 @@ class ClubMatch {
   /// Squadra del club che ha giocato.
   final Team team;
 
+  /// La partita del calendario da cui viene (null = scritta a mano).
+  final String? eventId;
+
   /// Torneo di appartenenza (facoltativo).
   final String? tournamentId;
   final String opponent;
@@ -64,6 +69,12 @@ class ClubMatch {
   final int? goalsFor;
   final int? goalsAgainst;
   final String? scorers;
+
+  /// Di chi è ogni nome dei marcatori: il nome come si confronta (`scorerKey`) → l'id del
+  /// giocatore, o null se il Direttivo ha confermato che non è della rosa. Un nome che manca
+  /// non è stato riconosciuto. Tutto null prima della migrazione 0048 e nella demo: i nomi si
+  /// cercano nella rosa di oggi.
+  final Map<String, String?>? scorerIds;
   final String? notes;
 
   MatchOutcome get outcome {
@@ -83,8 +94,16 @@ class ClubMatch {
     goalsFor: (m['goals_for'] as num?)?.toInt(),
     goalsAgainst: (m['goals_against'] as num?)?.toInt(),
     scorers: m['scorers'] as String?,
+    scorerIds: switch (m['scorer_ids']) {
+      final Map<dynamic, dynamic> ids => {
+        for (final e in ids.entries)
+          '${e.key}': e.value is String ? e.value as String : null,
+      },
+      _ => null,
+    },
     notes: m['notes'] as String?,
     team: Team.parse(m['team']) ?? Team.milanac,
+    eventId: m['event_id'] as String?,
     tournamentId: m['tournament_id'] as String?,
     goalkeeperId: m['goalkeeper_id'] as String?,
     createdAt: switch (m['created_at']) {
@@ -107,8 +126,10 @@ class ClubMatch {
     'goals_for': goalsFor,
     'goals_against': goalsAgainst,
     'scorers': scorers,
+    'scorer_ids': ?scorerIds,
     'notes': notes,
     'team': team.name,
+    'event_id': eventId,
     'tournament_id': kind == MatchKind.torneo ? tournamentId : null,
     'goalkeeper_id': goalkeeperId,
     'timeline': [for (final g in timeline) g.toJson()],

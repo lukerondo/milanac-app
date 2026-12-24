@@ -15,6 +15,7 @@ import '../moderazione/moderation_repository.dart' show openReportsProvider;
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
 import '../presenze/evening.dart';
+import '../risultati/event_results.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 
@@ -25,6 +26,7 @@ class DirettivoTodo {
   const DirettivoTodo({
     this.requests = 0,
     this.reports = 0,
+    this.results = const [],
     this.missing,
     this.noEvening = false,
     this.paused = false,
@@ -38,6 +40,9 @@ class DirettivoTodo {
 
   /// Messaggi e persone segnalati, da decidere.
   final int reports;
+
+  /// Le partite giocate ancora senza risultato ("vs Real Prova"), dalla più recente.
+  final List<String> results;
 
   /// Chi non ha ancora risposto per stasera (null = dati non arrivati).
   final int? missing;
@@ -61,6 +66,7 @@ class DirettivoTodo {
   int get open => [
     requests,
     reports,
+    results.length,
     missing ?? 0,
     toPublish ?? 0,
     proposals,
@@ -77,6 +83,10 @@ class DirettivoTodo {
             : "$requests richieste d'ingresso",
       if (reports > 0)
         reports == 1 ? '1 segnalazione' : '$reports segnalazioni',
+      if (results.isNotEmpty)
+        results.length == 1
+            ? 'Risultato ${results.single}'
+            : '${results.length} risultati da inserire',
       if (holiday != null) '${holiday!.name}: si gioca?',
       if ((missing ?? 0) > 0) '$missing senza risposta',
       if ((toPublish ?? 0) > 0)
@@ -96,6 +106,7 @@ class DirettivoTodo {
       other is DirettivoTodo &&
       other.requests == requests &&
       other.reports == reports &&
+      listEquals(other.results, results) &&
       other.missing == missing &&
       other.noEvening == noEvening &&
       other.paused == paused &&
@@ -107,6 +118,7 @@ class DirettivoTodo {
   int get hashCode => Object.hash(
     requests,
     reports,
+    Object.hashAll(results),
     missing,
     noEvening,
     paused,
@@ -150,6 +162,9 @@ final direttivoTodoProvider = Provider<DirettivoTodo>((ref) {
   return DirettivoTodo(
     requests: ref.watch(entryRequestsProvider),
     reports: ref.watch(openReportsProvider),
+    results: [
+      for (final e in ref.watch(missingResultsProvider)) eventVersus(e),
+    ],
     // Finché i dati non arrivano i numeri restano vuoti (non "tutti senza risposta").
     missing: all == null || attendance == null
         ? null

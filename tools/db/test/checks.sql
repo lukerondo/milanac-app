@@ -807,9 +807,8 @@ do $$ begin
 end $$;
 select set_config('milanac.now', '', false);
 
--- Carte speciali: il portiere viene dalla formazione pubblicata; la blu elettrico è automatica
--- (tripletta; tre partite ufficiali di fila senza subire gol); le nero/oro le assegna il Direttivo,
--- una per reparto, con l'annuncio in Comunicazioni.
+-- Carte speciali: la blu elettrico è automatica (tripletta; tre partite ufficiali di fila senza
+-- subire gol); le nero/oro le assegna il Direttivo, una per reparto, con l'annuncio in Comunicazioni.
 reset role;
 select pg_temp.as_user(null);
 delete from net.calls;
@@ -819,12 +818,14 @@ update formation_slots set player_id = '00000000-0000-0000-0000-0000000000e2'
   where formation_id = '00000000-0000-0000-0000-0000000000f1' and slot_index = 0;
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
-insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against, scorers)
-values ('00000000-0000-0000-0000-0000000000b3', 'torneo', 'Lupi', now() + interval '2 days', 'milanac', 4, 0, 'Rossi (3), e1');
+-- Il portiere si sceglie a mano: la formazione non è stata pubblicata quel giorno (0048).
+insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against, scorers, goalkeeper_id)
+values ('00000000-0000-0000-0000-0000000000b3', 'torneo', 'Lupi', now() + interval '2 days', 'milanac', 4, 0, 'Rossi (3), e1',
+  '00000000-0000-0000-0000-0000000000e2');
 update matches set scorers = 'Rossi (3), e1 (1)' where id = '00000000-0000-0000-0000-0000000000b3';
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000b3')
-         = '00000000-0000-0000-0000-0000000000e2', 'portiere dalla formazione pubblicata';
+         = '00000000-0000-0000-0000-0000000000e2', 'portiere scelto dal Direttivo';
   assert (select count(*) from special_cards where match_id = '00000000-0000-0000-0000-0000000000b3'
           and kind = 'blu' and player_id = '00000000-0000-0000-0000-0000000000a1' and reparto = 'ATT'
           and bonus = 5 and reason = 'Tripletta contro Lupi') = 1, 'blu elettrico per la tripletta';
@@ -1533,7 +1534,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select save_formation(current_setting('test.formazione')::uuid, 'futuro', '4-4-2',
   '[{"slot_index": 0, "x": 0.5, "y": 0.9, "label": "POR", "player_id": "00000000-0000-0000-0000-0000000000a9"}]');
 insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against)
-values ('00000000-0000-0000-0000-0000000000d7', 'amichevole', 'Gatti', now() + interval '30 days', 'futuro', 1, 0);
+values ('00000000-0000-0000-0000-0000000000d7', 'amichevole', 'Gatti', now(), 'futuro', 1, 0);
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000d7')
          = '00000000-0000-0000-0000-0000000000e2', 'portiere della formazione pubblicata, non della bozza';
@@ -1550,7 +1551,7 @@ update formations set published_at = now() + interval '1 second',
   published_players = '{"1": "00000000-0000-0000-0000-0000000000e1"}'
   where id = current_setting('test.formazione')::uuid;
 insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against)
-values ('00000000-0000-0000-0000-0000000000d8', 'amichevole', 'Volpi', now() + interval '31 days', 'futuro', 2, 0);
+values ('00000000-0000-0000-0000-0000000000d8', 'amichevole', 'Volpi', now(), 'futuro', 2, 0);
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000d8') is null,
     'nessun portiere se nella formazione pubblicata il posto era vuoto';
@@ -1712,7 +1713,7 @@ update formations set published_at = now() + interval '2 minutes',
   where id = current_setting('test.formazione')::uuid;
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000ae';
 insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against)
-values ('00000000-0000-0000-0000-0000000000f9', 'amichevole', 'Puma', now() + interval '42 days', 'futuro', 2, 2);
+values ('00000000-0000-0000-0000-0000000000f9', 'amichevole', 'Puma', now(), 'futuro', 2, 2);
 do $$ begin
   assert (select goalkeeper_id from matches where id = '00000000-0000-0000-0000-0000000000f9') is null,
     'risultato salvato senza portiere';

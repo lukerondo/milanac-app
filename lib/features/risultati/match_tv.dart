@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/auth/profile.dart';
 import '../../core/clock.dart';
 import '../../core/italian_time.dart';
 import '../../core/theme.dart';
@@ -22,24 +21,18 @@ import 'versus.dart';
 /// La partita come in una diretta TV: il tabellone in testa e la cronaca minuto per
 /// minuto. Sempre scuri (come la grafica delle dirette), anche nel tema chiaro.
 
-/// I giocatori della squadra della partita (attivi, non in attesa): tra loro si
-/// riconoscono i marcatori, come per i gol della carta.
-List<Member> matchPlayers(Iterable<Member> roster, ClubMatch match) => [
-  for (final m in roster)
-    if (m.active && m.role != ClubRole.pending && m.teams.contains(match.team))
-      m,
-];
-
 /// Sotto la squadra nel tabellone: i marcatori per cognome con i minuti ("Rossi 52'
 /// 67'"); i gol senza minuto si aggiungono ("Neri 20' +1") o restano col nome ("Gialli",
 /// "Gialli ×2").
-List<String> scorerTicker(ClubMatch match, Iterable<Member> players) {
+List<String> scorerTicker(ClubMatch match, Iterable<Member> roster) {
   final minutes = <String, List<int>>{};
   final names = <String, String>{};
   for (final g in match.timeline) {
     if (!g.ours) continue;
     final written = g.scorer ?? '';
-    final member = written.isEmpty ? null : scorerMember(written, players);
+    final member = written.isEmpty
+        ? null
+        : scorerMember(written, match, roster);
     final key = member?.id ?? written.toLowerCase();
     (minutes[key] ??= []).add(g.minute);
     names[key] ??= member != null
@@ -48,7 +41,7 @@ List<String> scorerTicker(ClubMatch match, Iterable<Member> players) {
   }
   final order = [...minutes.keys];
   final missing = <String, int>{};
-  for (final (shown, goals, member) in scorerLines(match.scorers, players)) {
+  for (final (shown, goals, member) in scorerLines(match, roster)) {
     final key = member?.id ?? shown.toLowerCase();
     final extra = goals - (minutes[key]?.length ?? 0);
     if (extra <= 0) continue;
@@ -92,10 +85,7 @@ class TvScoreHeader extends ConsumerWidget {
         ? '${outcomeLabel(match.outcome)} · '
               '${relativeDay(fromItalianClock(match.playedAt), now)}'
         : 'Da giocare · ${DateFormat("EEEE d MMMM, HH:mm", 'it').format(match.playedAt)}';
-    final players = matchPlayers(
-      ref.watch(rosaProvider).value ?? const [],
-      match,
-    );
+    final roster = ref.watch(rosaProvider).value ?? const <Member>[];
     final against = [
       for (final g in match.timeline)
         if (!g.ours) "${g.minute}'",
@@ -125,7 +115,7 @@ class TvScoreHeader extends ConsumerWidget {
                     child: _TeamSide(
                       name: match.team.label,
                       badge: const ClubCrest(),
-                      scorers: played ? scorerTicker(match, players) : const [],
+                      scorers: played ? scorerTicker(match, roster) : const [],
                     ),
                   ),
                   Padding(
@@ -304,10 +294,7 @@ class MatchTimelineCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final players = matchPlayers(
-      ref.watch(rosaProvider).value ?? const [],
-      match,
-    );
+    final roster = ref.watch(rosaProvider).value ?? const <Member>[];
     final goals = match.timeline;
     // Il punteggio dopo ogni gol solo con tutti i minuti: con uno mancante sarebbe sbagliato.
     final complete =
@@ -345,7 +332,7 @@ class MatchTimelineCard extends ConsumerWidget {
                 goal: g,
                 match: match,
                 member: g.ours && g.scorer != null
-                    ? scorerMember(g.scorer!, players)
+                    ? scorerMember(g.scorer!, match, roster)
                     : null,
                 score: complete ? scores[i] : null,
               ),
