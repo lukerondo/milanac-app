@@ -58,7 +58,11 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 });
   }
   const { kind, id, version, users, match, when } = await req.json();
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const db = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { global: { fetch: loggedFetch } },
+  );
 
   if (kind === "cleanup") return Response.json({ removed: await cleanupStorage(db) });
 
@@ -99,6 +103,18 @@ Deno.serve(async (req) => {
   const sent = await sendAll(db, JSON.parse(account), pushes);
   return Response.json({ pushes: pushes.length, sent, web });
 });
+
+/// Le risposte d'errore del database finiscono nei log della funzione. supabase-js non le lancia:
+/// una lettura sbagliata sembrerebbe una riga che non c'è, e la notifica sparirebbe in silenzio.
+async function loggedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const answer = await fetch(input, init);
+  // 406: la riga chiesta non c'è più, per esempio un messaggio appena eliminato.
+  if (!answer.ok && answer.status !== 406) {
+    const path = new URL(input instanceof Request ? input.url : input).pathname;
+    console.error(`${answer.status} da ${path}: ${(await answer.clone().text()).slice(0, 300)}`);
+  }
+  return answer;
+}
 
 /// Notifiche che si possono spegnere in Impostazioni → Notifiche (le altre arrivano sempre).
 const CATEGORY: Record<string, string> = {
@@ -336,8 +352,12 @@ function memberApprovedPushes(users: unknown): Push[] {
 // ------------------------------------------------------------------ Mondo Proclub
 
 async function videoProposedPushes(db: SupabaseClient, linkId: string): Promise<Push[]> {
+  // Verso i profili c'è più di un legame (chi propone e chi pubblica): va detto quale, altrimenti
+  // il database rifiuta la lettura. Lo controlla tools/db/test/funzioni_check.py.
   const { data: v } = await db
-    .from("shared_links").select("id, title, profiles(display_name)").eq("id", linkId).single();
+    .from("shared_links")
+    .select("id, title, profiles!shared_links_created_by_fkey(display_name)")
+    .eq("id", linkId).single();
   if (!v) return [];
   // deno-lint-ignore no-explicit-any
   const author = (v as any).profiles?.display_name ?? "Un giocatore";
@@ -426,7 +446,7 @@ const SYSTEM_PUSHES: Record<
 async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]> {
   const { data: msg } = await db
     .from("messages")
-    .select("id, kind, body, image_path, audio_path, meta, author_id, channel_id, channels(name, slug, team, direttivo_only), profiles(display_name)")
+    .select("id, kind, body, image_path, audio_path, meta, author_id, channel_id, channels!messages_channel_id_fkey(name, slug, team, direttivo_only), profiles!messages_author_id_fkey(display_name)")
     .eq("id", messageId).single();
   if (!msg) return [];
   // deno-lint-ignore no-explicit-any
@@ -531,7 +551,7 @@ async function specialCardsWeekPushes(db: SupabaseClient, matchId: string): Prom
 async function voiceRoomPushes(db: SupabaseClient, roomId: string): Promise<Push[]> {
   const { data: room } = await db
     .from("voice_rooms")
-    .select("id, channel_id, opened_by, channels(name, slug, team, direttivo_only), profiles(display_name)")
+    .select("id, channel_id, opened_by, channels!voice_rooms_channel_id_fkey(name, slug, team, direttivo_only), profiles!voice_rooms_opened_by_fkey(display_name)")
     .eq("id", roomId).single();
   if (!room) return [];
   // deno-lint-ignore no-explicit-any
@@ -565,16 +585,20 @@ async function voiceRoomPushes(db: SupabaseClient, roomId: string): Promise<Push
 
 // ------------------------------------------------------------------ pulizia dello Storage
 
-/// Rimuove i file in coda (storage_cleanup); le righe restano se la rimozione fallisce.
+/// Rimuove i file in coda (storage_cleanup); le righe restano se la rimozione fallisce. A gruppi
+/// di cento: i percorsi vanno nell'indirizzo della richiesta, che non può essere troppo lungo.
 async function cleanupStorage(db: SupabaseClient): Promise<number> {
-  const { data: rows } = await db.from("storage_cleanup").select("bucket, path").limit(500);
+  const { data: rows } = await db.from("storage_cleanup").select("bucket, path").limit(1000);
   let removed = 0;
   for (const bucket of new Set((rows ?? []).map((r) => r.bucket))) {
     const paths = (rows ?? []).filter((r) => r.bucket === bucket).map((r) => r.path);
-    const { error } = await db.storage.from(bucket).remove(paths);
-    if (error) continue;
-    await db.from("storage_cleanup").delete().eq("bucket", bucket).in("path", paths);
-    removed += paths.length;
+    for (let i = 0; i < paths.length; i += 100) {
+      const group = paths.slice(i, i + 100);
+      if ((await db.storage.from(bucket).remove(group)).error) continue;
+      const { error } = await db.from("storage_cleanup")
+        .delete().eq("bucket", bucket).in("path", group);
+      if (!error) removed += group.length;
+    }
   }
   return removed;
 }

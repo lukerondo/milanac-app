@@ -7,6 +7,9 @@ Il database deve avere già le migrazioni (anche più nuove della copia: le colo
 conosce prendono il valore di serie). Le righe si caricano prima in una tabella d'appoggio, poi si
 sostituiscono tutte insieme: se qualcosa va storto resta tutto com'era. Si stampano solo nomi di
 tabelle e numeri. Servono le stesse variabili d'ambiente di backup.py.
+
+Le chiavi con cui il database chiama le funzioni e la versione minima dell'app restano quelle di
+adesso: cambiano a ogni pubblicazione, con quelle della copia le notifiche si fermerebbero.
 """
 from __future__ import annotations
 
@@ -29,6 +32,13 @@ create table ripristino.blocchi (tabella text, colonne json, righe json);
 SOSTITUISCI = """
 begin;
 set local session_replication_role = replica;
+create temporary table tecniche on commit drop as
+  select * from public.app_config where key ~ '^(notify_|vapid_|min_build_)';
+-- I vincoli "not valid" non valgono per le righe più vecchie di loro, che nella copia ci sono: si
+-- tolgono per il tempo del ripristino e si rimettono uguali.
+create temporary table vincoli on commit drop as
+  select conrelid::regclass::text as tabella, conname, pg_get_constraintdef(oid) as regola
+  from pg_constraint where contype = 'c' and not convalidated and connamespace = 'public'::regnamespace;
 do $$
 declare
   t record;
@@ -37,6 +47,9 @@ declare
   n bigint;
   tolte bigint;
 begin
+  for c in select * from vincoli loop
+    execute format('alter table %s drop constraint %I', c.tabella, c.conname);
+  end loop;
   for t in select distinct on (tabella) tabella, colonne from ripristino.blocchi
            where to_regclass(tabella) is not null loop
     select string_agg(format('%I', attname), ', ' order by attnum) into nomi from pg_attribute
@@ -84,7 +97,11 @@ begin
     end loop;
     exit when tolte = 0;
   end loop;
+  for c in select * from vincoli loop
+    execute format('alter table %s add constraint %I %s', c.tabella, c.conname, c.regola);
+  end loop;
 end $$;
+insert into public.app_config select * from tecniche on conflict (key) do update set value = excluded.value;
 commit;
 """
 

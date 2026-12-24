@@ -184,7 +184,11 @@ begin
           end,
           p_reason, left(btrim(coalesce(p_note, '')), 500), app_now())
   on conflict (reporter_id, message_id) do nothing;
-  if found and prima and sala is not null then
+  -- Se è segnalato uno del Direttivo, in Sala l'avviso lo leggerebbe anche lui: gli altri la
+  -- trovano in "Da fare oggi". Con un solo Direttivo l'avviso serve, la guarda lui.
+  if found and prima and sala is not null
+     and not (exists (select 1 from profiles where id = v_member and club_role = 'direttivo' and active)
+              and exists (select 1 from profiles where id <> v_member and club_role = 'direttivo' and active)) then
     insert into messages (channel_id, author_id, kind, body, meta)
     values (sala, null, 'system',
             'È arrivata una segnalazione. Si guarda da Sala Direttivo, alla voce Segnalazioni.',
@@ -229,6 +233,19 @@ begin
 end $$;
 revoke all on function public.resolve_report(uuid, text) from public, anon;
 grant execute on function public.resolve_report(uuid, text) to authenticated;
+
+-- Chi è sospeso esce anche dalla stanza vocale in cui si trova: al segno di vita successivo il
+-- server risponde di no e l'app, anche quella vecchia, chiude la chiamata (era della 0023).
+create or replace function public.voice_heartbeat(p_session uuid, p_muted boolean default false)
+returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update voice_sessions set heartbeat_at = app_now(), muted = p_muted
+  where id = p_session and user_id = auth.uid() and left_at is null and is_member();
+  return found;
+end $$;
+revoke all on function public.voice_heartbeat(uuid, boolean) from public, anon;
+grant execute on function public.voice_heartbeat(uuid, boolean) to authenticated;
 
 -- ---------------------------------------------------------------- 3) parole non ammesse
 -- L'elenco lo scrive il Direttivo (vuoto di serie) e sta in app_config, una parola per riga.

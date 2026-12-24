@@ -30,6 +30,7 @@ for f in supabase/migrations/*.sql; do
     | run -1 -f -
 done
 echo "→ controlli"
+PGDATABASE="$DB" python3 tools/db/test/funzioni_check.py
 run -f tools/db/test/checks.sql >/dev/null
 # I controlli hanno lasciato dati in quasi tutte le tabelle: con quelli si prova la copia di sicurezza.
 echo "→ copia e ripristino"

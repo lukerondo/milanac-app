@@ -202,6 +202,9 @@ set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
 select report_content('molestie', p_message => (select id from ids where nome = 'capo'));
 reset role;
+do $$ begin
+  assert not exists (select 1 from messages where meta->>'type' = 'report'), 'in Sala non si scrive: la leggerebbe anche lui';
+end $$;
 insert into ids select 'segnalazione', id from content_reports;
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
@@ -228,6 +231,32 @@ do $$ begin
   assert exists (select 1 from messages where body = 'Decido io'), 'con il messaggio al suo posto';
 end $$;
 select resolve_report((select id from ids where nome = 'segnalazione'), 'archivia');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+select report_content('offese', p_member => '00000000-0000-0000-0000-0000000044a3');
+reset role;
+do $$ begin
+  assert (select count(*) from messages where meta->>'type' = 'report') = 1, 'unico Direttivo: l''avviso arriva';
+end $$;
+rollback;
+
+-- Chi viene sospeso mentre è nella stanza vocale: al segno di vita successivo è fuori.
+begin;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+select open_voice_room((select id from channels where slug = 'main'));
+create temp table sessione on commit drop as
+  select id from voice_sessions where user_id = auth.uid() and left_at is null;
+do $$ begin
+  assert voice_heartbeat((select id from sessione)), 'membro: è dentro';
+end $$;
+reset role;
+select pg_temp.as_user(null);
+update profiles set active = false where id = '00000000-0000-0000-0000-0000000044a4';
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+do $$ begin
+  assert not voice_heartbeat((select id from sessione)), 'sospeso: il segno di vita risponde di no';
+end $$;
 reset role;
 rollback;
 

@@ -85,6 +85,12 @@ set session_replication_role = replica;
 insert into public.appesa values (1, gen_random_uuid(), null), (2, null, gen_random_uuid()),
   (3, (select min(id::text)::uuid from auth.users), null);
 set session_replication_role = origin;
+-- Una riga più vecchia di un vincolo: c'è, anche se adesso non si potrebbe più scrivere.
+create table public.vecchia (id int primary key, t text);
+insert into public.vecchia values (1, repeat('x', 50));
+alter table public.vecchia add constraint vecchia_corta check (char_length(t) <= 40) not valid;
+insert into public.app_config values ('notify_secret', 'quello della copia'), ('vapid_public_key', 'della copia')
+  on conflict (key) do update set value = excluded.value;
 insert into public.difficile (x, n, d, a, t, j, quando)
   select 0.1 + 0.2, 12345678901234567890.123456789, '\\x00ff', array['a,b', '"c"', null, ''],
          E'$v1$ "ciao"\\n\\\\ l''ora 😀 ' || n, '{"n": 1.50, "z": null}', now() from generate_series(1, 1203) n;
@@ -126,6 +132,7 @@ with tempfile.TemporaryDirectory() as cartella:
         insert into auth.refresh_tokens (session_id) select id from auth.sessions;
         insert into storage.objects (bucket_id, name, owner)
           values ('chat', 'dopo.jpg', '00000000-0000-0000-0000-00000000c0d1');
+        insert into public.app_config values ('notify_secret', 'quello di oggi'), ('min_build_android', '263590000');
         drop table public.tolta_dopo;
         alter table public.channels add column nuova int not null default 7;""")
     del prima["public.tolta_dopo"]
@@ -152,6 +159,14 @@ with tempfile.TemporaryDirectory() as cartella:
     ok, detto = lancia(ripristina, file, CONFERMA="RIPRISTINA")
     assert ok, detto
     assert not [n for n in nomi if n in detto], "nei log solo nomi di tabelle e numeri"
+
+assert sql("select string_agg(key || '=' || value, ', ' order by key) from app_config "
+           "where key ~ '^(notify_secret|vapid_|min_build_android)'") == (
+    "min_build_android=263590000, notify_secret=quello di oggi, vapid_public_key=della copia"
+), "le chiavi di adesso restano, quelle che mancano tornano dalla copia"
+sql("update app_config set value = 'quello della copia' where key = 'notify_secret';"
+    "delete from app_config where key = 'min_build_android'")
+assert sql("select convalidated from pg_constraint where conname = 'vecchia_corta'") == "f", "il vincolo è tornato com'era"
 
 del prima["public.appesa"]
 dopo = impronte()

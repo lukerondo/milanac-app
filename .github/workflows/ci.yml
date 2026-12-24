@@ -98,6 +98,9 @@ jobs:
           sudo systemctl start postgresql.service
           cd / && sudo -u postgres psql -qc "alter user postgres password 'postgres'"
       - run: tools/db/test/run.sh
+      # Il workflow Azzeramento parte solo se passa la sua prova: qui si vede subito se una
+      # migrazione nuova la ferma, non il giorno in cui serve.
+      - run: tools/db/azzeramento/prova_locale.sh
 
   # APK di prova: a ogni pull request (solo come artifact), a ogni modifica di main o a mano
   # (pubblicato nella release "APK di prova", comoda da scaricare dal telefono).

@@ -181,7 +181,17 @@ revoke all on function public.profiles_no_avatar_url() from public, anon, authen
 drop trigger if exists profiles_no_avatar_url on public.profiles;
 create trigger profiles_no_avatar_url before insert or update of avatar_url on public.profiles
   for each row execute function public.profiles_no_avatar_url();
-update public.profiles set avatar_url = null where avatar_url is not null;
+-- Aggiornando una riga il database ne ricontrolla tutti i limiti, anche quelli che la 0022 ha messo
+-- solo per i dati nuovi: i testi troppo lunghi di un'iscrizione vecchia fermerebbero la migrazione,
+-- quindi si accorciano nello stesso passaggio.
+update public.profiles
+set avatar_url = null,
+    display_name = left(coalesce(nullif(btrim(display_name), ''), 'Nuovo giocatore'), 40),
+    gamertag = left(gamertag, 40),
+    field_position = left(field_position, 40),
+    face = case when pg_column_size(face) <= 16384 then face end
+where avatar_url is not null or char_length(display_name) not between 1 and 40
+   or char_length(gamertag) > 40 or char_length(field_position) > 40 or pg_column_size(face) > 16384;
 
 -- Gli altri testi che si potevano scrivere senza limite.
 update public.profiles set avatar_path = null where char_length(avatar_path) > 200;

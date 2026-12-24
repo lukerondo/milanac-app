@@ -30,6 +30,10 @@ fail() { echo "ERRORE: $*" >&2; exit 1; }
 echo "→ database di prova: migrazioni e dati di checks.sql"
 run -f tools/db/test/supabase_stubs.sql
 for f in supabase/migrations/*.sql; do
+  # Come in run.sh: da qui in poi le tabelle nuove non hanno permessi di serie.
+  case "$(basename "$f")" in 0045_*)
+    run -c "alter default privileges in schema public revoke all on tables from anon, authenticated, service_role" ;;
+  esac
   sed -E -e 's/^create extension if not exists pg_net.*$/-- (pg_net: stub di test)/' \
          -e 's/^create extension if not exists pg_cron.*$/-- (pg_cron: stub di test)/' "$f" \
     | run -1 -f -
