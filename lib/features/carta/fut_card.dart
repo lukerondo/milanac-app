@@ -9,6 +9,7 @@ import '../../shared/silhouette.dart';
 import '../carte/special_cards_repository.dart';
 import '../rosa/member.dart';
 import 'archetypes.dart';
+import 'card_stats.dart' show teamsLabel;
 import 'fut_card_skin.dart';
 import 'fut_stats.dart';
 import 'playstyle_ui.dart';
@@ -185,36 +186,38 @@ class FutCard extends ConsumerWidget {
                           left: 19,
                           right: 19,
                           top: 224,
-                          child: Row(
-                            children: [
-                              for (final (s, v) in stats)
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        s.short,
-                                        style: TextStyle(
-                                          fontFamily: bodyFont,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: .4,
-                                          height: 1.2,
-                                          color: skin.label,
+                          child: stats.every((s) => s.$2 == null)
+                              ? _InsteadOfStats(member: member)
+                              : Row(
+                                  children: [
+                                    for (final (s, v) in stats)
+                                      Expanded(
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              s.short,
+                                              style: TextStyle(
+                                                fontFamily: bodyFont,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: .4,
+                                                height: 1.2,
+                                                color: skin.label,
+                                              ),
+                                            ),
+                                            Text(
+                                              v?.toString() ?? '–',
+                                              style: const TextStyle(
+                                                fontSize: 19,
+                                                fontWeight: FontWeight.w700,
+                                                height: 1.05,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      Text(
-                                        v?.toString() ?? '–',
-                                        style: const TextStyle(
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.w700,
-                                          height: 1.05,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  ],
                                 ),
-                            ],
-                          ),
                         ),
                         // Bandiera (se indicata) e stemma del club.
                         Positioned(
@@ -256,6 +259,52 @@ class FutCard extends ConsumerWidget {
 
   int? _boosted(int? v) =>
       v == null ? null : (v + bonus).clamp(FutStats.min, FutStats.max);
+}
+
+/// Al posto delle sei statistiche, finché non ce n'è nessuna: sei trattini farebbero
+/// sembrare vuota la carta di chi si è appena iscritto. L'archetipo, il motto o la squadra.
+class _InsteadOfStats extends StatelessWidget {
+  const _InsteadOfStats({required this.member});
+  final Member member;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = member.playStyle?.trim() ?? '';
+    final motto = member.motto?.trim() ?? '';
+    return SizedBox(
+      height: 32,
+      child: Center(
+        child: style.isEmpty && motto.isNotEmpty
+            ? Text(
+                '«$motto»',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: bodyFont,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              )
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  (style.isEmpty
+                          ? teamsLabel(member.teams)
+                          : archetypeOf(style)?.name ?? style)
+                      .toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 1.2,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 }
 
 /// Alone della carta, sulla sua forma (davanti e retro).

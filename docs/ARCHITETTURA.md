@@ -250,10 +250,16 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     dal giocatore** sfumata dentro la carta (senza foto la sagoma grigia; sulla propria carta
     l'invito "Carica la tua foto"), nome, le **sei statistiche FUT** in riga (VEL TIR PAS DRI
     DIF FIS; per i portieri TUF PRE RIN RIF VEL PIA) scritte dal giocatore o dal Direttivo
-    (`profiles.fut_stats`, migrazione 0032), bandiera e stemma. Finiture metalliche per
-    livello (bronzo, argento, oro con i raggi; rossonera 85+ a righe strette; grigia senza
-    overall), condivisione come immagine. Le statistiche del club (presenze, puntualità,
-    serate, gol, mesi nel club, % vittorie) stanno sotto la carta. Se il giocatore ha una
+    (`profiles.fut_stats`, migrazione 0032), bandiera e stemma. Finché non ne ha scritta
+    nessuna, al posto di sei trattini ci sono l'archetipo, il motto o la squadra, e la Home e
+    il profilo invitano a *Completa la carta* (caselle vuote da copiare dal proprio Pro).
+    Finiture metalliche per livello (bronzo, argento, oro con i raggi; rossonera 85+ a righe strette; grigia senza
+    overall), condivisione come immagine. Nel profilo la carta sta sul **palco**
+    (`shared/stage.dart`) e sotto ci sono le statistiche del club: tre anelli per presenze,
+    puntualità e vittorie (senza dati un trattino, non 0%), poi serate, gol e mesi nel club.
+    Seguono i traguardi e i **trofei con il club** (`won_trophies.dart`: quelli della squadra
+    con una data da quando il giocatore è entrato; medaglie e stelle sono premi di uno solo e
+    restano nell'Albo d'oro). Se il giocatore ha una
     carta speciale in corso, la carta mostrata è quella (nero/oro come la TOTW, blu elettrico
     a schegge; il bonus sale su overall e statistiche) ovunque: carta, Rosa, mini carte del
     PDF, anello sulla foto in chat.
@@ -379,8 +385,11 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     Le vecchie stanno in **bacheca** (`card_showcase.dart`), un ripiano per giornata: un
     tocco le rimette sul palco. Le carte della bacheca hanno l'overall di oggi più il bonus
     di allora (l'overall di quel giorno non è salvato).
-19. **Traguardi** – 11 badge (bronzo, argento, oro, leggenda): presenze, gol, un mese senza
-    ritardi, un anno nel club, overall 85+, carta della settimana, blu elettrico.
+19. **Traguardi** – 11 medaglie (bronzo, argento, oro, leggenda): presenze, gol, un mese senza
+    ritardi, un anno nel club, overall 85+, carta della settimana, blu elettrico. Prima quelle
+    prese, dalla più rara; quelle da prendere sono spente, con un anello che dice a che punto
+    sono, e in cima c'è la più vicina ("Il prossimo: Bomber, mancano 2 gol"; solo quelle che si
+    raggiungono un passo alla volta).
 20. **Walkout** – apertura del pacchetto come in FUT: la bustina nero oro si apre con un
     tocco (o tirandola in su) e dallo strappo esce la luce del colore della carta; poi lampo,
     San Siro che si accende, fuochi d'artificio (carte speciali e dall'oro in su), bandiera,

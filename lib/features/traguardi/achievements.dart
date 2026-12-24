@@ -43,8 +43,9 @@ class Achievement {
     this.icon,
     this.level,
     this.target,
-    this.progressOf,
-  );
+    this.progressOf, {
+    this.unit,
+  });
   final String id;
   final String title;
   final String description;
@@ -52,7 +53,14 @@ class Achievement {
   final BadgeLevel level;
   final int target;
   final int Function(AchievementInput) progressOf;
+
+  /// Che cosa si conta (uno, tanti): "gol", "serate". null per i traguardi che non si
+  /// raggiungono un passo alla volta (o che dipendono dal Direttivo).
+  final (String, String)? unit;
 }
+
+const _nights = ('serata', 'serate');
+const _goals = ('gol', 'gol');
 
 /// Catalogo dei traguardi, dal più facile al più raro.
 final achievements = <Achievement>[
@@ -64,6 +72,7 @@ final achievements = <Achievement>[
     BadgeLevel.bronzo,
     10,
     (i) => i.stats.presences,
+    unit: _nights,
   ),
   Achievement(
     'gol_1',
@@ -73,6 +82,7 @@ final achievements = <Achievement>[
     BadgeLevel.bronzo,
     1,
     (i) => i.goals,
+    unit: _goals,
   ),
   Achievement(
     'svizzero',
@@ -91,6 +101,7 @@ final achievements = <Achievement>[
     BadgeLevel.argento,
     50,
     (i) => i.stats.presences,
+    unit: _nights,
   ),
   Achievement(
     'gol_10',
@@ -100,6 +111,7 @@ final achievements = <Achievement>[
     BadgeLevel.oro,
     10,
     (i) => i.goals,
+    unit: _goals,
   ),
   Achievement(
     'carta_settimana',
@@ -118,6 +130,7 @@ final achievements = <Achievement>[
     BadgeLevel.oro,
     12,
     (i) => i.months,
+    unit: ('mese', 'mesi'),
   ),
   Achievement(
     'presenze_100',
@@ -127,6 +140,7 @@ final achievements = <Achievement>[
     BadgeLevel.leggenda,
     100,
     (i) => i.stats.presences,
+    unit: _nights,
   ),
   Achievement(
     'gol_25',
@@ -136,6 +150,7 @@ final achievements = <Achievement>[
     BadgeLevel.leggenda,
     25,
     (i) => i.goals,
+    unit: _goals,
   ),
   Achievement(
     'blu_elettrico',
@@ -195,6 +210,28 @@ List<AchievementProgress> progressFor(
   return [
     for (final a in achievements) AchievementProgress(a, a.progressOf(input)),
   ];
+}
+
+/// Prima quelli presi, dal più raro; poi quelli da prendere, dal più vicino.
+List<AchievementProgress> sortedForShow(List<AchievementProgress> list) => [
+  ...list.where((p) => p.unlocked).toList().reversed,
+  ...list.where((p) => !p.unlocked).toList()
+    ..sort((a, b) => _nearness(b).compareTo(_nearness(a))),
+];
+
+/// Quanto è vicino un traguardo che si raggiunge un passo alla volta; gli altri in fondo.
+double _nearness(AchievementProgress p) =>
+    p.achievement.unit == null ? -1 : p.fraction;
+
+/// "Bomber, mancano 2 gol": il traguardo più vicino tra quelli che si contano. null se
+/// sono già presi tutti.
+String? nextAchievement(List<AchievementProgress> list) {
+  final next = sortedForShow(list).where((p) => !p.unlocked).firstOrNull;
+  final unit = next?.achievement.unit;
+  if (next == null || unit == null) return null;
+  final left = next.achievement.target - next.value;
+  return '${next.achievement.title}, '
+      '${left == 1 ? 'manca 1 ${unit.$1}' : 'mancano $left ${unit.$2}'}';
 }
 
 /// I badge più rari sbloccati (per la carta).
