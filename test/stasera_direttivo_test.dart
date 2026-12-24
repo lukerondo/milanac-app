@@ -62,12 +62,18 @@ void main() {
   ) async {
     await _open(tester, 17, _Server());
     expect(find.text('SENZA RISPOSTA · 4'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Segna Luca Bianchi presente'));
+    // Anche con il lettore di schermo si sa di chi è, e si può premere.
+    final button = find.bySemanticsLabel('Segna Luca Bianchi presente');
+    expect(
+      tester.getSemantics(button),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text('SENZA RISPOSTA · 3'), findsOneWidget);
     expect(find.text('Luca Bianchi: presente'), findsOneWidget);
     // Ha risposto: niente più pulsanti, si corregge toccando la riga.
-    expect(find.bySemanticsLabel('Segna Luca Bianchi presente'), findsNothing);
+    expect(button, findsNothing);
 
     await tester.tap(find.text('Annulla'));
     await tester.pumpAndSettle();

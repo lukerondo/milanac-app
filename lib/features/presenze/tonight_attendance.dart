@@ -250,6 +250,11 @@ class _QuickAnswers extends ConsumerWidget {
     final saving = ref.watch(
       savingAnswersProvider.select((s) => s[(member.id, day)]),
     );
+    void answer(AttendanceStatus s) {
+      Haptics.tap();
+      onAnswer(s);
+    }
+
     return Row(
       children: [
         for (final (i, s) in AttendanceStatus.values.indexed) ...[
@@ -258,18 +263,14 @@ class _QuickAnswers extends ConsumerWidget {
             child: Semantics(
               button: true,
               label: 'Segna ${member.displayName} ${s.label.toLowerCase()}',
+              onTap: saving == null ? () => answer(s) : null,
               excludeSemantics: true,
               child: Material(
                 color: saving == s ? p.statusBg(s) : p.surfaceHigh,
                 borderRadius: BorderRadius.circular(12),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: saving != null
-                      ? null
-                      : () {
-                          Haptics.tap();
-                          onAnswer(s);
-                        },
+                  onTap: saving == null ? () => answer(s) : null,
                   child: SizedBox(
                     height: 48,
                     child: Center(

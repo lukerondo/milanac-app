@@ -145,7 +145,8 @@ class _SquadCountState extends ConsumerState<SquadCount>
     final counts = DayCounts(w.members.map((m) => m.id), w.answers);
     final count = counts.present + counts.late;
     final past = w.day.isBefore(italianDay(w.now));
-    final full = count >= w.needed;
+    final enough = count >= w.needed;
+    final full = enough && w.needed > 1;
     final others = [
       ...w._with(AttendanceStatus.presente),
       ...w._with(AttendanceStatus.ritardo),
@@ -164,7 +165,7 @@ class _SquadCountState extends ConsumerState<SquadCount>
       1 => past ? 'C\'era uno solo' : 'Per ora uno',
       _ => past ? 'Eravamo in ' : 'Siamo in ',
     };
-    final missing = full || past
+    final missing = enough || past
         ? null
         : 'Ancora ${w.needed - count} per '
               '${w.needed == 11 ? 'fare undici' : 'esserci tutti'}';

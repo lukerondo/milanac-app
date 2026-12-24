@@ -176,7 +176,14 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     if (_stale(today)) _show(today);
     final myTeams = me?.teams ?? const {Team.milanac};
     final canPickTeam = myTeams.length > 1 || (me?.isDirettivo ?? false);
-    final team = _team ?? mainTeam(myTeams);
+    bool plays(Team t) =>
+        eveningEvent(events, _day, breaks: breaks, teams: {t}) != null;
+    final main = mainTeam(myTeams);
+    // Chi gioca in due squadre vede quella che quel giorno ha la serata: "Ci sei?" per una
+    // partita del Futuro di sabato non deve portare a "Riposo".
+    final team =
+        _team ??
+        (plays(main) ? main : myTeams.firstWhere(plays, orElse: () => main));
     final teamEvents = [
       for (final e in events)
         if (e.team == null || e.team == team) e,
@@ -561,6 +568,7 @@ class _DayTile extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: enabled ? onTap : null,
       excludeSemantics: true,
       child: Material(
         color: selected ? p.accent : Colors.transparent,

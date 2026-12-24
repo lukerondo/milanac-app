@@ -1,11 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/auth/profile.dart';
+import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/router.dart';
+import 'package:milanac/core/teams.dart';
+import 'package:milanac/features/calendario/club_event.dart';
+import 'package:milanac/features/calendario/events_repository.dart';
 import 'package:milanac/features/home/closing_pill.dart';
 
 import 'helpers.dart';
 import 'home_test.dart' show italyAt, startAppAt;
+
+/// Andrea Neri, nella rosa della demo, gioca in tutte e due le squadre.
+const _inBothTeams = Profile(
+  id: 'p4',
+  displayName: 'Andrea Neri',
+  role: ClubRole.giocatore,
+  registrationCompleted: true,
+  teams: {Team.milanac, Team.futuro},
+);
 
 void main() {
   setUpAll(() => initializeDateFormatting('it'));
@@ -78,5 +92,40 @@ void main() {
       find.widgetWithText(FilledButton, 'La tua risposta: Presente'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('chi gioca in due squadre trova la partita del Futuro, non '
+      '"Riposo"', (tester) async {
+    // Venerdì 16: sabato gioca solo il Futuro.
+    final container = await startAppAt(
+      tester,
+      italyAt(2026, 10, 16, 12),
+      overrides: [
+        profileProvider.overrideWith((ref) => Stream.value(_inBothTeams)),
+      ],
+    );
+    await container
+        .read(eventsRepositoryProvider)
+        .save(
+          ClubEvent(
+            id: '',
+            type: EventType.amichevole,
+            title: 'Amichevole vs Rapid Virtuale',
+            team: Team.futuro,
+            startsAt: DateTime.utc(2026, 10, 17, 21, 30),
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Ci sei?'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ci sei?'));
+    await tester.pumpAndSettle();
+    expect(find.text('RIPOSO'), findsNothing);
+    expect(find.textContaining('SABATO 17 OTTOBRE'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Presente'), findsOneWidget);
   });
 }
