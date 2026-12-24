@@ -13,6 +13,7 @@ import 'core/push/browser_notifications.dart';
 import 'core/push/device_tokens.dart';
 import 'core/push/local_reminders.dart';
 import 'core/push/push_service.dart';
+import 'core/push/reminders_invite.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/chat/chat_alerts.dart';
@@ -34,9 +35,18 @@ Future<void> main() async {
       ),
     );
   }
-  await PushService.instance.init();
-  // Dati dal server: nuovi tentativi senza arrendersi quando la rete va e viene.
-  runApp(const ProviderScope(retry: retryForever, child: MilanacApp()));
+  // Se l'app si è aperta toccando una notifica (del server o del telefono), la sua sezione si
+  // sa prima della prima pagina.
+  final reminders = LocalReminders.device();
+  await Future.wait([PushService.instance.init(), reminders.start()]);
+  runApp(
+    ProviderScope(
+      // Dati dal server: nuovi tentativi senza arrendersi quando la rete va e viene.
+      retry: retryForever,
+      overrides: [localRemindersServiceProvider.overrideWithValue(reminders)],
+      child: const MilanacApp(),
+    ),
+  );
 }
 
 class MilanacApp extends ConsumerWidget {
@@ -45,7 +55,7 @@ class MilanacApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    PushService.instance.onOpenRoute = router.go;
+    PushService.instance.onOpenRoute = ref.watch(notificationOpenerProvider);
 
     // Notifiche del club solo per i membri approvati.
     ref.listen(profileProvider, (previous, next) {
@@ -66,9 +76,11 @@ class MilanacApp extends ConsumerWidget {
     ref.listen(browserNotificationsProvider, (_, _) {});
     // Avvisi dei messaggi nuovi mentre l'app è aperta (dal tempo reale della chat).
     ref.listen(chatAlertsProvider, (_, _) {});
-    // Promemoria programmati sul telefono: presenze da segnare e, per il Direttivo, i
-    // risultati del lunedì e del mercoledì.
+    // Promemoria programmati sul telefono: presenze da segnare, partite e, per il
+    // Direttivo, i risultati del lunedì e del mercoledì. Il permesso si propone dopo la
+    // prima risposta alle presenze.
     ref.listen(localRemindersProvider, (_, _) {});
+    ref.listen(remindersInviteProvider, (_, _) {});
 
     // Musica di sottofondo: resta attiva per tutta la vita dell'app.
     ref.listen(soundtrackProvider, (_, _) {});

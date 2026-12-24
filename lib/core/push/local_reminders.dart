@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../features/calendario/club_break.dart';
 import '../../features/calendario/club_event.dart';
 import '../../features/calendario/events_repository.dart';
+import '../../features/home/match_day.dart' show lobbyLead, partyLead;
 import '../../features/presenze/attendance.dart';
 import '../../features/presenze/attendance_repository.dart';
 import '../../features/presenze/evening.dart';
@@ -20,6 +21,8 @@ import '../auth/providers.dart';
 import '../clock.dart';
 import '../config.dart';
 import '../italian_time.dart';
+import '../teams.dart';
+import 'phone_notifications.dart';
 import 'push_service.dart';
 
 /// Un promemoria da programmare sul telefono.
@@ -60,37 +63,20 @@ class LocalReminder {
   String toString() => 'LocalReminder($id, $at, $title)';
 }
 
-/// Orari dei promemoria sul telefono. Gli avvisi non sono esatti al minuto (Android li
-/// può ritardare un poco per la batteria), quindi partono con un po' di margine rispetto
-/// alla chiusura delle presenze delle 18:30.
-const attendanceReminderTimes = [(17, 45), (18, 10)];
+/// Orari dei promemoria delle presenze su questo telefono, prima della chiusura delle 18:30.
+/// Quelli di Android non sono esatti (per la batteria possono tardare anche di un'ora):
+/// partono presto, così arrivano comunque in tempo. Quelli di iPhone sono puntuali.
+List<(int, int)> get attendanceReminderTimes =>
+    defaultTargetPlatform == TargetPlatform.iOS
+    ? const [(17, 45), (18, 10)]
+    : const [(17, 0), (17, 30)];
 
-/// Quando arrivano i promemoria delle presenze, per Impostazioni: dal telefono stesso
-/// (senza le notifiche dal server) o dal server (18:00 e 18:20, attendance_tick).
-String attendanceReminderHint() {
-  final local =
-      LocalReminders.supported && !PushService.instance.serverPushActive;
-  String hm((int, int) t) => '${t.$1}:${t.$2.toString().padLeft(2, '0')}';
-  final times = local
-      ? attendanceReminderTimes.map(hm).toList()
-      : const ['18:00', '18:20'];
-  return 'Se non hai ancora risposto: alle ${times.join(' e alle ')}. '
-      'Le risposte chiudono alle 18:30.';
-}
-
-/// Che cosa arriva sempre, per Impostazioni. Un telefono senza le notifiche dal server
-/// ([localOnly]) non può promettere gli altri avvisi ad app chiusa.
-String alwaysOnHint({bool? localOnly}) {
-  const always =
-      'Formazione, risultati, carte speciali, regolamento e avvisi del Direttivo '
-      'non si possono spegnere.';
-  localOnly ??=
-      LocalReminders.supported && !PushService.instance.serverPushActive;
-  return localOnly
-      ? '$always Per ora li vedi quando apri l\'app: ad app chiusa suonano solo i '
-            'promemoria delle presenze.'
-      : always;
-}
+/// Quanto prima di una partita suona il telefono: mezz'ora prima di entrare in party e dieci
+/// minuti prima della lobby ([partyLead], [lobbyLead]), il tempo di accendere la console.
+const matchReminderLeads = (
+  party: Duration(minutes: 60),
+  lobby: Duration(minutes: 20),
+);
 
 /// Il lunedì e il mercoledì, dopo le partite.
 const resultsReminderTime = (23, 40);
@@ -99,14 +85,23 @@ const resultsReminderDays = {DateTime.monday, DateTime.wednesday};
 /// Quanti giorni avanti programmare (l'app li riprogramma a ogni apertura), senza contare
 /// quelli di pausa: così il telefono suona anche la sera in cui si riprende, per chi durante
 /// la pausa non ha aperto l'app.
-const reminderDaysAhead = 7;
+const reminderDaysAhead = 14;
 
 /// Le pause durano al massimo cento giorni.
 const _reminderHorizon = 120;
 
-/// I promemoria da programmare adesso ([now]) per [profile]:
+/// Quanti promemoria al massimo: iPhone ne tiene in attesa 64 per app e butta gli altri.
+const maxReminders = 60;
+
+/// I numeri dei promemoria delle partite di una sera (party e lobby), dalla prima alla
+/// terza. Lo 0 e l'1 sono delle presenze, il 5 dei risultati.
+const _matchIds = [(2, 3), (6, 7), (8, 9)];
+
+/// I promemoria da programmare adesso ([now]) per [profile], dal più vicino:
 ///  - presenze: nei giorni con la serata per le sue squadre e senza ancora una risposta,
-///    alle 17:45 e alle 18:10 (si spengono con "Presenze e promemoria");
+///    agli orari di [attendanceReminderTimes] (si spengono con "Presenze e promemoria");
+///  - partite della sua squadra, quando entrare in party e in lobby ([matchReminderLeads]),
+///    tranne la sera in cui ha già detto che non c'è (si spengono con "Promemoria partita");
 ///  - risultati, solo per il Direttivo: il lunedì e il mercoledì alle 23:40, tranne la sera
 ///    in cui i risultati sono già stati inseriti (stessa regola del server, 0043).
 /// Durante una pausa del club ([breaks]) non suona niente, a meno di un evento in calendario.
@@ -121,35 +116,81 @@ List<LocalReminder> plannedReminders({
   if (!profile.isApproved) return const [];
   final clock = italianClock(now);
   final today = DateTime(clock.year, clock.month, clock.day);
-  final answered = {
+  final answers = {
     for (final a in attendance)
-      if (a.playerId == profile.id) a.date,
+      if (a.playerId == profile.id) a.date: a.status,
   };
   final reminders = <LocalReminder>[];
+  void add(int id, DateTime at, String title, String body, String route) {
+    if (!at.isAfter(clock)) return;
+    reminders.add(
+      LocalReminder(
+        // Il numero di Android sta in 31 bit.
+        id: id % 0x7fffffff,
+        at: at,
+        title: title,
+        body: body,
+        route: route,
+      ),
+    );
+  }
+
   var left = reminderDaysAhead;
   for (var d = 0; left > 0 && d < _reminderHorizon; d++) {
     final day = DateTime(today.year, today.month, today.day + d);
     if (breakOn(breaks, day, profile.teams) == null) left--;
-    final key = day.year * 10000 + day.month * 100 + day.day;
+    // 24 dicembre 2026, primo promemoria: 202612240.
+    final key = (day.year * 10000 + day.month * 100 + day.day) * 10;
 
     if (profile.notifyPrefs.isOn(NotifyCategory.presenze) &&
-        !answered.contains(day) &&
+        !answers.containsKey(day) &&
         eveningEvent(events, day, breaks: breaks, teams: profile.teams) !=
             null) {
       for (final (i, (h, m)) in attendanceReminderTimes.indexed) {
-        final at = DateTime.utc(day.year, day.month, day.day, h, m);
-        if (!at.isAfter(clock)) continue;
-        reminders.add(
-          LocalReminder(
-            // 2026-12-24, primo promemoria: 202612240.
-            id: (key * 10 + i) % 0x7fffffff,
-            at: at,
-            title: i == 0 ? '⚽ Ci sei stasera?' : '⏰ Presenze: ultima chiamata',
-            body: i == 0
-                ? 'Rispondi entro le 18:30: presente, in ritardo o assente.'
-                : 'Alle 18:30 chi non ha risposto risulta assente. Segnati ora.',
-            route: '/presenze',
-          ),
+        add(
+          key + i,
+          DateTime.utc(day.year, day.month, day.day, h, m),
+          i == 0 ? '⚽ Ci sei stasera?' : '⏰ Presenze: ultima chiamata',
+          // "Se non hai ancora risposto": il telefono non sa di una risposta data altrove.
+          i == 0
+              ? 'Se non hai ancora risposto, fallo entro le 18:30: presente, in '
+                    'ritardo o assente.'
+              : 'Alle 18:30 chi non ha risposto risulta assente.',
+          '/presenze',
+        );
+      }
+    }
+
+    if (profile.notifyPrefs.isOn(NotifyCategory.partite) &&
+        answers[day] != AttendanceStatus.assente) {
+      final evening =
+          events
+              .where(
+                (e) =>
+                    e.type.isMatch &&
+                    e.concerns(profile.teams) &&
+                    _sameDay(e.startsAt, day),
+              )
+              .toList()
+            ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+      for (final (i, e) in evening.take(_matchIds.length).indexed) {
+        final (partyId, lobbyId) = _matchIds[i];
+        final party = _hm(e.startsAt.subtract(partyLead));
+        final lobby = _hm(e.startsAt.subtract(lobbyLead));
+        final match = _matchName(e);
+        add(
+          key + partyId,
+          e.startsAt.subtract(matchReminderLeads.party),
+          '⚽ In party alle $party',
+          '$match: in lobby alle $lobby, si gioca alle ${_hm(e.startsAt)}.',
+          '/',
+        );
+        add(
+          key + lobbyId,
+          e.startsAt.subtract(matchReminderLeads.lobby),
+          '🎮 In lobby alle $lobby',
+          '$match: si gioca alle ${_hm(e.startsAt)}.',
+          '/',
         );
       }
     }
@@ -159,24 +200,33 @@ List<LocalReminder> plannedReminders({
         eveningEvent(events, day, breaks: breaks) != null &&
         !_resultsDone(day, events, matches)) {
       final (h, m) = resultsReminderTime;
-      final at = DateTime.utc(day.year, day.month, day.day, h, m);
-      if (at.isAfter(clock)) {
-        final weekday = day.weekday == DateTime.monday ? 'lunedì' : 'mercoledì';
-        reminders.add(
-          LocalReminder(
-            id: (key * 10 + 5) % 0x7fffffff,
-            at: at,
-            title: '🏁 Risultati di stasera',
-            body:
-                'Promemoria del $weekday: se avete giocato, inserisci il '
-                'risultato in Partite, scheda Risultati.',
-            route: '/partite?scheda=risultati',
-          ),
-        );
-      }
+      final weekday = day.weekday == DateTime.monday ? 'lunedì' : 'mercoledì';
+      add(
+        key + 5,
+        DateTime.utc(day.year, day.month, day.day, h, m),
+        '🏁 Risultati di stasera',
+        'Promemoria del $weekday: se avete giocato, inserisci il risultato in '
+            'Partite, scheda Risultati.',
+        '/partite?scheda=risultati',
+      );
     }
   }
-  return reminders;
+  reminders.sort((a, b) => a.at.compareTo(b.at));
+  return reminders.take(maxReminders).toList();
+}
+
+bool _sameDay(DateTime t, DateTime day) =>
+    t.year == day.year && t.month == day.month && t.day == day.day;
+
+String _hm(DateTime t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+
+/// "Stasera contro Atletico Virtuale"; senza avversario nel titolo, "Stasera, FVPA – 1ª
+/// giornata". Una partita del pomeriggio non è "stasera", una dopo mezzanotte sì.
+String _matchName(ClubEvent e) {
+  final hour = e.startsAt.hour;
+  final when = hour >= 18 || hour < 6 ? 'Stasera' : 'Oggi';
+  final opponent = matchHeadline(e, e.team ?? Team.milanac).opponent;
+  return opponent == null ? '$when, ${e.title}' : '$when contro $opponent';
 }
 
 /// Sera con i risultati già inseriti: ogni squadra con una partita in calendario ha il suo
@@ -186,17 +236,14 @@ bool _resultsDone(
   List<ClubEvent> events,
   List<ClubMatch> matches,
 ) {
-  bool sameDay(DateTime t) =>
-      t.year == day.year && t.month == day.month && t.day == day.day;
   final played = {
     for (final m in matches)
-      if (sameDay(m.playedAt) && m.outcome != MatchOutcome.daGiocare) m.team,
+      if (_sameDay(m.playedAt, day) && m.outcome != MatchOutcome.daGiocare)
+        m.team,
   };
   final scheduled = {
     for (final e in events)
-      if (sameDay(e.startsAt) &&
-          e.team != null &&
-          (e.type == EventType.torneo || e.type == EventType.amichevole))
+      if (_sameDay(e.startsAt, day) && e.team != null && e.type.isMatch)
         e.team!,
   };
   if (scheduled.isNotEmpty) return played.containsAll(scheduled);
@@ -206,7 +253,15 @@ bool _resultsDone(
 /// Le chiamate al sistema delle notifiche (nei test si sostituiscono).
 abstract class ReminderScheduler {
   Future<void> init(void Function(String route) onOpen);
-  Future<void> requestPermission();
+
+  /// Il telefono fa suonare le notifiche di MILANAC?
+  Future<bool> enabled();
+
+  /// La richiesta del sistema: true se l'utente dice di sì (o l'aveva già detto).
+  Future<bool> requestPermission();
+
+  /// Le notifiche di MILANAC nelle impostazioni del telefono.
+  Future<void> openSettings();
   Future<Set<int>> pendingIds();
   Future<void> cancel(int id);
   Future<void> schedule(LocalReminder r);
@@ -215,10 +270,19 @@ abstract class ReminderScheduler {
 class _PluginScheduler implements ReminderScheduler {
   final _plugin = FlutterLocalNotificationsPlugin();
 
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+  IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
+      .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
+      >();
+
   static const _channel = AndroidNotificationDetails(
     'promemoria_club',
     'Promemoria del club',
-    channelDescription: 'Presenze da segnare e risultati da inserire.',
+    channelDescription: 'Presenze da segnare, partite e risultati da inserire.',
     importance: Importance.high,
     priority: Priority.high,
     icon: 'ic_notifica_club',
@@ -230,7 +294,7 @@ class _PluginScheduler implements ReminderScheduler {
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_notifica_club'),
-        // Il permesso si chiede dopo, solo a chi è nel club.
+        // Il permesso si chiede dopo, spiegando a cosa serve (PhoneNotifications).
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
@@ -251,17 +315,21 @@ class _PluginScheduler implements ReminderScheduler {
   }
 
   @override
-  Future<void> requestPermission() async {
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >()
-        ?.requestPermissions(alert: true, badge: true, sound: true);
+  Future<bool> enabled() async =>
+      await _android?.areNotificationsEnabled() ??
+      (await _ios?.checkPermissions())?.isEnabled ??
+      false;
+
+  @override
+  Future<bool> requestPermission() async =>
+      await _android?.requestNotificationsPermission() ??
+      await _ios?.requestPermissions(alert: true, badge: true, sound: true) ??
+      false;
+
+  @override
+  Future<void> openSettings() async {
+    await _android?.openAppNotificationSettings();
+    await _ios?.openAppNotificationSettings();
   }
 
   @override
@@ -291,9 +359,13 @@ class _PluginScheduler implements ReminderScheduler {
 
 /// Promemoria programmati sul telefono: funzionano anche senza le notifiche dal server
 /// (Firebase non configurato), perché li fa suonare il telefono stesso. Quando le notifiche
-/// dal server sono attive non servono (arriverebbero due volte) e vengono tolti.
+/// dal server arrivano davvero su questo telefono non servono (suonerebbero due volte) e
+/// vengono tolti.
 class LocalReminders {
-  LocalReminders(this._scheduler);
+  LocalReminders(this.phone);
+
+  /// Quelli veri, sul telefono.
+  LocalReminders.device() : this(_PluginScheduler());
 
   /// Solo sui telefoni (Android e iPhone): nel browser e sul Mac non ci sono.
   static bool get supported =>
@@ -302,13 +374,30 @@ class LocalReminders {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  final ReminderScheduler _scheduler;
+  final ReminderScheduler phone;
   Future<void>? _ready;
-  bool _asked = false;
   List<LocalReminder>? _current;
 
   /// Una sincronizzazione alla volta, nell'ordine.
   Future<void> _queue = Future.value();
+
+  /// Collega i tocchi sulle notifiche; prima della prima pagina, così la sezione di quella
+  /// che ha aperto l'app si sa subito. Se non riesce si riprova alla prossima programmazione.
+  Future<void> start() async {
+    if (!supported) return;
+    try {
+      await _init().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('Promemoria sul telefono: $e');
+    }
+  }
+
+  Future<void> _init() => _ready ??= phone
+      .init(PushService.instance.openRoute)
+      .catchError((Object e, StackTrace s) {
+        _ready = null;
+        Error.throwWithStackTrace(e, s);
+      });
 
   Future<void> sync(List<LocalReminder> wanted) =>
       _queue = _queue.then((_) => _sync(wanted)).catchError((Object e) {
@@ -317,36 +406,44 @@ class LocalReminders {
 
   Future<void> _sync(List<LocalReminder> wanted) async {
     if (listEquals(_current, wanted)) return;
-    await (_ready ??= _scheduler.init(PushService.instance.openRoute));
-    if (wanted.isNotEmpty && !_asked) {
-      _asked = true;
-      await _scheduler.requestPermission();
-    }
+    await _init();
     final ids = {for (final r in wanted) r.id};
-    for (final id in await _scheduler.pendingIds()) {
-      if (!ids.contains(id)) await _scheduler.cancel(id);
+    for (final id in await phone.pendingIds()) {
+      if (!ids.contains(id)) await phone.cancel(id);
     }
     // Riprogrammati tutti: stesso numero, eventuale testo o orario nuovo.
     for (final r in wanted) {
-      await _scheduler.schedule(r);
+      await phone.schedule(r);
     }
     _current = wanted;
   }
 }
 
+/// Se questo dispositivo può programmare i promemoria (nei test si accende).
+final localRemindersSupportedProvider = Provider<bool>(
+  (_) => LocalReminders.supported,
+);
+
 final localRemindersServiceProvider = Provider<LocalReminders>(
-  (ref) => LocalReminders(_PluginScheduler()),
+  (_) => LocalReminders.device(),
 );
 
 /// Tiene allineati i promemoria con profilo, calendario, presenze e risultati. Si ascolta
-/// per tutta la vita dell'app (main.dart); si ricalcola anche al ritorno in primo piano.
+/// per tutta la vita dell'app (main.dart); si ricalcola anche al ritorno in primo piano
+/// ([clockProvider]).
 final localRemindersProvider = Provider<void>((ref) {
-  if (!LocalReminders.supported) return;
+  if (!ref.watch(localRemindersSupportedProvider)) return;
   final service = ref.watch(localRemindersServiceProvider);
   final profile = ref.watch(profileProvider);
-  // Uscita dall'account: via tutti i promemoria di questo telefono.
-  if (profile.hasValue && profile.value == null) {
+  // Uscita dall'account: via tutti i promemoria di questo telefono. Con le notifiche dal
+  // server attive arrivano da lì.
+  if ((profile.hasValue && profile.value == null) ||
+      ref.watch(serverPushActiveProvider)) {
     unawaited(service.sync(const []));
+    return;
+  }
+  // Senza permesso iPhone li rifiuta: si programmano appena arriva.
+  if (ref.watch(phoneNotificationsProvider) != PhoneNotificationStatus.on) {
     return;
   }
   final me = profile.value;
@@ -362,22 +459,16 @@ final localRemindersProvider = Provider<void>((ref) {
       matches == null) {
     return;
   }
-  void update() => unawaited(
+  unawaited(
     service.sync(
-      // Con le notifiche dal server attive i promemoria arrivano da lì.
-      PushService.instance.serverPushActive
-          ? const []
-          : plannedReminders(
-              now: ref.read(clockProvider)(),
-              profile: me,
-              events: events,
-              breaks: breaks,
-              attendance: attendance,
-              matches: matches,
-            ),
+      plannedReminders(
+        now: ref.watch(clockProvider)(),
+        profile: me,
+        events: events,
+        breaks: breaks,
+        attendance: attendance,
+        matches: matches,
+      ),
     ),
   );
-  update();
-  final lifecycle = AppLifecycleListener(onResume: update);
-  ref.onDispose(lifecycle.dispose);
 });

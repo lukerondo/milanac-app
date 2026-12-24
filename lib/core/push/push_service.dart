@@ -4,6 +4,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../local_flags.dart';
 
 /// Parametri Firebase passati con `--dart-define-from-file=env/prod.json`.
 /// Se mancano, le notifiche push sono semplicemente disattivate.
@@ -38,10 +41,10 @@ class FirebaseConfig {
 /// Argomento FCM a cui sono iscritti tutti i membri approvati del club.
 const clubTopic = 'milanac';
 
-/// Le chiamate a FCM per iscriversi e uscire (nei test si sostituiscono).
+/// Le chiamate a FCM per iscriversi e uscire (nei test si sostituiscono). Il permesso delle
+/// notifiche non si chiede qui: lo fa PhoneNotifications, al momento giusto e spiegando a
+/// cosa serve. Il token c'è anche senza, così appena arriva il permesso suona tutto.
 abstract class PushClient {
-  /// false se le notifiche sono state negate.
-  Future<bool> requestPermission();
   Future<String?> getToken();
   Stream<String> get onTokenRefresh;
   Future<void> subscribeToTopic(String topic);
@@ -52,10 +55,6 @@ abstract class PushClient {
 class _FirebasePushClient implements PushClient {
   FirebaseMessaging get _fcm => FirebaseMessaging.instance;
 
-  @override
-  Future<bool> requestPermission() async =>
-      (await _fcm.requestPermission()).authorizationStatus !=
-      AuthorizationStatus.denied;
   @override
   Future<String?> getToken() => _fcm.getToken();
   @override
@@ -74,35 +73,62 @@ class _FirebasePushClient implements PushClient {
 /// I messaggi sono inviati per argomento (topic) dai job di GitHub Actions:
 /// nuovo Title Update, nuovo evento in calendario, promemoria presenze.
 class PushService {
-  PushService._() : _client = _FirebasePushClient();
+  PushService._() : _client = _FirebasePushClient(), _flags = openLocalFlags();
 
   /// Servizio già pronto, con un [PushClient] finto (test).
   @visibleForTesting
-  PushService.test(this._client) {
+  PushService.test(this._client, {LocalFlags? flags})
+    : _flags = flags ?? MemoryFlags() {
     _ready = true;
   }
 
   static final instance = PushService._();
 
   final PushClient _client;
+  final LocalFlags _flags;
   bool _ready = false;
 
-  /// true se le notifiche dal server (Firebase) sono configurate su questo telefono: i
-  /// promemoria programmati sul telefono allora non servono.
-  bool get serverPushActive => _ready;
-  bool _subscribed = false;
-  void Function(String route)? _onOpenRoute;
-  String? _pendingRoute;
+  /// Il token di questo telefono che il server ha già, scritto sul telefono.
+  static const savedTokenKey = 'notifiche_token_salvato';
+  String _savedToken = '';
 
-  /// Chi apre le sezioni (il router). Se una notifica è arrivata prima che
-  /// l'app fosse pronta, la sua rotta viene consegnata appena possibile.
-  set onOpenRoute(void Function(String route)? open) {
-    _onOpenRoute = open;
-    final pending = _pendingRoute;
-    if (open != null && pending != null) {
-      _pendingRoute = null;
-      open(pending);
-    }
+  /// true se le notifiche del server arrivano davvero su questo telefono: Firebase è
+  /// configurato e il server ha il suo token. Solo allora i promemoria programmati sul
+  /// telefono non servono: senza i servizi di Google, o su un iPhone con l'app non firmata,
+  /// il token non arriva e restano loro. Aprire l'app senza rete non li riaccende: il
+  /// server il token ce l'ha già.
+  final serverPushActive = ValueNotifier(false);
+
+  Future<void> _setSavedToken(String token) async {
+    _savedToken = token;
+    serverPushActive.value = token.isNotEmpty;
+    await _flags.setString(savedTokenKey, token);
+  }
+
+  /// Dà il token al server. Uno nuovo vale solo da quando il server ce l'ha: il vecchio
+  /// non suona più.
+  Future<void> _giveToken(
+    String token,
+    Future<void> Function(String token) save,
+  ) async {
+    if (token != _savedToken) await _setSavedToken('');
+    await _limited(save(token));
+    await _setSavedToken(token);
+  }
+
+  bool _subscribed = false;
+
+  /// Chi apre le sezioni (il router).
+  void Function(String route)? onOpenRoute;
+
+  /// La sezione della notifica che ha aperto l'app, finché il router non la prende.
+  String? _launchRoute;
+
+  /// La sezione della notifica che ha aperto l'app; una volta sola.
+  String? takeLaunchRoute() {
+    final route = _launchRoute;
+    _launchRoute = null;
+    return route;
   }
 
   /// Con l'app aperta: false per non mostrare l'avviso (es. messaggio del canale già aperto).
@@ -117,11 +143,13 @@ class PushService {
     try {
       await Firebase.initializeApp(options: options);
       _ready = true;
+      _savedToken = await _flags.getString(savedTokenKey) ?? '';
+      serverPushActive.value = _savedToken.isNotEmpty;
 
       // Notifica toccata con l'app in background o chiusa → apri la sezione indicata.
       FirebaseMessaging.onMessageOpenedApp.listen(_open);
       final initial = await FirebaseMessaging.instance.getInitialMessage();
-      if (initial != null) scheduleMicrotask(() => _open(initial));
+      if (initial != null) _open(initial);
 
       // Con l'app aperta il sistema non mostra la notifica: la mostriamo noi.
       FirebaseMessaging.onMessage.listen((m) {
@@ -154,6 +182,9 @@ class PushService {
     final route = data['route'];
     messengerKey.currentState?.showSnackBar(
       SnackBar(
+        // Con "Apri" resterebbe finché non lo si tocca, e fermerebbe i messaggi dopo.
+        persist: false,
+        duration: const Duration(seconds: 6),
         content: Text(
           [
             title,
@@ -185,9 +216,9 @@ class PushService {
   /// Apre la sezione di una notifica toccata (subito, o appena l'app è pronta).
   void openRoute(Object? route) {
     if (route is! String || !route.startsWith('/')) return;
-    final open = _onOpenRoute;
+    final open = onOpenRoute;
     if (open == null) {
-      _pendingRoute = route;
+      _launchRoute = route;
     } else {
       open(route);
     }
@@ -232,20 +263,19 @@ class PushService {
       if (_subscribed) return;
       _tokenDeleted = false;
       try {
-        if (!await _client.requestPermission()) return;
         if (onToken != null) {
           // Prima l'ascolto dei rinnovi, poi il token: un rinnovo nel mezzo non si perde.
           await _tokenRefresh?.cancel();
           _tokenRefresh = _client.onTokenRefresh.listen((token) async {
             try {
-              await onToken(token);
+              await _giveToken(token, onToken);
             } catch (e) {
               debugPrint('Token delle notifiche non salvato: $e');
             }
           });
           final token = await _limited(_client.getToken());
           if (token == null) return;
-          await _limited(onToken(token));
+          await _giveToken(token, onToken);
           // Il token (anche uno rimasto da un'uscita senza rete) ora è dell'account che
           // entra: la sua riga passa a lui, a quello uscito non arriva più niente.
           _cleanupPending = false;
@@ -286,6 +316,7 @@ class PushService {
         }),
       );
       _subscribed = false;
+      await _setSavedToken('');
       // Il token si butta comunque: se la riga non si è potuta cancellare (sessione già
       // scaduta, rete assente) FCM risponde UNREGISTERED e la funzione notify la
       // cancella, così le notifiche personali di chi è uscito non arrivano più qui. Il
@@ -329,9 +360,15 @@ class PushService {
     _lifecycle?.dispose();
     unawaited(_tokenRefresh?.cancel());
   }
-
-  bool get isReady => _ready;
 }
+
+/// [PushService.serverPushActive], per chi si ridisegna quando cambia.
+final serverPushActiveProvider = Provider<bool>((ref) {
+  final active = PushService.instance.serverPushActive;
+  active.addListener(ref.invalidateSelf);
+  ref.onDispose(() => active.removeListener(ref.invalidateSelf));
+  return active.value;
+});
 
 /// Usato per mostrare messaggi da qualunque punto dell'app.
 final messengerKey = GlobalKey<ScaffoldMessengerState>();

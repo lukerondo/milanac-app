@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/notify_prefs.dart';
 import '../../core/auth/providers.dart';
+import '../../core/push/alerts.dart';
 import '../../core/push/push_service.dart';
 import '../formazione/formation_repository.dart';
 import '../rosa/rosa_repository.dart';
@@ -66,6 +67,11 @@ final chatAlertsProvider = Provider<void>((ref) {
         ?.where((c) => c.id == m.channelId)
         .firstOrNull;
     if (channel == null) return;
+    // Dove arrivano le notifiche del server, la chiamata in lobby avvisa già da lì.
+    if (m.systemType == 'lobby_call' &&
+        ref.read(alertsProvider) == Alerts.server) {
+      return;
+    }
     if (ref.read(mutedChannelsProvider).value?.contains(channel.id) ?? false) {
       return;
     }

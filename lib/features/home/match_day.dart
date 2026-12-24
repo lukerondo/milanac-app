@@ -12,6 +12,8 @@ import '../../core/clock.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/italian_time.dart';
+import '../../core/push/alerts.dart';
+import '../../core/push/lobby_call.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/faces.dart';
@@ -407,8 +409,8 @@ class MatchDayExtras extends ConsumerWidget {
   }
 }
 
-/// I promemoria della partita: quando arrivano (trenta minuti prima, tutti in party come
-/// da regolamento, e dieci minuti prima, tutti in lobby), che sono spenti (porta alle
+/// I promemoria della partita: gli orari (trenta minuti prima, tutti in party come da
+/// regolamento, e dieci minuti prima, tutti in lobby), che sono spenti (porta alle
 /// impostazioni) o che non arrivano a chi è assente (come sul server); per il Direttivo,
 /// nelle ore della partita, "Chiama" la squadra in lobby.
 class _Reminders extends ConsumerStatefulWidget {
@@ -443,8 +445,8 @@ class _RemindersState extends ConsumerState<_Reminders> {
       builder: (c) => AlertDialog(
         title: const Text('Chiamare la squadra in lobby?'),
         content: const Text(
-          'Arriva una notifica a chi gioca (non agli assenti), anche a chi ha '
-          'spento i promemoria.',
+          'Compare in chat, con una notifica per chi le riceve. Dopo puoi '
+          'mandarla anche nel gruppo, per chi ha l\'app chiusa.',
         ),
         actions: [
           TextButton(
@@ -465,10 +467,10 @@ class _RemindersState extends ConsumerState<_Reminders> {
     try {
       await repo.callToLobby(widget.event.id);
       Haptics.confirm();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Squadra chiamata in lobby.')),
-      );
+      messenger.showSnackBar(lobbyCalledBar(widget.event));
     } catch (e) {
+      // Al posto della conferma di prima, se è ancora lì.
+      messenger.clearSnackBars();
       messenger.showSnackBar(
         SnackBar(
           content: Text(friendlyError(e, action: 'Chiamata non partita')),
@@ -484,6 +486,8 @@ class _RemindersState extends ConsumerState<_Reminders> {
     final p = context.pal;
     final profile = ref.watch(profileProvider).value;
     final on = profile?.notifyPrefs.isOn(NotifyCategory.partite) ?? true;
+    // Dove non suona niente gli orari si leggono, senza promettere promemoria.
+    final rings = ref.watch(alertsProvider) != Alerts.none;
     final now = italianClock(ref.watch(clockProvider)());
     final start = widget.event.startsAt;
     final party = start.subtract(partyLead);
@@ -504,10 +508,10 @@ class _RemindersState extends ConsumerState<_Reminders> {
         : !on
         ? 'Promemoria partita spenti'
         : now.isBefore(party)
-        ? 'Promemoria: in party alle ${hm.format(party)}, in lobby alle '
-              '${hm.format(lobby)}'
+        ? '${rings ? 'Promemoria: in' : 'In'} party alle ${hm.format(party)}, in '
+              'lobby alle ${hm.format(lobby)}'
         : now.isBefore(lobby)
-        ? 'Tutti in party! Promemoria per la lobby alle ${hm.format(lobby)}'
+        ? 'Tutti in party! In lobby alle ${hm.format(lobby)}'
         : 'Lobby aperta: si entra!';
     if (text == null) return const SizedBox.shrink();
     // Spenti dalle impostazioni: il tocco porta lì. Assente: non arrivano e basta.
@@ -522,7 +526,9 @@ class _RemindersState extends ConsumerState<_Reminders> {
             Icon(
               muted
                   ? Icons.notifications_off_rounded
-                  : Icons.notifications_active_rounded,
+                  : rings
+                  ? Icons.notifications_active_rounded
+                  : Icons.schedule_rounded,
               size: 22,
               color: muted ? p.textMuted : p.accentText,
             ),

@@ -170,10 +170,11 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    partita diventa il **Match Day**: tabellone con lo stemma contro l'avversario e il conto
    alla rovescia al calcio d'inizio (poi "in corso" e il fischio finale), chi è pronto con i
    volti, lo stato della formazione e il codice del party da copiare (lo scrive il
-   Direttivo), quando arrivano i **promemoria** (trenta minuti prima, quando i convocati
-   devono essere in party come da regolamento, e dieci minuti prima per la lobby, o
-   "spenti" con il link alle impostazioni) e, per il Direttivo, *Chiama* la squadra in
-   lobby; la partita di stasera non si ripete in "Prossima partita".
+   Direttivo), a che ora si entra in **party** (trenta minuti prima, come da regolamento) e
+   in lobby (dieci minuti prima; si parla di "promemoria" solo dove qualcosa suona davvero,
+   o "spenti" con il link alle impostazioni) e, per il Direttivo, *Chiama* la squadra in
+   lobby, con il messaggio pronto da mandare anche nel gruppo; la partita di stasera non si
+   ripete in "Prossima partita".
 3. **Barra in basso a cinque schede** (sempre visibile, ognuna ricorda dove eri rimasto):
    - *Home* · *Presenze* · *Partite* (Calendario, Risultati, Tornei; da qui Formazione e
      dettaglio partita) · *Chat* (con i non letti sull'icona) · *Club* (Rosa, Carte speciali,
@@ -187,6 +188,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
      vittorie, risposte alle presenze e conferme, tutte da `core/haptics.dart` e spegnibili;
    - i vecchi indirizzi delle notifiche (/calendario, /risultati, /tornei, /carta) portano
      alla nuova posizione; una sottosezione aperta da notifica torna indietro alla sua scheda.
+     Una notifica toccata chiude prima quello che sta sopra (`core/push/open_route.dart`:
+     un modulo con modifiche non salvate chiede, un salvataggio in corso resta, con "Apri"
+     per dopo); davanti a una porta (intro, accesso, regolamento) o ad app chiusa la sezione
+     aspetta in `pendingRouteProvider`.
 3b. **Mondo Proclub** – scheda *Video*: i video dei creator pubblicati dal Direttivo,
    filtrabili per ruolo; i giocatori ne propongono (notifica al Direttivo, che pubblica o
    scarta; notifica a chi ha proposto). Scheda *Notizie*: card con fonte, data, titolo,
@@ -558,10 +563,16 @@ automatiche (una volta sola al giorno, grazie a `daily_jobs`). `results_reminder
 ogni minuto) il lunedì e il mercoledì alle 23:40 scrive nella Sala Direttivo il promemoria dei
 risultati, se manca quello di una squadra con una partita in calendario (o, senza partite in
 calendario, se non ne è stato inserito nessuno); il messaggio porta la notifica della chat al
-Direttivo. Senza Firebase gli stessi promemoria li programma il telefono
-(`lib/core/push/local_reminders.dart`: presenze alle 17:45 e alle 18:10, risultati alle 23:40,
-per sette giorni, riprogrammati a ogni apertura; spariscono quando le notifiche dal server sono
-attive). Dalla migrazione `0034` solo nei giorni con
+Direttivo. Finché il server non ha il token del telefono (niente Firebase, niente servizi di
+Google, iPhone non firmato per le push) i promemoria li programma il telefono
+(`lib/core/push/local_reminders.dart`): presenze alle 17:00 e alle 17:30 su Android (gli avvisi
+non esatti possono tardare di un'ora), alle 17:45 e alle 18:10 su iPhone; partite della propria
+squadra 60 e 20 minuti prima; risultati alle 23:40. Quattordici giorni, al massimo 60 in tutto
+(iPhone ne tiene 64), riprogrammati a ogni apertura; spariscono quando `serverPushActive` diventa
+vero, cioè a token salvato. Il permesso delle notifiche si chiede dopo la prima risposta alle
+presenze, con un foglio che spiega a cosa serve (`reminders_invite.dart`, `phone_notifications.dart`),
+mai all'avvio; negato, si vede e si rimedia in Impostazioni. I testi seguono quello che suona
+davvero (`alerts.dart`). Dalla migrazione `0034` solo nei giorni con
 la serata (`club_evening(giorno, squadre)`): dal lunedì al venerdì per tutti; sabato e domenica
 solo con un evento (non una riunione) e solo per chi gioca nella sua squadra; un evento del
 fine settimana messo in calendario (o spostato su quel giorno) dopo le 18:30 non fa assenze
@@ -573,7 +584,8 @@ con l'impostazione `milanac.now` (`app_now()`). Promemoria partita (migrazione `
 era un'ora prima; solo se la partita era già in calendario e mancano più di 15 minuti) e
 "Tutti in lobby" dieci minuti prima, con il codice del party, alla squadra esclusi gli assenti
 (categoria "Promemoria partita", spegnibile); `call_to_lobby(evento)` è la chiamata del
-Direttivo (da due ore prima a due ore dopo l'inizio, una ogni 3 minuti, arriva sempre).
+Direttivo (da due ore prima a due ore dopo l'inizio, una ogni 3 minuti, arriva sempre; dalla
+`0049` la scrive anche nel canale della squadra, messaggio `lobby_call` senza altra notifica).
 
 Stanza vocale (migrazione `0020`): `voice_rooms` (una aperta per canale, `opened_by`,
 `closed_at`) e `voice_sessions` (ingressi con `agora_uid`, `heartbeat_at`, `muted`, `left_at`),

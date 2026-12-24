@@ -15,6 +15,7 @@ import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
+import '../auth/gate_ui.dart' show BackArrow;
 import '../calendario/breaks_page.dart';
 import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
@@ -494,9 +495,25 @@ class _AnnouncementDialogState extends State<_AnnouncementDialog> {
   );
 }
 
+/// Freccia di [_fullScreenBar], e l'indietro di Android. Aperte da una notifica queste
+/// pagine non hanno niente sotto: si torna alla Sala Direttivo, l'app non si chiude.
+class _BackToDirettivo extends StatelessWidget {
+  const _BackToDirettivo();
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: Navigator.canPop(context),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go('/direttivo');
+    },
+    child: BackArrow(onPressed: () => Navigator.maybePop(context)),
+  );
+}
+
 /// Barra in alto delle pagine a schermo intero della Sala Direttivo: indietro,
 /// titolo e il filo d'oro.
 AppBar _fullScreenBar(String title) => AppBar(
+  leading: const _BackToDirettivo(),
   title: Text(title),
   flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
 );
