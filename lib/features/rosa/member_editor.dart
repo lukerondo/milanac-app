@@ -268,7 +268,7 @@ class _MemberEditorState extends ConsumerState<_MemberEditor>
         ],
       ),
     );
-    if (ok == true) await _save(active: false);
+    if (ok == true && mounted) await _save(active: false);
   }
 
   /// Moderazione: la foto sparisce dal profilo (e dallo Storage).

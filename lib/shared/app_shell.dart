@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +15,7 @@ import '../features/musica/musica_page.dart';
 import '../features/musica/soundtrack.dart';
 import '../features/rosa/rosa_repository.dart';
 import '../features/walkout/celebrations.dart';
+import 'column_sides.dart';
 import 'member_photo.dart';
 import 'sections.dart';
 import 'side_menu.dart';
@@ -273,7 +276,8 @@ class ProfileButton extends ConsumerWidget {
 }
 
 /// Larghezza massima del contenuto: sui tablet e sui computer le sezioni restano una
-/// colonna leggibile al centro; sui telefoni non cambia nulla.
+/// colonna leggibile al centro (dai lati si scorre lo stesso, vedi [SideScroll]); sui
+/// telefoni non cambia nulla.
 class ContentWidth extends StatelessWidget {
   const ContentWidth({super.key, required this.child, double? maxWidth})
     : width = maxWidth ?? ContentWidth.maxWidth;
@@ -287,12 +291,22 @@ class ContentWidth extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      if (constraints.maxWidth <= width) return child;
-      return Center(
-        child: SizedBox(
-          width: width,
-          height: constraints.maxHeight,
-          child: child,
+      final side = max(0.0, (constraints.maxWidth - width) / 2);
+      final column = side > 0;
+      // La struttura è la stessa anche senza lati: girando un tablet la pagina resta dov'era
+      // invece di ricominciare.
+      return ColumnSides(
+        width: ColumnSides.of(context) + side,
+        child: SideScroll(
+          enabled: column,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: side),
+            child: SizedBox(
+              width: column ? width : null,
+              height: column ? constraints.maxHeight : null,
+              child: child,
+            ),
+          ),
         ),
       );
     },
