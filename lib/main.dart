@@ -17,6 +17,7 @@ import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/chat/chat_alerts.dart';
 import 'features/musica/soundtrack.dart';
+import 'shared/rotation.dart';
 import 'shared/wide_layout.dart';
 
 Future<void> main() async {
@@ -83,9 +84,15 @@ class MilanacApp extends ConsumerWidget {
       themeMode: ref.watch(appearanceProvider).mode,
       routerConfig: router,
       scaffoldMessengerKey: messengerKey,
-      // Sugli schermi larghi gli avvisi in basso (anche quelli delle notifiche) sono
-      // una striscia al centro, su tutte le pagine.
-      builder: (_, child) => WideSnackBars(child: child!),
+      // Su tutte le pagine: i telefoni restano in verticale, il testo del telefono si
+      // ingrandisce fino al doppio (di più le pagine non ci starebbero) e sugli schermi
+      // larghi gli avvisi in basso sono una striscia al centro.
+      builder: (_, child) => PortraitOnPhones(
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 2,
+          child: WideSnackBars(child: child!),
+        ),
+      ),
       locale: const Locale('it'),
       supportedLocales: const [Locale('it'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
