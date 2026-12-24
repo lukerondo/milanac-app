@@ -96,8 +96,13 @@ String alwaysOnHint({bool? localOnly}) {
 const resultsReminderTime = (23, 40);
 const resultsReminderDays = {DateTime.monday, DateTime.wednesday};
 
-/// Quanti giorni avanti programmare (l'app li riprogramma a ogni apertura).
+/// Quanti giorni avanti programmare (l'app li riprogramma a ogni apertura), senza contare
+/// quelli di pausa: così il telefono suona anche la sera in cui si riprende, per chi durante
+/// la pausa non ha aperto l'app.
 const reminderDaysAhead = 7;
+
+/// Le pause durano al massimo cento giorni.
+const _reminderHorizon = 120;
 
 /// I promemoria da programmare adesso ([now]) per [profile]:
 ///  - presenze: nei giorni con la serata per le sue squadre e senza ancora una risposta,
@@ -121,8 +126,10 @@ List<LocalReminder> plannedReminders({
       if (a.playerId == profile.id) a.date,
   };
   final reminders = <LocalReminder>[];
-  for (var d = 0; d < reminderDaysAhead; d++) {
+  var left = reminderDaysAhead;
+  for (var d = 0; left > 0 && d < _reminderHorizon; d++) {
     final day = DateTime(today.year, today.month, today.day + d);
+    if (breakOn(breaks, day, profile.teams) == null) left--;
     final key = day.year * 10000 + day.month * 100 + day.day;
 
     if (profile.notifyPrefs.isOn(NotifyCategory.presenze) &&

@@ -189,7 +189,7 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     }
     final myTeams = me?.teams ?? const {Team.milanac};
     final canPickTeam = myTeams.length > 1 || (me?.isDirettivo ?? false);
-    final team = _team ?? mainTeam(myTeams);
+    final team = _team ?? teamOn(events, _day, breaks: breaks, teams: myTeams);
     final teamEvents = [
       for (final e in events)
         if (e.team == null || e.team == team) e,
@@ -216,7 +216,12 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
                     for (final e in teamEvents)
                       if (isSameDay(e.startsAt, d)) e,
                   ],
-                  pauseOn: (d) => breakOn(breaks, dayOnly(d), {team}),
+                  // Senza una squadra scelta, i giorni in cui è fermo chi guarda.
+                  pauseOn: (d) => breakOn(
+                    breaks,
+                    dayOnly(d),
+                    _team == null ? myTeams : {team},
+                  ),
                   onDay: _select,
                   onFocus: (f) => setState(() => _focused = dayOnly(f)),
                   onMove: (step) => _move(step, today),

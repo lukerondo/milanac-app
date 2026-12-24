@@ -6,12 +6,12 @@
 --    promemoria dei risultati;
 --  - un evento messo in calendario vale comunque (una partita durante la pausa si gioca);
 --  - chi è in tutte e due le squadre salta la serata solo se sono ferme tutte e due;
---  - le risposte già date per quei giorni si cancellano quando il giorno si chiude, alle
---    18:30: non si è giocato, quindi nelle statistiche non contano. Vale anche per una pausa
+--  - le risposte già date per quei giorni si cancellano quando il giorno si chiude, a fine
+--    serata: non si è giocato, quindi nelle statistiche non contano. Vale anche per una pausa
 --    decisa in ritardo, con le assenze automatiche già segnate;
 --  - una pausa tolta la sera stessa non fa risultare assente chi non poteva rispondere;
 --  - il club lo sa da un messaggio in Comunicazioni (nel canale della squadra, se la pausa
---    è di una squadra sola).
+--    è sempre stata di una squadra sola).
 
 -- ---------------------------------------------------------------- 1) le pause
 create table if not exists public.club_breaks (
@@ -34,6 +34,13 @@ create policy "lettura membri" on public.club_breaks for select using (is_member
 drop policy if exists "scrittura direttivo" on public.club_breaks;
 create policy "scrittura direttivo" on public.club_breaks for all
   using (is_direttivo()) with check (is_direttivo());
+-- Dal 30 ottobre 2026 Supabase non dà più da sé i permessi sulle tabelle nuove.
+grant select, insert, update, delete on public.club_breaks to authenticated;
+grant all on public.club_breaks to service_role;
+-- Anche per le due tabelle nate dopo quella data: le usano notify e i ritagli delle foto, e
+-- ognuno toglie le proprie iscrizioni alle notifiche del browser.
+grant all on public.web_push_subscriptions, public.cutout_failures to service_role;
+grant select, delete on public.web_push_subscriptions to authenticated;
 
 -- ---------------------------------------------------------------- 2) serata sì o no
 -- Il giorno p_day sono ferme tutte le squadre di p_teams?
@@ -76,8 +83,8 @@ $$;
 create or replace function public.club_break_text(b club_breaks) returns text
 language sql stable set search_path = public as $$
   select case when b.starts_on = b.ends_on
-              then 'Niente serata ' || italian_day(b.starts_on)
-              else 'Pausa da ' || italian_day(b.starts_on) || ' a ' || italian_day(b.ends_on)
+              then 'niente serata ' || italian_day(b.starts_on)
+              else 'pausa da ' || italian_day(b.starts_on) || ' a ' || italian_day(b.ends_on)
          end
       || case when b.team is null then '' else ' per ' || team_name(b.team) end
       || case when btrim(b.reason) = '' then '' else ' (' || btrim(b.reason) || ')' end
@@ -98,39 +105,73 @@ declare
   b club_breaks := case when tg_op = 'DELETE' then old else new end;
   t timestamp := app_now() at time zone 'Europe/Rome';
   oggi date := t::date;
+  -- Oggi si chiude a fine serata (attendance_tick): una pausa messa per sbaglio e tolta subito
+  -- non fa perdere le risposte.
+  chiuso date := case when t::time >= time '23:30' then oggi else oggi - 1 end;
+  prima text[] := case when tg_op = 'INSERT' then null when old.team is null then array['milanac', 'futuro']
+                       else array[old.team] end;
+  si_gioca boolean;
+  altre_pause boolean;
   ch uuid;
   testo text;
 begin
-  if tg_op <> 'DELETE' then
-    -- I giorni già chiusi; oggi, prima delle 18:30, e i prossimi li chiude attendance_tick:
-    -- una pausa messa per sbaglio e tolta subito non fa perdere le risposte.
-    perform clear_break_answers(new.starts_on,
-      least(new.ends_on, case when t::time >= time '18:30' then oggi else oggi - 1 end));
+  -- Le risposte dei giorni già chiusi finiti in pausa adesso. Solo i giorni aggiunti: chi quel
+  -- giorno ha giocato e poi ha cambiato squadra non perde una presenza vera se la pausa si
+  -- allunga, cambia motivo o resta senza chi l'aveva scritta.
+  if tg_op = 'INSERT' or (tg_op = 'UPDATE' and old.team is not null and new.team is distinct from old.team) then
+    perform clear_break_answers(new.starts_on, least(new.ends_on, chiuso));
+  elsif tg_op = 'UPDATE' then
+    perform clear_break_answers(new.starts_on, least(new.ends_on, chiuso, old.starts_on - 1));
+    perform clear_break_answers(greatest(new.starts_on, old.ends_on + 1), least(new.ends_on, chiuso));
   end if;
-  -- Oggi era in pausa e adesso si gioca: dalle 18:00 non c'è più il tempo di rispondere, quindi
-  -- stasera niente assenze automatiche.
+  -- Oggi era in pausa e adesso si gioca, ma dopo le 18:00 non c'è più il tempo di rispondere:
+  -- stasera chi era fermo non ha assenze automatiche (nemmeno chi gioca in tutte e due le squadre,
+  -- se era ferma anche l'altra). Una pausa messa dopo le 18:00 e tolta prima dell'ultima chiamata
+  -- (18:20) non conta: il promemoria era già partito.
   if tg_op <> 'INSERT' and t::time >= time '18:00' and oggi between old.starts_on and old.ends_on
-     and not (tg_op = 'UPDATE' and oggi between new.starts_on and new.ends_on
-              and (new.team is null or new.team is not distinct from old.team)) then
-    insert into daily_jobs (day, job, done_at) values (oggi, 'assenze', app_now())
+     and (t::time >= time '18:20' or old.created_at < (oggi + time '18:00') at time zone 'Europe/Rome')
+     and exists (select 1 from unnest(prima) s where not club_on_break(oggi, array[s])) then
+    insert into daily_jobs (day, job, done_at)
+    select oggi, 'senza_assenze_' || s, app_now() from unnest(array['milanac', 'futuro']) s
+    where s = any(prima) or club_on_break(oggi, array[s])
     on conflict do nothing;
   end if;
-  -- L'avviso al club: solo se la pausa riguarda ancora oggi o i prossimi giorni, e non se
-  -- cambia soltanto chi l'ha scritta.
-  if b.ends_on < oggi or (tg_op = 'UPDATE' and club_break_text(new) = club_break_text(old)) then
+
+  -- L'avviso al club: solo se cambiano i giorni o la squadra, per oggi o per i prossimi giorni.
+  if greatest(b.ends_on, case when tg_op = 'UPDATE' then old.ends_on end) < oggi
+     or (tg_op = 'UPDATE' and (new.starts_on, new.ends_on, new.team)
+                              is not distinct from (old.starts_on, old.ends_on, old.team)) then
     return null;
   end if;
-  select id into ch from channels where slug = coalesce(b.team, 'comunicazioni');
+  if tg_op = 'DELETE' or new.ends_on < oggi then
+    -- Tolta, o finita prima. Un'altra pausa può coprire ancora quei giorni: «si gioca come
+    -- sempre» sarebbe falso.
+    select bool_or(not club_on_break(g::date, array[s])), bool_or(club_on_break(g::date, array[s]))
+      into si_gioca, altre_pause
+    from generate_series(greatest(old.starts_on, oggi), old.ends_on, interval '1 day') g, unnest(prima) s;
+    if not coalesce(si_gioca, false) then return null; end if;
+    testo := case when tg_op = 'DELETE' then 'Pausa annullata: ' || club_break_text(old) || ' non vale più'
+        else 'Pausa' || case when old.team is null then '' else ' per ' || team_name(old.team) end
+             || ' finita ' || italian_day(new.ends_on) end
+      || case when altre_pause then '. Restano le altre pause in calendario.'
+              when tg_op = 'DELETE' then ', si gioca come sempre.'
+              else ': da oggi si gioca come sempre.' end;
+  elsif tg_op = 'UPDATE' then
+    -- Adesso e prima: chi torna a giocare lo deve leggere. La novità per prima, perché sul
+    -- telefono la notifica taglia i testi lunghi.
+    testo := 'Pausa cambiata: ' || club_break_text(new) || '. Prima era: ' || club_break_text(old) || '.';
+  else
+    testo := upper(left(club_break_text(new), 1)) || substr(club_break_text(new), 2)
+      || ': niente allenamento né presenze da segnare, tranne per gli eventi in calendario.';
+  end if;
+  -- Se cambia la squadra lo devono sapere tutte e due.
+  select id into ch from channels
+  where slug = case when tg_op = 'UPDATE' and new.team is distinct from old.team then 'comunicazioni'
+                    else coalesce(b.team, 'comunicazioni') end;
   if ch is null then
     select id into ch from channels where slug = 'comunicazioni';
   end if;
   if ch is null then return null; end if;
-  testo := case tg_op
-    when 'DELETE' then 'Pausa annullata: ' || lower(left(club_break_text(b), 1))
-                       || substr(club_break_text(b), 2) || ' non vale più, si gioca come sempre.'
-    else club_break_text(b)
-         || ': niente allenamento né presenze da segnare. Le partite in calendario restano.'
-  end;
   insert into messages (channel_id, author_id, kind, body, meta)
   values (ch, auth.uid(), 'system', left(testo, 2000),
           jsonb_build_object('type', 'club_break', 'day', b.starts_on, 'removed', tg_op = 'DELETE'));
@@ -216,9 +257,12 @@ declare
   t timestamp := app_now() at time zone 'Europe/Rome';
   today date := t::date;
   users uuid[];
+  -- Squadre che stasera erano in pausa fino a poco fa (on_club_break): niente assenze.
+  senza text[] := array(select substr(job, 15) from daily_jobs
+                        where day = today and job in ('senza_assenze_milanac', 'senza_assenze_futuro'));
 begin
-  -- Un giorno di pausa si chiude alle 18:30 come gli altri, ma senza risposte.
-  if t::time >= time '18:30'
+  -- Un giorno di pausa si chiude a fine serata, senza risposte.
+  if t::time >= time '23:30'
      and exists (select 1 from club_breaks where today between starts_on and ends_on) then
     perform clear_break_answers(today, today);
   end if;
@@ -271,6 +315,7 @@ begin
       from profiles p
       where p.active and p.club_role <> 'pending'
         and club_evening(today, p.teams, attendance_deadline(today))
+        and not (p.teams <@ senza and (cardinality(p.teams) > 0 or cardinality(senza) = 2))
         and not exists (select 1 from attendance a where a.player_id = p.id and a.date = today)
       returning player_id
     )

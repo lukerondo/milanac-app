@@ -48,9 +48,10 @@ class BreaksPage extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             Text(
-              'Durante una pausa niente allenamento: i telefoni non suonano e '
-              'nessuno risulta assente. Una partita messa in calendario si gioca '
-              'lo stesso.',
+              'Durante una pausa niente allenamento e nessuno risulta assente. '
+              'Una partita messa in calendario si gioca lo stesso.\n'
+              'I promemoria sui telefoni si aggiornano quando si apre l\'app: se '
+              'metti o togli una pausa all\'ultimo momento, avvisa anche tu.',
               style: TextStyle(fontSize: 15, color: p.textSecondary),
             ),
             if (holidays.isNotEmpty) ...[
@@ -58,7 +59,7 @@ class BreaksPage extends ConsumerWidget {
               const SectionLabel('Feste in arrivo', gold: true),
               const SizedBox(height: 8),
               for (final h in holidays) ...[
-                _HolidayCard(holiday: h),
+                _HolidayCard(key: ValueKey((h.name, h.from)), holiday: h),
                 const SizedBox(height: 10),
               ],
             ],
@@ -102,9 +103,9 @@ class BreaksPage extends ConsumerWidget {
   }
 }
 
-/// Una festa su cui decidere: con un tocco la pausa è fatta.
+/// Una festa su cui decidere: un tocco e una conferma, e la pausa è fatta.
 class _HolidayCard extends ConsumerStatefulWidget {
-  const _HolidayCard({required this.holiday});
+  const _HolidayCard({super.key, required this.holiday});
   final HolidayStop holiday;
 
   @override
@@ -114,9 +115,37 @@ class _HolidayCard extends ConsumerStatefulWidget {
 class _HolidayCardState extends ConsumerState<_HolidayCard> {
   bool _saving = false;
 
+  /// Lo legge tutto il club, e un secondo tocco nello stesso punto prenderebbe la festa dopo:
+  /// si chiede conferma.
+  Future<bool> _confirm() async {
+    final h = widget.holiday;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('${h.name}: niente serate?'),
+        content: Text(
+          '${_capitalized(breakDays(h.from, h.to))}, per tutto il club. '
+          'I ragazzi lo leggono in Comunicazioni.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Conferma'),
+          ),
+        ],
+      ),
+    );
+    return sure ?? false;
+  }
+
   Future<void> _stop() async {
     final h = widget.holiday;
     final messenger = ScaffoldMessenger.of(context);
+    if (!await _confirm() || !mounted) return;
     setState(() => _saving = true);
     try {
       await ref
@@ -130,11 +159,12 @@ class _HolidayCardState extends ConsumerState<_HolidayCard> {
           ),
         ),
       );
+      // La card sparisce da sola quando la pausa arriva nell'elenco: fino ad allora i pulsanti
+      // restano spenti.
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text(friendlyError(e, action: 'Pausa non salvata'))),
       );
-    } finally {
       if (mounted) setState(() => _saving = false);
     }
   }

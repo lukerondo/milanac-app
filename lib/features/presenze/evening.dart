@@ -94,6 +94,23 @@ List<Member> playingTonight(
 Team mainTeam(Set<Team> teams) =>
     teams.contains(Team.milanac) ? Team.milanac : Team.futuro;
 
+/// La squadra da mostrare il giorno [day] a chi gioca in [teams]: la principale, oppure
+/// l'altra se quel giorno solo l'altra ha la serata (la principale è in pausa, o nel fine
+/// settimana gioca solo il Futuro). Altrimenti chi deve rispondere leggerebbe che non c'è
+/// niente da segnare, e alle 18:30 risulterebbe assente.
+Team teamOn(
+  List<ClubEvent> events,
+  DateTime day, {
+  required List<ClubBreak> breaks,
+  required Set<Team> teams,
+}) {
+  final main = mainTeam(teams);
+  return [main, ...teams].firstWhere(
+    (t) => eveningEvent(events, day, breaks: breaks, teams: {t}) != null,
+    orElse: () => main,
+  );
+}
+
 /// Nome della squadra nei selettori e nei filtri ("MILANAC", "FUTURO"): il nome breve,
 /// maiuscolo come MILANAC accanto.
 String teamTabLabel(Team t) => t.short;

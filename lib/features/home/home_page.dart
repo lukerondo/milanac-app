@@ -103,7 +103,8 @@ class TonightCard extends ConsumerWidget {
         pause: breakOn(breaks, today, myTeams),
       );
     }
-    final team = event.team ?? mainTeam(myTeams);
+    final team =
+        event.team ?? teamOn(events, today, breaks: breaks, teams: myTeams);
     // Giorno di partita: la card diventa il Match Day.
     final matchDay = event.type.isMatch && event.id.isNotEmpty;
 

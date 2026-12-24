@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/auth/profile.dart';
+import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/push/local_reminders.dart';
 import 'package:milanac/core/teams.dart';
 import 'package:milanac/features/calendario/breaks_page.dart';
@@ -216,13 +217,15 @@ void main() {
     expect(days(const []), [
       for (final d in [23, 24, 25, 28, 29]) _day(12, d),
     ]);
+    // I due giorni di pausa non accorciano la settimana di promemoria.
     expect(days([natale]), [
-      for (final d in [23, 28, 29]) _day(12, d),
+      for (final d in [23, 28, 29, 30, 31]) _day(12, d),
     ]);
     // Lunedì 28 in pausa per tutti: nemmeno il promemoria dei risultati.
     final lunedi = ClubBreak(startsOn: _day(12, 28), endsOn: _day(12, 28));
     expect(days([natale, lunedi]), [
-      for (final d in [23, 29]) _day(12, d),
+      for (final d in [23, 29, 30, 31]) _day(12, d),
+      _day(1, 1, 2027),
     ]);
     expect(
       days(
@@ -230,9 +233,55 @@ void main() {
         events: [_event(_day(12, 28), team: Team.milanac)],
       ),
       [
-        for (final d in [23, 28, 29]) _day(12, d),
+        for (final d in [23, 28, 29, 30, 31]) _day(12, d),
+        _day(1, 1, 2027),
       ],
     );
+    // Due settimane di pausa: chi non riapre l'app ha già il promemoria del giorno in cui si
+    // riprende.
+    final feste = ClubBreak(startsOn: _day(12, 23), endsOn: _day(1, 6, 2027));
+    expect(days([feste]), [
+      for (final d in [7, 8, 11, 12, 13]) _day(1, d, 2027),
+    ]);
+  });
+
+  testWidgets('Chi gioca in due squadre, con una ferma, ha la serata con '
+      'l\'altra', (tester) async {
+    final container = await _start(
+      tester,
+      italyAt(2026, 12, 28, 17, 50),
+      breaks: [
+        ClubBreak(
+          id: 'm',
+          startsOn: _day(12, 28),
+          endsOn: _day(12, 28),
+          team: Team.milanac,
+        ),
+      ],
+    );
+    // Andrea gioca nel MILANAC e nel Futuro.
+    container
+        .read(demoProfileProvider.notifier)
+        .update(
+          (p) => Profile(
+            id: 'p4',
+            displayName: 'Andrea Neri',
+            role: ClubRole.giocatore,
+            teams: const {Team.milanac, Team.futuro},
+            registrationCompleted: true,
+            rulesAcceptedVersion: p.rulesAcceptedVersion,
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('CLUB IN PAUSA'), findsNothing);
+    expect(find.text('STASERA · MILANAC FUTURO'), findsOneWidget);
+    await goToSection(tester, 'Presenze');
+    expect(find.text('CLUB IN PAUSA'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Presente'), findsOneWidget);
+    // Il selettore è sul Futuro: quella sera gioca lì. Per il MILANAC è pausa.
+    await tester.tap(find.text('MILANAC').last);
+    await tester.pumpAndSettle();
+    expect(find.text('CLUB IN PAUSA'), findsOneWidget);
   });
 
   testWidgets('Home e Presenze durante una pausa', (tester) async {
@@ -284,11 +333,20 @@ void main() {
       expect(find.text('Da gio 24 dicembre a ven 25 dicembre'), findsOneWidget);
       expect(find.text('CAPODANNO'), findsOneWidget);
 
-      await tester.tap(
-        find.widgetWithText(FilledButton, 'Metti in pausa').first,
-      );
+      final stop = find.widgetWithText(FilledButton, 'Metti in pausa').first;
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      expect(find.text('Natale: niente serate?'), findsOneWidget);
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+      expect(container.read(clubBreaksProvider), isEmpty);
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Conferma'));
       await tester.pumpAndSettle();
       expect(find.text('NATALE'), findsNothing);
+      // La card di Capodanno ha i suoi pulsanti, accesi.
+      expect(tester.widget<FilledButton>(stop).onPressed, isNotNull);
       expect(find.text('Pausa · Natale'), findsOneWidget);
       expect(container.read(clubBreaksProvider), [
         ClubBreak(

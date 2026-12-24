@@ -428,9 +428,11 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
-  const official = msg.meta?.type === "announcement" || msg.meta?.type === "new_member" ||
-    msg.meta?.type === "results_reminder" || msg.meta?.type === "join_request" ||
-    msg.meta?.type === "club_break";
+  // I messaggi automatici li scrive solo il server (kind "system"): un giocatore che ne imita il
+  // tipo non ottiene il titolo ufficiale.
+  const auto = msg.kind === "system" ? msg.meta?.type : undefined;
+  const official = msg.meta?.type === "announcement" || auto === "new_member" ||
+    auto === "results_reminder" || auto === "join_request" || auto === "club_break";
   const text = msg.meta?.type === "replay"
     ? `🎬 Nuovo schema con audio${msg.meta?.title ? `: ${msg.meta.title}` : ""}`
     : msg.meta?.type === "poll"
@@ -443,21 +445,21 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
       // I messaggi automatici contengono già il nome.
       title: msg.meta?.type === "announcement"
         ? `📣 Avviso del Direttivo · ${author}`
-        : msg.meta?.type === "results_reminder"
+        : auto === "results_reminder"
         ? "🏁 Risultati di stasera"
-        : msg.meta?.type === "join_request"
+        : auto === "join_request"
         ? "🙋 Richiesta d'ingresso"
-        : msg.meta?.type === "club_break"
+        : auto === "club_break"
         ? "⏸️ Serate del club"
         : msg.kind === "system" ? `#${channel?.name ?? "chat"}` : `#${channel?.name ?? "chat"} · ${author}`,
       body: text.length > 140 ? text.slice(0, 137) + "…" : text,
       // Il promemoria dei risultati porta dritto dove si inseriscono, la richiesta
       // d'ingresso dove si accetta.
-      route: msg.meta?.type === "results_reminder"
+      route: auto === "results_reminder"
         ? "/partite?scheda=risultati"
-        : msg.meta?.type === "join_request"
+        : auto === "join_request"
         ? "/direttivo/rosa"
-        : msg.meta?.type === "club_break"
+        : auto === "club_break"
         ? "/partite"
         : `/chat/${channel?.slug ?? ""}`,
       // L'id serve all'app aperta per non avvisare due volte (ha già il tempo reale).
