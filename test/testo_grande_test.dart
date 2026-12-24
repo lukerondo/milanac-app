@@ -108,6 +108,25 @@ void main() {
     expect(heights.last, heights.first);
   });
 
+  testWidgets('Colonna sonora: il titolo che va a capo resta al centro', (
+    tester,
+  ) async {
+    await startPhone(tester, text: 2, width: 320);
+    await goToPath(tester, '/musica');
+    final title = tester.renderObject<RenderParagraph>(
+      find.text('Nessuna musica'),
+    );
+    Rect word(int from, int to) => title
+        .getBoxesForSelection(TextSelection(baseOffset: from, extentOffset: to))
+        .single
+        .toRect();
+    final first = word(0, 7), second = word(8, 14);
+    expect(second.top, greaterThan(first.top));
+    for (final line in [first, second]) {
+      expect(line.center.dx, closeTo(title.size.width / 2, 1));
+    }
+  });
+
   testWidgets('Classifica con il testo doppio: i numeri della squadra uno '
       'sotto l\'altro, con il loro nome intero', (tester) async {
     await startPhone(tester, text: 2, width: 320);
