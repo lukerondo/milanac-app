@@ -117,7 +117,7 @@ void main() {
 
     // La carta di un compagno, dalla Rosa.
     await goToPath(tester, '/rosa');
-    await tester.tap(find.text('ANDREA NERI'));
+    await scrollAndTap(tester, find.text('ANDREA NERI'));
     await tester.pumpAndSettle();
     expectLight(tester, find.text('CARTA GIOCATORE'));
     expectLight(tester, find.text('Guarda il walkout'));

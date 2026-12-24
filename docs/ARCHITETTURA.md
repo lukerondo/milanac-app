@@ -183,11 +183,14 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    descrizione breve e "Leggi la notizia"; filtri *Aggiornamenti FC 27*, *Console*, *Tornei*,
    *Pro Clubs*, *Ultimate Team*; avviso in evidenza per un nuovo Title Update o un
    aggiornamento della console.
-4. **Rosa completa** – vista predefinita a **mini carte** FUT (foto o sagoma, overall con
-   l'eventuale bonus della carta speciale, ruolo, nome), oppure elenco (foto, gamertag,
-   ruolo nel club, ruolo in campo, numero, data di ingresso). Ricerca per nome, cognome o
-   gamertag; filtri per squadra, reparto (POR/DIF/CEN/ATT) e *Solo Direttivo*. Un tocco apre
-   la carta del giocatore.
+4. **Rosa completa** – vista predefinita a **vetrina** (`rosa_header.dart`): in alto la
+   valutazione della squadra (la media degli overall come si leggono sulle carte, bonus delle
+   speciali compreso; chi non è valutato non conta) e quella di ogni reparto, che si tocca per
+   vedere solo i suoi; sotto le **mini carte** FUT (foto o sagoma, overall, ruolo, nome) divise
+   per reparto, le più forti prima, disegnate solo quando arrivano in vista. Oppure elenco
+   (foto, gamertag, ruolo nel club, ruolo in campo, numero, data di ingresso). Squadre e
+   ricerca (nome, cognome o gamertag) restano in alto mentre si scorre. Un tocco apre la carta
+   del giocatore.
 5. **Formazione** – campo in prospettiva come il menu tattiche di FC (disegnato in Flutter:
    erba a strisce, linee proiettate, la porta avversaria lontana), scelta modulo (4-3-3,
    4-2-3-1, 3-5-2…), 11 mini carte in piedi (overall, ruolo, foto, colori della carta

@@ -266,11 +266,20 @@ class CardPortrait extends ConsumerWidget {
   }
 }
 
-/// Griglia di mini carte, tre per riga; dove c'è più spazio della colonna dei
-/// telefoni e dei tablet (schermi larghi) le carte per riga aumentano.
+/// Griglia di mini carte dentro una pagina che scorre, tre per riga; dove c'è più spazio
+/// della colonna dei telefoni e dei tablet (schermi larghi) le carte per riga aumentano.
+/// Si disegnano solo quelle in vista, anche con tutta la rosa.
 class MiniCardGrid extends StatelessWidget {
-  const MiniCardGrid({super.key, required this.members, required this.onTap});
+  const MiniCardGrid({
+    super.key,
+    required this.members,
+    required this.width,
+    required this.onTap,
+  });
   final List<Member> members;
+
+  /// Larghezza della griglia.
+  final double width;
   final void Function(Member) onTap;
 
   /// Carte per riga in una griglia larga [width].
@@ -278,19 +287,15 @@ class MiniCardGrid extends StatelessWidget {
       width <= ContentWidth.maxWidth ? 3 : (width / 200).floor().clamp(3, 6);
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columnsFor(constraints.maxWidth),
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 10,
-        childAspectRatio: MiniCard.width / MiniCard.height,
-      ),
-      itemCount: members.length,
-      itemBuilder: (_, i) =>
-          MiniCard(member: members[i], onTap: () => onTap(members[i])),
+  Widget build(BuildContext context) => SliverGrid.builder(
+    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columnsFor(width),
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 10,
+      childAspectRatio: MiniCard.width / MiniCard.height,
     ),
+    itemCount: members.length,
+    itemBuilder: (_, i) =>
+        MiniCard(member: members[i], onTap: () => onTap(members[i])),
   );
 }

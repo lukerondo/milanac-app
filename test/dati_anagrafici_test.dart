@@ -257,6 +257,8 @@ void main() {
     );
     await reactivateFerri(container);
     await goToSection(tester, 'Rosa completa');
+    await tester.tap(find.byTooltip('Cerca nella rosa'));
+    await tester.pumpAndSettle();
     await search('gigi');
     expect(find.text('GIGI FERRI'), findsOneWidget);
     await search('luigi');
@@ -272,6 +274,8 @@ void main() {
     container = await startAppAt(tester, todayInItalyAt(17));
     await reactivateFerri(container);
     await goToSection(tester, 'Rosa completa');
+    await tester.tap(find.byTooltip('Cerca nella rosa'));
+    await tester.pumpAndSettle();
     await search('luigi');
     expect(find.text('GIGI FERRI'), findsOneWidget);
   });
