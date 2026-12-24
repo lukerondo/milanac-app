@@ -214,35 +214,31 @@ void main() {
         DateTime(r.at.year, r.at.month, r.at.day),
     }.toList();
 
-    expect(days(const []), [
-      for (final d in [23, 24, 25, 28, 29]) _day(12, d),
-    ]);
-    // I due giorni di pausa non accorciano la settimana di promemoria.
-    expect(days([natale]), [
-      for (final d in [23, 28, 29, 30, 31]) _day(12, d),
-    ]);
+    List<DateTime> evenings(List<int> december, List<int> january) => [
+      for (final d in december) _day(12, d),
+      for (final d in january) _day(1, d, 2027),
+    ];
+
+    expect(days(const []), evenings([23, 24, 25, 28, 29, 30, 31], [1, 4, 5]));
+    // I due giorni di pausa non accorciano le due settimane di promemoria.
+    expect(days([natale]), evenings([23, 28, 29, 30, 31], [1, 4, 5, 6, 7]));
     // Lunedì 28 in pausa per tutti: nemmeno il promemoria dei risultati.
     final lunedi = ClubBreak(startsOn: _day(12, 28), endsOn: _day(12, 28));
-    expect(days([natale, lunedi]), [
-      for (final d in [23, 29, 30, 31]) _day(12, d),
-      _day(1, 1, 2027),
-    ]);
+    expect(
+      days([natale, lunedi]),
+      evenings([23, 29, 30, 31], [1, 4, 5, 6, 7, 8]),
+    );
     expect(
       days(
         [natale, lunedi],
         events: [_event(_day(12, 28), team: Team.milanac)],
       ),
-      [
-        for (final d in [23, 28, 29, 30, 31]) _day(12, d),
-        _day(1, 1, 2027),
-      ],
+      evenings([23, 28, 29, 30, 31], [1, 4, 5, 6, 7, 8]),
     );
     // Due settimane di pausa: chi non riapre l'app ha già il promemoria del giorno in cui si
     // riprende.
     final feste = ClubBreak(startsOn: _day(12, 23), endsOn: _day(1, 6, 2027));
-    expect(days([feste]), [
-      for (final d in [7, 8, 11, 12, 13]) _day(1, d, 2027),
-    ]);
+    expect(days([feste]), evenings([], [7, 8, 11, 12, 13, 14, 15, 18, 19, 20]));
   });
 
   testWidgets('Chi gioca in due squadre, con una ferma, ha la serata con '
