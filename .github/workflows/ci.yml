@@ -144,11 +144,11 @@ jobs:
       # Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
       - run: tools/flutter/prepara.sh
       - run: flutter pub get
-      # Numero della build da data e ora (anno, mese, giorno, ora): cresce sempre, quindi ogni APK
-      # si installa sopra il precedente e nelle Impostazioni si vede quale versione si ha.
+      # Numero della build da data e ora: ogni APK si installa sopra il precedente e nelle
+      # Impostazioni si vede quale versione si ha.
       - name: Numero della build
         run: |
-          echo "BUILD=$(date -u +%y%m%d%H)" >> "$GITHUB_ENV"
+          echo "BUILD=$(tools/numero_build.sh)" >> "$GITHUB_ENV"
           echo "VERSIONE=$(sed -nE 's/^version: *([0-9.]+).*/\1/p' pubspec.yaml)" >> "$GITHUB_ENV"
       # Simboli di debug fuori dall'APK (in un artifact a parte, per leggere eventuali crash)
       # e nomi del codice offuscati: l'app pesa qualche MB in meno.

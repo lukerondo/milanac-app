@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
-/// "1.1.0 (26122414)": versione e numero della build, gli stessi di Google Play e
-/// TestFlight. Nelle build di sviluppo e nei test non c'è.
+/// "1.1.0 (263581412)": versione e numero della build (tools/numero_build.sh), gli stessi di
+/// Google Play e TestFlight. Nelle build di sviluppo e nei test non c'è.
 final appVersionProvider = Provider<String?>(
   (ref) => appBuildName == null
       ? null
@@ -30,7 +30,7 @@ final testApkBuildProvider = Provider<int?>(
   (ref) => _isTestApk ? int.tryParse(appBuildNumber ?? '') : null,
 );
 
-/// Legge `versione.json` accanto all'APK: `{"versione": "1.1.0", "build": 26122414}`.
+/// Legge `versione.json` accanto all'APK: `{"versione": "1.1.0", "build": 263581412}`.
 final latestTestApkProvider = Provider<Future<String> Function()>(
   (ref) => () async {
     final r = await http

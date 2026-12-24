@@ -13,16 +13,16 @@ const _title = 'C\'è una versione nuova';
 void main() {
   setUpAll(() => initializeDateFormatting('it'));
 
-  /// Home di un APK di prova con la build 26122414, quando nella release c'è [latest].
+  /// Home di un APK di prova con la build 263581412, quando nella release c'è [latest].
   Future<void> start(
     WidgetTester tester, {
-    int? mine = 26122414,
+    int? mine = 263581412,
     required Future<String> Function() latest,
   }) => startAppAt(
     tester,
     weekdayInItalyAt(17),
     overrides: [
-      appVersionProvider.overrideWithValue('1.1.0 (26122414)'),
+      appVersionProvider.overrideWithValue('1.1.0 (263581412)'),
       testApkBuildProvider.overrideWithValue(mine),
       latestTestApkProvider.overrideWithValue(latest),
     ],
@@ -32,12 +32,12 @@ void main() {
       'Impostazioni, con il numero di quella installata', (tester) async {
     await start(
       tester,
-      latest: () async => '{"versione": "1.1.0", "build": 26122510}',
+      latest: () async => '{"versione": "1.1.0", "build": 263581447}',
     );
     expect(find.text(_title), findsOneWidget);
     await goToSection(tester, 'Impostazioni');
     await tester.scrollUntilVisible(
-      find.text('Versione 1.1.0 (26122414)'),
+      find.text('Versione 1.1.0 (263581412)'),
       300,
     );
     expect(find.text(_title), findsOneWidget);
@@ -46,7 +46,7 @@ void main() {
   testWidgets('Nessun avviso con l\'ultima versione', (tester) async {
     await start(
       tester,
-      latest: () async => '{"versione": "1.1.0", "build": 26122414}',
+      latest: () async => '{"versione": "1.1.0", "build": 263581412}',
     );
     expect(find.text(_title), findsNothing);
   });

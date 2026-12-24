@@ -17,10 +17,6 @@ on:
         default: macos-26
         type: choice
         options: [macos-26, macos-15]
-  # Prima prova dal ramo di lavoro, quando cambia il workflow stesso.
-  push:
-    branches: ["claude/**"]
-    paths: [.github/workflows/testflight.yml, tools/ios/testflight.py]
 
 concurrency: testflight
 

@@ -52,6 +52,8 @@ controlla() {
 
 dipendenze() {
   passo "Dipendenze del progetto"
+  # Corregge un errore di Flutter che blocca VoiceOver (vedi lo script).
+  tools/flutter/prepara.sh
   flutter pub get
 }
 
