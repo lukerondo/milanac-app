@@ -19,7 +19,7 @@ workflows:
       events: []   # solo avvio manuale
     scripts:
       - name: Dipendenze
-        script: flutter pub get
+        script: tools/flutter/prepara.sh && flutter pub get
       - name: Test
         script: flutter test
       - name: Profili di firma

@@ -37,6 +37,8 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+      # Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
+      - run: tools/flutter/prepara.sh
       - run: flutter pub get
       - run: flutter test
       - name: App Bundle
