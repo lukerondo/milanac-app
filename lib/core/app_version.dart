@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import 'clock.dart';
+
 /// "1.1.0 (263581412)": versione e numero della build (tools/numero_build.sh), gli stessi di
 /// Google Play e TestFlight. Nelle build di sviluppo e nei test non c'è.
 final appVersionProvider = Provider<String?>(
@@ -45,10 +47,12 @@ final latestTestApkProvider = Provider<Future<String> Function()>(
 final appUpdateProvider = FutureProvider<AppUpdate?>((ref) async {
   final mine = ref.watch(testApkBuildProvider);
   if (mine == null) return null;
-  final checked = Stopwatch()..start();
+  // L'orologio e non un cronometro: su Android quello si ferma quando il telefono dorme.
+  final now = ref.read(clockProvider);
+  final checked = now();
   final lifecycle = AppLifecycleListener(
     onResume: () {
-      if (checked.elapsed.inHours >= 6) ref.invalidateSelf();
+      if (now().difference(checked).inHours.abs() >= 6) ref.invalidateSelf();
     },
   );
   ref.onDispose(lifecycle.dispose);
