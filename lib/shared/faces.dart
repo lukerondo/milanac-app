@@ -49,7 +49,8 @@ class Faces extends StatelessWidget {
               ),
             if (extra > 0)
               Positioned(
-                left: shown.length * step + size * .13,
+                // Dopo l'ultimo volto, non sopra.
+                left: (shown.length - 1) * step + size + 5,
                 top: 0,
                 bottom: 0,
                 child: Center(

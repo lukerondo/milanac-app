@@ -164,7 +164,8 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
 2. **Home** – due riquadri. **Mondo Proclub**: ultimo video dei creator, avviso di
    aggiornamento FC 27 e della propria console, scorciatoie a video e notizie.
    **Presenze**: la serata di oggi della propria squadra (allenamento delle 21:30 o l'evento
-   del Direttivo), risposta con i tre pulsanti fino alle 18:30, conteggi. Le serate sono dal
+   del Direttivo), risposta con i tre pulsanti fino alle 18:30 ("Chiude tra 2 ore" nelle ultime
+   tre), "Siamo in 14" con le maglie e i volti di chi c'è. Le serate sono dal
    **lunedì al venerdì, 21:30-23:30** (regolamento): sabato e domenica, senza un evento in
    calendario, la card dice "Riposo" e porta alla prossima serata. Nel giorno di una
    partita diventa il **Match Day**: tabellone con lo stemma contro l'avversario e il conto
@@ -248,13 +249,18 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    dettaglio (competizione, data, finale, foto).
 9. **Regolamento & Storia** – una pagina con due schede, testo formattato modificabile dal Direttivo
    (grassetto con `**testo**`, organigramma a elenco anche sotto la Storia).
-10. **Presenze** – settimana a colpo d'occhio (e mese intero): oggi in oro, un puntino per ogni evento. Per il
-    giorno scelto: la serata della squadra, la propria risposta (*Presente* · *In ritardo*
-    con orario e nota obbligatoria · *Assente* con nota facoltativa), totali e gli elenchi
-    (senza risposta, presenti, in ritardo, assenti). Le risposte chiudono alle **18:30**
-    (anche per i giorni successivi si risponde in anticipo); alle 18:00 promemoria a chi
+10. **Presenze** – settimana a colpo d'occhio (e mese intero): oggi in oro, sotto ogni giorno la
+    propria risposta e un puntino per gli eventi. Per il
+    giorno scelto: la serata della squadra, la propria risposta (*Presente* e *Assente* si
+    salvano al tocco, per l'assenza poi "Annulla" e il motivo facoltativo · *In ritardo* apre un
+    foglio con l'ora e il motivo obbligatorio, da toccare), "SIAMO IN 14" con undici maglie che si
+    riempiono (festa una volta per sera quando si è in undici, o al completo se la squadra è più
+    piccola) e gli elenchi (presenti, in ritardo, senza risposta, assenti). Le risposte chiudono
+    alle **18:30** (in anticipo si risponde per i prossimi 62 giorni); alle 18:00 promemoria a chi
     non ha risposto e alle 18:20 l'ultima chiamata; alle 18:30 chi non ha risposto diventa "assente, non ha risposto"
-    (in grigio, conta come assenza). Dopo, solo il Direttivo corregge, e resta registrato.
+    (in grigio, conta come assenza). Dopo, chi aveva detto di esserci può avvisare fino alle
+    23:30 che non viene più, o che arriva più tardi (messaggio in *Sala Direttivo*, una volta per
+    sera); tutto il resto lo corregge solo il Direttivo, e resta registrato.
     Sabato e domenica non c'è la serata (giorno più chiaro, "Riposo", niente risposte,
     promemoria né assenze), a meno che il Direttivo non metta un evento in calendario:
     allora vale come le altre sere per chi gioca nella squadra dell'evento.
@@ -411,7 +417,8 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     prima apertura dopo l'approvazione, quando l'overall sale e quando arriva una carta
     speciale (con i suoi colori); rivedibile dalla carta.
 21. **Sala Direttivo** – contatori (senza risposta stasera, formazioni da pubblicare, video
-    proposti, minuti voce del mese su 10.000) e azioni: presenze di stasera (correzioni anche dopo le 18:30), formazioni,
+    proposti, minuti voce del mese su 10.000) e azioni: presenze di stasera (chi manca si segna con
+    un tocco, correzioni anche dopo le 18:30, "Sollecita chi manca" e il messaggio per il gruppo), formazioni,
     nuovo evento, avviso a tutti (in Comunicazioni), nuovo risultato, rosa e squadre,
     Mondo Proclub, chat del Direttivo, contatti social.
 
@@ -592,7 +599,12 @@ la serata (`club_evening(giorno, squadre)`): dal lunedì al venerdì per tutti; 
 solo con un evento (non una riunione) e solo per chi gioca nella sua squadra; un evento del
 fine settimana messo in calendario (o spostato su quel giorno) dopo le 18:30 non fa assenze
 (conta `events.scheduled_at`). Le risposte dei giocatori sono bloccate dopo
-le 18:30 dalle policy (`attendance_open`); il Direttivo corregge sempre. Nei test l'ora si fissa
+le 18:30 dalle policy (`attendance_open`) e, dalla `0046`, oltre i prossimi 62 giorni; il Direttivo
+corregge sempre. `late_change(motivo, ora)` (`0046`) è l'unica strada del giocatore dalle 18:30 alle
+23:30: assente (o in ritardo, con l'ora) e messaggio `late_change` in *Sala Direttivo*.
+`remind_attendance()` (`0046`, Direttivo, una volta ogni quarto d'ora) sollecita chi manca e dice a
+quanti arriva la notifica. L'app legge lo storico a pagine e tiene in tempo reale solo da ieri in
+poi, così il limite di 1.000 righe per lettura non nasconde stasera. Nei test l'ora si fissa
 con l'impostazione `milanac.now` (`app_now()`). Promemoria partita (migrazione `0031`):
 `match_reminders_tick()` gira ogni minuto e per le partite (torneo e amichevole) manda
 "Tra 30 minuti si gioca: tutti in party!" (dalla migrazione `0034`, come da regolamento; prima

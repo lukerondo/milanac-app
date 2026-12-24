@@ -14,8 +14,8 @@ final monday = italyAt(2026, 12, 21, 19);
 
 /// Le presenze di stasera: Rossi in ritardo, Bianchi assente, Neri segnato assente dal
 /// server perché non ha risposto, il Direttivo della demo presente.
-class _Answers implements AttendanceRepository {
-  _Answers([this.everyone = false]);
+class _Answers extends DemoAttendanceRepository {
+  _Answers([this.everyone = false]) : super(today: DateTime(2026, 12, 21));
 
   /// Tutti presenti.
   final bool everyone;
@@ -37,9 +37,6 @@ class _Answers implements AttendanceRepository {
         auto: !everyone && auto,
       ),
   ]);
-
-  @override
-  Future<void> save(AttendanceEntry entry) async {}
 }
 
 /// L'editor del Direttivo, con Neri, Bianchi, il Direttivo e Rossi in campo.

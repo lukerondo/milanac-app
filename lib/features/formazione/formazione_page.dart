@@ -31,7 +31,6 @@ import '../direttivo/direttivo_page.dart' show TonightAttendancePage;
 import '../presenze/attendance.dart';
 import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
-import '../presenze/presenze_page.dart' show attendanceDetail;
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 import 'formation_pdf.dart';

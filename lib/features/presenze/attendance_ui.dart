@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../core/haptics.dart';
@@ -31,86 +33,111 @@ IconData statusIcon(AttendanceStatus s) => switch (s) {
   AttendanceStatus.assente => Icons.close_rounded,
 };
 
-/// Pulsante di una risposta: colore, icona e parola insieme. Con l'icona sopra la
-/// parola (Home) oppure sulla stessa riga, più basso ([inline], Presenze: "Ritardo").
+/// Chi non ha risposto: un trattino, non la croce di chi ha detto che non viene.
+const noAnswerIcon = Icons.remove_rounded;
+
+IconData answerIcon(AttendanceEntry e) =>
+    e.auto ? noAnswerIcon : statusIcon(e.status);
+
+/// Pulsante di una risposta: colore, icona e parola insieme.
 class AttendanceStatusButton extends StatelessWidget {
   const AttendanceStatusButton({
     super.key,
     required this.status,
     required this.selected,
     this.onPressed,
-    this.inline = false,
+    this.saving = false,
+    this.fontSize = 15,
   });
   final AttendanceStatus status;
 
   /// La risposta data: fondo e bordo del suo colore.
   final bool selected;
   final VoidCallback? onPressed;
-  final bool inline;
+
+  /// Si sta salvando questa risposta: gira al posto dell'icona.
+  final bool saving;
+
+  /// Già con il testo grande del telefono (vedi [AttendanceButtons]).
+  final double fontSize;
+
+  static const sidePadding = 5.0;
+  static const _labelStyle = TextStyle(
+    fontFamily: bodyFont,
+    fontWeight: FontWeight.w700,
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final enabled = onPressed != null;
-    final color = enabled || selected ? p.status(status) : p.textDisabled;
+    final lit = selected || saving;
+    final color = enabled || lit ? p.status(status) : p.textDisabled;
     // Come nelle tavole: grigio scuro nel tema scuro, bianco nel chiaro.
-    final background = selected
+    final background = lit
         ? p.statusBg(status)
         : p.isDark
         ? p.surfaceHigh
         : p.surface;
-    final label = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        inline && status == AttendanceStatus.ritardo ? 'Ritardo' : status.label,
-        maxLines: 1,
-      ),
-    );
-    final icon = Icon(statusIcon(status), size: inline ? 20 : 22);
-    return OutlinedButton(
-      onPressed: enabled
-          ? () {
-              Haptics.tap();
-              onPressed!();
-            }
-          : null,
-      style: OutlinedButton.styleFrom(
-        minimumSize: Size(0, inline ? 56 : 64),
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        backgroundColor: background,
-        foregroundColor: color,
-        disabledBackgroundColor: background,
-        disabledForegroundColor: color,
-        side: BorderSide(
-          color: selected
-              ? p.status(status)
-              : enabled
-              ? p.borderStrong
-              : p.border,
-          width: 1.5,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(
-          fontFamily: bodyFont,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      child: inline
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon,
-                const SizedBox(width: 6),
-                Flexible(child: label),
-              ],
-            )
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [icon, const SizedBox(height: 2), label],
+    return MergeSemantics(
+      child: Semantics(
+        selected: selected,
+        child: OutlinedButton(
+          onPressed: enabled
+              ? () {
+                  Haptics.tap();
+                  onPressed!();
+                }
+              : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 64),
+            padding: const EdgeInsets.symmetric(horizontal: sidePadding),
+            backgroundColor: background,
+            foregroundColor: color,
+            disabledBackgroundColor: background,
+            disabledForegroundColor: color,
+            side: BorderSide(
+              color: lit
+                  ? p.status(status)
+                  : enabled
+                  ? p.borderStrong
+                  : p.border,
+              width: 1.5,
             ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (saving)
+                Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: color,
+                      semanticsLabel: 'Sto salvando',
+                    ),
+                  ),
+                )
+              else
+                Icon(statusIcon(status), size: 22),
+              const SizedBox(height: 2),
+              Text(
+                status.label,
+                maxLines: 1,
+                softWrap: false,
+                textScaler: TextScaler.noScaling,
+                style: _labelStyle.copyWith(fontSize: fontSize),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -121,7 +148,7 @@ class AttendanceButtons extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onAnswer,
-    this.inline = false,
+    this.saving,
   });
 
   /// La risposta già data (null = nessuna).
@@ -129,23 +156,62 @@ class AttendanceButtons extends StatelessWidget {
 
   /// null = risposte chiuse (pulsanti spenti).
   final ValueChanged<AttendanceStatus>? onAnswer;
-  final bool inline;
+
+  /// La risposta che si sta salvando: gli altri due pulsanti aspettano.
+  final AttendanceStatus? saving;
+
+  static const _gap = 8.0;
+
+  /// Le tre parole hanno la stessa misura: quella con cui entra anche la più lunga (sui
+  /// telefoni stretti o con il testo grande).
+  static double _fontSize(BuildContext context, double width) {
+    final wanted = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: 1.3)
+        .scale(15);
+    var widest = 0.0;
+    for (final s in AttendanceStatus.values) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: s.label,
+          style: AttendanceStatusButton._labelStyle.copyWith(fontSize: wanted),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      widest = max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest <= width ? wanted : wanted * width / widest;
+  }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (final (i, s) in AttendanceStatus.values.indexed) ...[
-        if (i > 0) const SizedBox(width: 8),
-        Expanded(
-          child: AttendanceStatusButton(
-            status: s,
-            selected: selected == s,
-            inline: inline,
-            onPressed: onAnswer == null ? null : () => onAnswer!(s),
-          ),
-        ),
-      ],
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final fontSize = _fontSize(
+        context,
+        // Il bordo del pulsante ruba qualche punto.
+        (box.maxWidth - 2 * _gap) / 3 -
+            2 * AttendanceStatusButton.sidePadding -
+            4,
+      );
+      return Row(
+        children: [
+          for (final (i, s) in AttendanceStatus.values.indexed) ...[
+            if (i > 0) const SizedBox(width: _gap),
+            Expanded(
+              child: AttendanceStatusButton(
+                status: s,
+                selected: selected == s && saving == null,
+                saving: saving == s,
+                fontSize: fontSize,
+                onPressed: onAnswer == null || saving != null
+                    ? null
+                    : () => onAnswer!(s),
+              ),
+            ),
+          ],
+        ],
+      );
+    },
   );
 }
 
@@ -198,6 +264,7 @@ class AttendanceMemberRow extends StatelessWidget {
     this.isMe = false,
     this.detail,
     this.detailColor,
+    this.detailLines = 1,
     this.trailing,
     this.onTap,
   });
@@ -205,6 +272,9 @@ class AttendanceMemberRow extends StatelessWidget {
   final bool isMe;
   final String? detail;
   final Color? detailColor;
+
+  /// Quante righe può prendere il dettaglio (per il Direttivo il motivo si legge intero).
+  final int detailLines;
 
   /// Di solito ruolo e numero ([memberRoleLabel]).
   final Widget? trailing;
@@ -242,7 +312,7 @@ class AttendanceMemberRow extends StatelessWidget {
                     if (detail != null && detail!.isNotEmpty)
                       Text(
                         detail!,
-                        maxLines: 1,
+                        maxLines: detailLines,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 14,
@@ -268,7 +338,7 @@ class AttendanceMemberRow extends StatelessWidget {
   }
 }
 
-/// Testo piccolo grigio a destra di una riga (ruolo e numero).
+/// Testo piccolo grigio a destra di una riga (ruolo e numero, o le squadre una per riga).
 class RowTrailingText extends StatelessWidget {
   const RowTrailingText(this.text, {super.key});
   final String text;
@@ -276,7 +346,7 @@ class RowTrailingText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    maxLines: 1,
+    maxLines: 2,
     overflow: TextOverflow.ellipsis,
     textAlign: TextAlign.end,
     style: TextStyle(fontSize: 14, color: context.pal.textMuted),

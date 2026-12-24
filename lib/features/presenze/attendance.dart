@@ -32,6 +32,25 @@ DateTime attendanceDeadline(DateTime day) => fromItalianClock(
 bool answersOpen(DateTime day, [DateTime? now]) =>
     (now ?? DateTime.now()).isBefore(attendanceDeadline(day));
 
+/// Per quanti giorni avanti si può già rispondere, come sul server (0046).
+const answerDaysAhead = 62;
+
+/// Si può rispondere per [day]: non è ancora scaduto né troppo lontano.
+bool canAnswer(DateTime day, DateTime now) {
+  final today = italianDay(now);
+  final last = DateTime(today.year, today.month, today.day + answerDaysAhead);
+  return answersOpen(day, now) && !day.isAfter(last);
+}
+
+/// Dalle 18:30 alle 23:30 italiane di [day] chi aveva detto di esserci può ancora avvisare
+/// che non viene più, o che arriva più tardi (`late_change` sul server).
+bool lateChangeOpen(DateTime day, DateTime now) {
+  final clock = italianClock(now);
+  return italianDay(now) == dayOnly(day) &&
+      !answersOpen(day, now) &&
+      clock.hour * 60 + clock.minute <= 23 * 60 + 30;
+}
+
 /// Presenza di un giocatore per una serata (tabella `attendance`).
 class AttendanceEntry {
   const AttendanceEntry({
@@ -42,6 +61,7 @@ class AttendanceEntry {
     this.note,
     this.auto = false,
     this.setBy,
+    this.updatedAt,
   });
 
   final String playerId;
@@ -60,7 +80,12 @@ class AttendanceEntry {
   /// Chi ha scritto la risposta per conto del giocatore (il Direttivo), se non lui stesso.
   final String? setBy;
 
+  /// Quando l'ha scritta il server (null nella demo).
+  final DateTime? updatedAt;
+
   bool get isPresent => status != AttendanceStatus.assente;
+
+  AnswerKey get key => (playerId, date);
 
   factory AttendanceEntry.fromMap(Map<String, dynamic> m) => AttendanceEntry(
     playerId: m['player_id'] as String,
@@ -72,6 +97,7 @@ class AttendanceEntry {
     note: m['note'] as String?,
     auto: (m['auto'] as bool?) ?? false,
     setBy: m['set_by'] as String?,
+    updatedAt: DateTime.tryParse((m['updated_at'] as String?) ?? ''),
   );
 
   Map<String, dynamic> toMap() => {
@@ -82,6 +108,63 @@ class AttendanceEntry {
     'note': note,
     'updated_at': DateTime.now().toUtc().toIso8601String(),
   };
+}
+
+/// Una risposta in parole: "In ritardo, arrivo alle 22:00 · Lavoro".
+String describeAttendance(AttendanceEntry e) =>
+    switch (e.status) {
+      AttendanceStatus.presente => 'Presente',
+      AttendanceStatus.ritardo => 'In ritardo, arrivo alle ${e.arrivalTime}',
+      AttendanceStatus.assente =>
+        e.auto ? 'Assente, non ha risposto' : 'Assente',
+    } +
+    (e.note == null || e.note!.isEmpty ? '' : ' · ${e.note}');
+
+/// Il dettaglio di una risposta in un elenco che ne dice già lo stato: orario e motivo
+/// del ritardo, motivo dell'assenza o "non ha risposto".
+String? attendanceDetail(AttendanceEntry e) {
+  final note = e.note == null || e.note!.isEmpty ? null : e.note;
+  return switch (e.status) {
+    AttendanceStatus.presente => note,
+    AttendanceStatus.ritardo =>
+      'Arrivo alle ${e.arrivalTime}${note == null ? '' : ' · $note'}',
+    AttendanceStatus.assente => e.auto ? 'Non ha risposto' : note,
+  };
+}
+
+/// Un giocatore e un giorno: c'è al massimo una risposta.
+typedef AnswerKey = (String playerId, DateTime day);
+
+/// Una risposta scritta da questo telefono, come l'ha restituita il server; [removed] se è
+/// stata tolta.
+typedef WrittenAnswer = ({AttendanceEntry entry, bool removed});
+
+/// Le risposte arrivate dal server ([rows]) con sopra quelle appena scritte da questo telefono
+/// ([written]), che valgono finché dal server non arriva la stessa riga o una più nuova. Per
+/// ogni giocatore e giorno resta solo l'ultima: chi toglie la risposta e la ridà ha una riga
+/// nuova, e quella vecchia resta in memoria (le eliminazioni non arrivano in tempo reale).
+List<AttendanceEntry> mergeAnswers(
+  Iterable<AttendanceEntry> rows,
+  Map<AnswerKey, WrittenAnswer> written,
+) {
+  final never = DateTime.utc(2000);
+  bool older(AttendanceEntry a, AttendanceEntry b) =>
+      (a.updatedAt ?? never).isBefore(b.updatedAt ?? never);
+  final last = <AnswerKey, AttendanceEntry>{};
+  for (final e in rows) {
+    final other = last[e.key];
+    if (other == null || !older(e, other)) last[e.key] = e;
+  }
+  written.forEach((key, mine) {
+    final other = last[key];
+    if (other != null && older(mine.entry, other)) return;
+    if (mine.removed) {
+      last.remove(key);
+    } else {
+      last[key] = mine.entry;
+    }
+  });
+  return last.values.toList();
 }
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
