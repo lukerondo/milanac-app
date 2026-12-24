@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import sys
 import urllib.error
 import urllib.request
@@ -40,6 +41,16 @@ def query(ref: str, token: str, sql: str) -> list:
         if e.code == 401:
             raise SystemExit("Token non valido o scaduto (SUPABASE_ACCESS_TOKEN).") from None
         raise SystemExit(f"Errore {e.code} da Supabase: {detail}") from None
+
+
+def letterale(valore: str) -> str:
+    """Stringa SQL tra dollari con un'etichetta casuale (nessun carattere da proteggere)."""
+    if "\x00" in valore:
+        raise SystemExit("Valore non valido")
+    while True:
+        tag = f"$v{secrets.token_hex(6)}$"
+        if tag not in valore:
+            return f"{tag}{valore}{tag}"
 
 
 def main() -> int:

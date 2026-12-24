@@ -605,6 +605,10 @@ aggiunto a `messages_from_people`**) e al massimo 30 al minuto. I limiti di ritm
 Ogni migrazione è provata in CI su un PostgreSQL vuoto (`tools/db/test/`: parti di Supabase
 simulate + controlli su RLS e trigger) prima di essere applicata al database vero.
 
+**Copia di sicurezza** (`backup.yml`, ogni domenica e prima di un azzeramento): tutte le tabelle, in
+un file sempre cifrato con il secret `BACKUP_PASSWORD`. Le tabelle nuove entrano da sole. Si torna
+indietro con `ripristino.yml`. Come si usano: `docs/SETUP_SUPABASE.md`, "Copia dei dati".
+
 ## 6. Notizie – raccolta automatica
 
 Script (Dart o Python) eseguito da **GitHub Actions ogni 3 ore**:

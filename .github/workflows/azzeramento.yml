@@ -5,8 +5,9 @@ name: Azzeramento
 # e poi i loro file nello Storage (svuota_storage.py).
 # La prima volta lancialo in prova (dry_run, predefinito): conta righe e file che sparirebbero
 # senza cancellare nulla. I log sono pubblici: si stampano solo nomi di tabelle e numeri.
-# Secret: MILANACAPP (token personale sbp_...), SUPABASE_SECRET_KEY (sb_secret_...);
-# facoltativo NUOVA_PASSWORD_DIRETTIVO (nuova password del Direttivo, almeno 8 caratteri).
+# Secret: MILANACAPP (token personale sbp_...), SUPABASE_SECRET_KEY (sb_secret_...), BACKUP_PASSWORD
+# (vedi backup.yml); facoltativo NUOVA_PASSWORD_DIRETTIVO (nuova password del Direttivo, almeno 8
+# caratteri).
 on:
   workflow_dispatch:
     inputs:
@@ -50,8 +51,18 @@ jobs:
           cd / && sudo -u postgres psql -qc "alter user postgres password 'postgres'"
       - run: tools/db/azzeramento/prova_locale.sh
 
-  azzera:
+  # Poi una copia cifrata di tutti i dati (90 giorni negli Artifacts), anche per la prova: se manca il
+  # secret BACKUP_PASSWORD ci si ferma qui e non si cancella niente. Si torna indietro con "Ripristino".
+  copia:
     needs: prova
+    uses: ./.github/workflows/backup.yml
+    permissions:
+      contents: read
+      actions: write
+    secrets: inherit
+
+  azzera:
+    needs: copia
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
