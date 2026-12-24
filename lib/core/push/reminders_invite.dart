@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/presenze/attendance.dart';
 import '../../features/presenze/attendance_repository.dart';
 import '../auth/providers.dart';
+import '../clock.dart';
+import '../italian_time.dart';
 import '../router.dart';
 import '../theme.dart';
 import 'local_reminders.dart';
@@ -24,28 +26,32 @@ final remindersInviteProvider = Provider<void>((ref) {
   ref.onDispose(() => timer?.cancel());
 
   // Il primo elenco dopo l'accesso sono le risposte di prima, non una appena data.
-  String? seenBy;
-  ref.listen(attendanceProvider, fireImmediately: true, (before, now) {
+  (String?, List<AttendanceEntry>)? seen;
+  ref.listen(attendanceProvider, fireImmediately: true, (_, now) {
     final me = ref.read(currentUserIdProvider);
     final entries = now.value;
     if (entries == null) return;
-    final first = seenBy != me;
-    seenBy = me;
-    if (me == null || first) return;
-    if (!_answered(me, before?.value ?? const [], entries)) return;
+    final before = seen;
+    seen = (me, entries);
+    if (me == null || before == null || before.$1 != me) return;
+    final today = italianDay(ref.read(clockProvider)());
+    if (!_answered(me, today, before.$2, entries)) return;
     timer?.cancel();
     timer = Timer(inviteDelay, () => unawaited(_propose(ref)));
   });
 });
 
-/// Tra [before] e [now] c'è una risposta nuova di [me], data da lui.
+/// Tra [before] e [now] c'è una risposta nuova di [me], data da lui, per stasera o per un
+/// giorno che viene (quelle passate possono solo essere arrivate più tardi).
 bool _answered(
   String me,
+  DateTime today,
   List<AttendanceEntry> before,
   List<AttendanceEntry> now,
 ) => now.any(
   (e) =>
       e.playerId == me &&
+      !e.date.isBefore(today) &&
       !e.auto &&
       (e.setBy == null || e.setBy == me) &&
       !before.any(

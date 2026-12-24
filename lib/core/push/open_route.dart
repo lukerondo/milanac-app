@@ -46,8 +46,8 @@ Future<void> openFromNotification(GoRouter router, String route) async {
 
   if (!await clear()) return;
   router.go(route);
-  // Nella scheda appena aperta può essere rimasto un foglio di prima.
-  await WidgetsBinding.instance.endOfFrame;
+  // Nella scheda che si apre può essere rimasto un foglio di prima. Si chiude subito, prima
+  // che la pagina si disegni: quello che apre lei (la stanza vocale) deve restare.
   await clear();
 }
 

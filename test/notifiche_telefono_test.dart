@@ -125,50 +125,55 @@ void main() {
 
   final invite = find.text('TI AVVISIAMO PRIMA DELLE 18:30');
 
-  testWidgets(
-    'il permesso si propone dopo la prima risposta, non all\'avvio; dal sì i '
-    'promemoria sono programmati',
-    (tester) async {
-      final phone = _FakePhone();
-      final container = await startApp(tester, phone);
-      await tester.pump(const Duration(seconds: 5));
-      expect(invite, findsNothing);
-      expect(phone.asked, 0);
-      expect(phone.scheduled, isEmpty);
+  testWidgets('il permesso si propone dopo la prima risposta, non all\'avvio; dal sì i '
+      'promemoria sono programmati', (tester) async {
+    final phone = _FakePhone();
+    final container = await startApp(tester, phone);
+    await tester.pump(const Duration(seconds: 5));
+    expect(invite, findsNothing);
+    expect(phone.asked, 0);
+    expect(phone.scheduled, isEmpty);
 
-      // La risposta di un altro (la scrive il Direttivo) non c'entra.
-      await answer(container, tester, playerId: 'p3');
-      expect(invite, findsNothing);
+    // Un elenco riletto e una serata passata non sono una risposta appena data.
+    await answer(container, tester, day: 6);
+    container.invalidate(attendanceProvider);
+    await tester.pumpAndSettle();
+    await tester.pump(inviteDelay);
+    await tester.pumpAndSettle();
+    expect(invite, findsNothing);
 
-      await answer(container, tester);
-      expect(invite, findsOneWidget);
-      expect(phone.asked, 0, reason: 'prima si spiega, poi si chiede');
-      await tester.tap(find.text('Attiva i promemoria'));
-      await tester.pumpAndSettle();
-      expect(phone.asked, 1);
-      expect(invite, findsNothing);
-      expect(find.text(PhoneNotifications.onMessage), findsOneWidget);
-      expect(
-        container.read(phoneNotificationsProvider),
-        PhoneNotificationStatus.on,
-      );
-      expect(
-        phone.scheduled.values.where((r) => r.route == '/presenze'),
-        isNotEmpty,
-      );
-      // Stasera ha risposto: niente promemoria per stasera.
-      expect(
-        phone.scheduled.values.where(
-          (r) => r.route == '/presenze' && r.at.day == 7,
-        ),
-        isEmpty,
-      );
+    // La risposta di un altro (la scrive il Direttivo) non c'entra.
+    await answer(container, tester, playerId: 'p3');
+    expect(invite, findsNothing);
 
-      // Non si propone più.
-      await answer(container, tester, status: AttendanceStatus.assente);
-      expect(invite, findsNothing);
-    },
-  );
+    await answer(container, tester);
+    expect(invite, findsOneWidget);
+    expect(phone.asked, 0, reason: 'prima si spiega, poi si chiede');
+    await tester.tap(find.text('Attiva i promemoria'));
+    await tester.pumpAndSettle();
+    expect(phone.asked, 1);
+    expect(invite, findsNothing);
+    expect(find.text(PhoneNotifications.onMessage), findsOneWidget);
+    expect(
+      container.read(phoneNotificationsProvider),
+      PhoneNotificationStatus.on,
+    );
+    expect(
+      phone.scheduled.values.where((r) => r.route == '/presenze'),
+      isNotEmpty,
+    );
+    // Stasera ha risposto: niente promemoria per stasera.
+    expect(
+      phone.scheduled.values.where(
+        (r) => r.route == '/presenze' && r.at.day == 7,
+      ),
+      isEmpty,
+    );
+
+    // Non si propone più.
+    await answer(container, tester, status: AttendanceStatus.assente);
+    expect(invite, findsNothing);
+  });
 
   testWidgets('"Non ora": si ripropone una volta sola, dopo una settimana', (
     tester,

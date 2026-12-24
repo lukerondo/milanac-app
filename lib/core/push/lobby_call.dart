@@ -26,6 +26,8 @@ String lobbyCallText(ClubEvent e) {
 SnackBar lobbyCalledBar(ClubEvent e) => SnackBar(
   persist: false,
   duration: const Duration(seconds: 10),
+  // Sulla stessa riga dove ci sta, sotto sui telefoni stretti.
+  actionOverflowThreshold: .5,
   content: const Text('Squadra chiamata in lobby.'),
   action: SnackBarAction(
     label: 'Manda nel gruppo',

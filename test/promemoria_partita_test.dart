@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -11,9 +12,11 @@ import 'package:milanac/core/errors.dart';
 import 'package:milanac/core/italian_time.dart';
 import 'package:milanac/core/push/alerts.dart';
 import 'package:milanac/core/push/lobby_call.dart';
+import 'package:milanac/core/push/push_service.dart';
 import 'package:milanac/core/teams.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
+import 'package:milanac/features/chat/chat_repository.dart';
 import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/presenze/attendance_repository.dart';
 
@@ -127,11 +130,20 @@ void main() {
         container.read(eventsRepositoryProvider) as DemoEventsRepository;
     expect(repo.lobbyCalls.values.single, hasLength(1));
     // Chi ha l'app chiusa si raggiunge dal gruppo, con il messaggio già pronto.
-    expect(find.text('Manda nel gruppo'), findsOneWidget);
+    final shared = <String>[];
+    const share = MethodChannel('dev.fluttercommunity.plus/share');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(share, (call) async {
+      shared.add((call.arguments as Map)['text'] as String);
+      return 'dev.fluttercommunity.plus/share/success';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(share, null));
+    await tester.tap(find.text('Manda nel gruppo'));
+    await tester.pumpAndSettle();
+    expect(shared.single, startsWith('Tutti in lobby!\nContro '));
+    expect(shared.single, contains(', ore 21:30.'));
 
     // Subito dopo: la chiamata non riparte.
-    await tester.pump(const Duration(seconds: 11));
-    await tester.pumpAndSettle();
     expect(find.text('Manda nel gruppo'), findsNothing);
     await tester.tap(find.text('Chiama'));
     await tester.pumpAndSettle();
@@ -175,6 +187,45 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'la chiamata scritta in chat avvisa con l\'app aperta, ma non due volte '
+    'dove arriva anche la notifica del server',
+    (tester) async {
+      addTearDown(() => messengerKey.currentState?.clearSnackBars());
+      for (final (alerts, seen) in [
+        (Alerts.none, findsOneWidget),
+        (Alerts.phone, findsOneWidget),
+        (Alerts.server, findsNothing),
+      ]) {
+        final chat = DemoChatRepository();
+        await startAppAt(
+          tester,
+          todayInItalyAt(21, 5),
+          overrides: [
+            alertsProvider.overrideWithValue(alerts),
+            chatRepositoryProvider.overrideWithValue(chat),
+          ],
+        );
+        chat.receive(
+          ChatMessage(
+            id: 'chiamata-${alerts.name}',
+            channelId: 'c-main',
+            authorId: 'p2',
+            isSystem: true,
+            body: 'Tutti in lobby! Coppa vs Lupi, ore 21:30 (${alerts.name})',
+            meta: const {'type': 'lobby_call'},
+            createdAt: DateTime.now(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), seen, reason: alerts.name);
+        messengerKey.currentState!.clearSnackBars();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 
   test('il messaggio per il gruppo: avversario, ora e codice del party', () {
     ClubEvent match(String title, {String? code}) => ClubEvent(

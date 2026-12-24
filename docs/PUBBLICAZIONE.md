@@ -11,7 +11,9 @@ Nome: **MILANAC** · Versione: in `pubspec.yaml` (`version: 1.0.0+1`)
 2. **Aggiungi app → Android**: package `com.milanacproclub.milanac` → scarica `google-services.json`
    (non va messo nel repository: ci servono solo alcuni valori, vedi punto 4).
 3. **Aggiungi app → iOS**: bundle ID `com.milanacproclub.milanac` → scarica `GoogleService-Info.plist`.
-4. Copia i valori in `env/prod.json` (sono configurazioni pubbliche, possono stare nel repository):
+4. Copia i valori in `env/prod.json` (sono configurazioni pubbliche, possono stare nel repository).
+   **Per ultimi, dopo i punti 5, 6 e 7**: con questi valori i telefoni si iscrivono al server e
+   spengono i promemoria programmati da loro, quindi il server deve essere già pronto a mandarli.
 
    | Chiave in `env/prod.json` | Dove si trova |
    |---|---|

@@ -9,6 +9,7 @@ import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/partite/partite_page.dart';
 import 'package:milanac/features/presenze/presenze_page.dart';
 import 'package:milanac/features/regolamento/rules_repository.dart';
+import 'package:milanac/features/voce/voice_room_sheet.dart';
 import 'package:milanac/main.dart';
 import 'package:milanac/shared/editor_sheet.dart';
 
@@ -214,6 +215,17 @@ void main() {
       await tapNotification(tester, '/presenze?giorno=2027-01-08');
       expect(find.text('Foglio delle presenze'), findsNothing);
       expect(shown(container), '/presenze?giorno=2027-01-08');
+    });
+
+    testWidgets('quello che la pagina apre da sola resta aperto: la stanza vocale '
+        'della notifica "stanza aperta"', (tester) async {
+      final container = await startApp(tester);
+      // Con i canali già letti (chat vista prima) si apre nel primo fotogramma.
+      await go(container, tester, '/chat');
+      await go(container, tester, '/');
+      await tapNotification(tester, '/chat/main?stanza=1');
+      expect(shown(container), '/chat/main?stanza=1');
+      expect(find.byType(VoiceRoomPage), findsOneWidget);
     });
 
     testWidgets(
