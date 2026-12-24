@@ -18,6 +18,7 @@ import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../carte/special_cards_repository.dart';
 import '../formazione/formazione_page.dart' show formationPath;
+import '../formazione/lineup_news.dart' show HomeLineup;
 import '../news/news_item.dart';
 import '../news/news_page.dart';
 import '../news/news_repository.dart';
@@ -49,7 +50,7 @@ class HomePage extends StatelessWidget {
     // errore il lettore di schermo quando esce per metà dalla vista (Flutter 3.47).
     children: const [
       // Lo stadio arriva ai bordi; la card della serata sta sul prato.
-      HomeHero(child: TonightCard()),
+      HomeHero(child: HomeLineup(child: TonightCard())),
       UpdateCard(padding: EdgeInsets.fromLTRB(16, 16, 16, 0)),
       Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 0),

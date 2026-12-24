@@ -67,7 +67,7 @@ class _CountingFormations extends DemoFormationRepository {
 
 /// Dalla Sala Direttivo all'editor delle formazioni (su uno schermo alto).
 Future<void> openFormationEditor(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(1080, 4800);
+  tester.view.physicalSize = const Size(1080, 5400);
   await tester.pumpAndSettle();
   await goToSection(tester, 'Sala Direttivo');
   await tester.tap(find.text('Formazioni da pubblicare'));
@@ -189,6 +189,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('1 Neri'), -200);
 
     // Libera il portiere: Neri finisce in panchina e il suo posto passa all'IA.
+    await tester.ensureVisible(find.text('1 Neri'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('1 Neri'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Libera la posizione'));
@@ -595,11 +597,7 @@ void main() {
 
     // E trascinando in giù il campo.
     await publishElsewhere('5-3-2');
-    await tester.fling(
-      find.textContaining('giocatori in campo'),
-      const Offset(0, 400),
-      1000,
-    );
+    await tester.fling(find.text('9 Rossi'), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
     expect(find.text('5-3-2'), findsOneWidget);
   });

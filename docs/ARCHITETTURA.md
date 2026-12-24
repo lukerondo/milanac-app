@@ -213,6 +213,20 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    (numero e nome); chi esce dal campo perde i suoi ruoli, che tornano "da scegliere",
    quindi non si pubblica mai un battitore in panchina. I giocatori vedono i ruoli
    assegnati sotto la formazione pubblicata.
+   In cima una striscia risponde a "gioco io?" (`lineup_news.dart`): "Sei titolare · CDC" con
+   la propria carta, evidenziata anche in campo con "TU", oppure "Stasera non sei tra i
+   titolari"; da quando la formazione esce la stessa striscia è nella Home, sopra la serata.
+   Toccando un giocatore, in campo o in panchina, si apre la sua carta. Vale solo la
+   formazione pubblicata **oggi**: una di prima è in grigio, senza panchina, sotto "Quella di
+   stasera non è ancora uscita" e "Ultima: 24 dicembre" (o "Stasera non si gioca", senza
+   serata o con il club in pausa).
+   Nell'editor, se la squadra stasera gioca, si vede **chi c'è** (`team_tonight.dart`): nel
+   foglio "Chi gioca" prima chi c'è (in ritardo con l'ora), poi chi non ha risposto (anche se
+   alle 18:30 è diventato assente da solo) e gli assenti; sulle carte in campo bordo ed
+   etichetta del loro stato; sotto il campo i conteggi, che aprono le presenze di stasera.
+   Prima di pubblicare l'app dice i nomi dei titolari assenti o senza risposta. Le modifiche
+   non ancora lette dal server restano sul telefono (una bozza per squadra) finché una
+   lettura riuscita non le sostituisce.
 6. **Calendario** – vista mensile + lista; tipi evento: *Partita torneo*, *Amichevole*,
    *Allenamento*, *Riunione*, *Altro*. Solo il Direttivo crea eventi (notifica alla squadra
    o a tutti). Ogni giorno compare l'allenamento automatico delle 21:30 per la squadra che
@@ -250,9 +264,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
 11. **Riquadro Presenze in Home** – la serata di oggi con la risposta rapida (vedi Home).
 12. **Formazione pubblicata** – una formazione per squadra; resta in bozza finché il Direttivo non
     la pubblica, poi ogni giocatore della squadra riceve la notifica personale (titolare con
-    ruolo o panchina; a chi batte anche "batti rigori e punizioni", se c'è posto),
-    l'annuncio compare in *Comunicazioni* (con la riga "Palle inattive: rigori Rossi ·
-    punizioni Bianchi · angoli sx Verdi, dx Neri") e chiunque può scaricare il **PDF con le
+    ruolo o no; a chi batte anche "batti rigori e punizioni", se c'è posto; niente a chi non
+    gioca ed è assente), l'annuncio compare in *Comunicazioni* (con la riga "Palle inattive:
+    rigori Rossi · punizioni Bianchi · angoli sx Verdi, dx Neri"; gli assenti non sono in
+    panchina) e chiunque può scaricare il **PDF con le
     mini carte** (campo, foto, nome, ruolo, overall, panchina, palle inattive). Per altre
     sezioni (gli schemi da palla inattiva della lavagna) `publishedSetPiecesProvider(squadra)`
     dà i battitori dell'ultima formazione pubblicata: `Map<SetPiece, String>` (ruolo → id del
@@ -501,7 +516,7 @@ poll_votes    message_id(→ messages), user_id(→ profiles), options smallint[
 
 Funzioni e trigger: `notify_push` (chiama la funzione Edge `notify` tramite pg_net),
 pubblicazione formazione → notifica + annuncio in *Comunicazioni* (con la riga dei battitori,
-`set_pieces_line`), nuovo messaggio → notifica,
+`set_pieces_line`; titolari da `published_players`, non dalla bozza), nuovo messaggio → notifica,
 nuovo evento → notifica, `chat_overview()` (non letti + ultimo messaggio per canale),
 risultato inserito → notifica alla squadra, `complete_registration()` / `accept_rules()` /
 `publish_rules()` / `set_direttivo_password()` (registrazione e regolamento), `player_stats()`

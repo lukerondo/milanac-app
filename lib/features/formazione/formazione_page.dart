@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -23,15 +24,22 @@ import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../carta/card_colors.dart';
 import '../carta/card_stats.dart';
+import '../carta/carta_page.dart' show openPlayerCard;
 import '../carta/mini_card.dart' show CardPortrait;
 import '../carte/special_cards_repository.dart';
+import '../direttivo/direttivo_page.dart' show TonightAttendancePage;
+import '../presenze/attendance.dart';
+import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
+import '../presenze/presenze_page.dart' show attendanceDetail;
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 import 'formation_pdf.dart';
 import 'formation_repository.dart';
+import 'lineup_news.dart';
 import 'modules.dart';
 import 'perspective_pitch.dart';
+import 'team_tonight.dart';
 
 /// La squadra chiesta dalla rotta della formazione (`/formazione?squadra=futuro`, i valori
 /// sono i nomi di [Team]); null = nessuna, si mostra quella del giocatore.
@@ -236,8 +244,10 @@ class FormationBoard extends ConsumerStatefulWidget {
 }
 
 class _FormationBoardState extends ConsumerState<FormationBoard> {
-  /// Copia locale modificata dal Direttivo (null = usa quella salvata).
-  Formation? _draft;
+  /// Le modifiche del Direttivo, per squadra. Lasciano il posto solo a una lettura nuova
+  /// arrivata dal server (vedi [_received]): prima bastava tornare sull'app senza rete e si
+  /// ripartiva da una formazione vecchia, cancellando quella appena salvata.
+  final _drafts = <Team, Formation>{};
 
   /// La squadra mostrata: la stessa nella sezione e nell'editor aperto da lì.
   NotifierProvider<FormationTeam, Team> get _teamProvider =>
@@ -257,7 +267,6 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
   /// riesce, e il suo id serve alle modifiche fatte mentre la formazione nasceva.
   final _lastSaved = <Team, Formation>{};
 
-  late final AppLifecycleListener _lifecycle;
   Timer? _refresh;
 
   @override
@@ -265,9 +274,12 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
     super.initState();
     // La formazione la pubblica il Direttivo da un altro telefono: si rilegge da sola quando
     // l'app torna in primo piano (vedi formationProvider) e, per chi la guarda, ogni minuto.
-    _lifecycle = AppLifecycleListener(onResume: _dropDraft);
     if (!widget.editable) {
       _refresh = Timer.periodic(const Duration(minutes: 1), (_) => _reload());
+    }
+    // E a ogni apertura: la Home la tiene già in memoria, magari quella di prima.
+    if (ref.exists(formationProvider(_team))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
     }
   }
 
@@ -287,44 +299,52 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
 
   @override
   void dispose() {
-    _lifecycle.dispose();
     _refresh?.cancel();
     super.dispose();
   }
 
-  /// Senza salvataggi in corso la bozza locale lascia il posto a quella del server.
-  void _dropDraft() {
-    if (_draft != null && _pendingSaves == 0 && !_publishing) {
-      setState(() => _draft = null);
-    }
-  }
-
   void _reload() {
-    if (!mounted) return;
-    _dropDraft();
-    ref.invalidate(formationProvider);
+    if (mounted) ref.invalidate(formationProvider);
   }
 
-  /// Mostra subito la modifica e la salva. I salvataggi vanno uno alla volta, nell'ordine
-  /// delle modifiche: ognuno salva la formazione intera, quindi vince l'ultima.
-  Future<void> _update(Formation f) {
+  /// Una lettura nuova dal server: senza salvataggi in corso la versione buona è la sua.
+  void _received(Team team, AsyncValue<Formation> read) {
+    final f = read.value;
+    if (f == null || read.isLoading || read.hasError) return;
+    if (_pendingSaves > 0 || _publishing) return;
+    _lastSaved[team] = f;
+    _drafts.remove(team);
+  }
+
+  /// Mostra subito la modifica e la salva. [change] parte dall'ultima versione, anche se è
+  /// arrivata mentre era aperto un foglio di scelta. I salvataggi vanno uno alla volta,
+  /// nell'ordine delle modifiche: ognuno salva la formazione intera, quindi vince l'ultima.
+  Future<void> _update(Team team, Formation Function(Formation f) change) {
+    final from = _drafts[team] ?? ref.read(formationProvider(team)).value;
+    if (from == null) return Future.value();
+    final f = change(from);
     final repository = ref.read(formationRepositoryProvider);
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
-      _draft = f;
+      _drafts[team] = f;
       _pendingSaves++;
     });
     return _saves = _saves.then((_) async {
       try {
-        final id = f.id.isNotEmpty ? f.id : _lastSaved[f.team]?.id ?? '';
+        final id = f.id.isNotEmpty ? f.id : _lastSaved[team]?.id ?? '';
         final saved = await repository.save(f.copyWith(id: id));
-        _lastSaved[f.team] = saved;
-        if (mounted && identical(_draft, f)) setState(() => _draft = saved);
+        _lastSaved[team] = saved;
+        if (mounted && identical(_drafts[team], f)) {
+          setState(() => _drafts[team] = saved);
+        }
       } catch (e) {
-        // Si torna all'ultima salvata (null = quella letta dal server).
-        if (mounted && identical(_draft, f)) {
-          setState(() => _draft = _lastSaved[f.team]);
+        // Si torna all'ultima salvata (se non c'è, a quella letta dal server).
+        if (mounted && identical(_drafts[team], f)) {
+          setState(() {
+            _drafts.remove(team);
+            if (_lastSaved[team] case final last?) _drafts[team] = last;
+          });
         }
         messenger.showSnackBar(
           SnackBar(
@@ -339,7 +359,16 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
     });
   }
 
-  Future<void> _publish(Team team) async {
+  /// Pubblica [f], quella che il Direttivo ha davanti (già salvata: con un salvataggio in
+  /// corso il pulsante è spento), anche se intanto ne arriva un'altra. Prima dice quali
+  /// titolari stasera non ci sono.
+  Future<void> _publish(Formation f, Map<String, Member> members) async {
+    final tonight = ref.read(teamTonightProvider(f.team));
+    final starters = tonight.split([
+      for (final id in f.players.values) ?members[id],
+    ]);
+    final absent = starters?.absent ?? const <Member>[];
+    final silent = starters?.silent ?? const <Member>[];
     final repository = ref.read(formationRepositoryProvider);
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
@@ -347,9 +376,21 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Pubblicare la formazione?'),
-        content: Text(
-          'Ogni giocatore di ${team.label} riceverà una notifica: '
-          'titolare (con il suo ruolo) o panchina.',
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (absent.isNotEmpty)
+              _StartersWarning(absent, AttendanceStatus.assente),
+            if (silent.isNotEmpty) _StartersWarning(silent, null),
+            Text(
+              tonight.plays == false
+                  ? 'Stasera ${f.team.label} non gioca. La formazione vale solo '
+                        "per oggi: per un'altra serata pubblicala quel giorno."
+                  : '${f.team.label} la trova subito nella Home, in Formazione '
+                        'e in Comunicazioni.',
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -358,7 +399,11 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('Pubblica'),
+            // Su una riga sola anche con lo schermo piccolo e le scritte grandi.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(absent.isEmpty ? 'Pubblica' : 'Pubblica lo stesso'),
+            ),
           ),
         ],
       ),
@@ -366,24 +411,15 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
     if (ok != true || !mounted) return;
     setState(() => _publishing = true);
     try {
-      // Si pubblica quello che è davvero salvato: prima finiscono i salvataggi in corso
-      // (le notifiche leggono i posti dal database).
-      await _saves;
-      final draft = _draft;
-      final f = draft != null && draft.team == team
-          ? draft
-          : _lastSaved[team] ??
-                (mounted ? ref.read(formationProvider(team)).value : null);
-      if (f == null) return;
       final published = await repository.publish(f);
       Haptics.heavy();
-      _lastSaved[team] = published;
-      if (mounted && _team == team) setState(() => _draft = published);
+      _lastSaved[f.team] = published;
+      _drafts[f.team] = published;
       container.invalidate(formationProvider);
       messenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Formazione pubblicata: notifiche inviate ai giocatori.',
+            'Formazione pubblicata: ${f.team.label} la legge in Comunicazioni.',
           ),
         ),
       );
@@ -401,7 +437,6 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
   /// Trascinando in giù si rilegge la formazione (senza rete la pagina lo segnala
   /// e continua a riprovare da sola).
   Future<void> _pullToRefresh() async {
-    _dropDraft();
     try {
       await ref
           .refresh(formationProvider(_team).future)
@@ -417,10 +452,15 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
     final saved = ref.watch(formationProvider(team));
     final rosa = ref.watch(rosaProvider);
     final now = ref.watch(clockProvider)();
-    final today = italianDay(now);
+    final tonight = ref.watch(teamTonightProvider(team));
+    final me = ref.watch(currentUserIdProvider);
     final events = ref.watch(eventsProvider).value ?? const <ClubEvent>[];
-    final draft = _draft;
-    final shown = draft != null && draft.team == team ? draft : saved.value;
+    if (canEdit) {
+      // Tutte e due: tornando su una squadra modificata prima si riparte da quella giusta.
+      for (final t in Team.values) {
+        ref.listen(formationProvider(t), (_, read) => _received(t, read));
+      }
+    }
 
     void retry() {
       ref.invalidate(formationProvider(team));
@@ -431,13 +471,10 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
       children: [
         _Band(
           team: team,
-          onTeam: (t) {
-            setState(() => _draft = null);
-            ref.read(_teamProvider.notifier).select(t);
-          },
+          onTeam: (t) => ref.read(_teamProvider.notifier).select(t),
           status: _StatusRow(
-            formation: shown,
-            today: today,
+            formation: _drafts[team] ?? saved.value,
+            today: tonight.today,
             forPlayers: !canEdit,
             nextMatch: _nextMatchLabel(events, team, now),
           ),
@@ -454,7 +491,9 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                 data: (all) => _board(
                   canEdit: canEdit,
                   isDirettivo: isDirettivo,
-                  savedFormation: savedFormation,
+                  current: _drafts[team] ?? savedFormation,
+                  tonight: tonight,
+                  me: me,
                   all: all,
                 ),
               ),
@@ -468,21 +507,23 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
   Widget _board({
     required bool canEdit,
     required bool isDirettivo,
-    required Formation savedFormation,
+    required Formation current,
+    required TeamTonight tonight,
+    required String? me,
     required List<Member> all,
   }) {
     final p = context.pal;
-    final draft = _draft;
-    final current = draft != null && draft.team == _team
-        ? draft
-        : savedFormation;
+    final team = current.team;
     // I giocatori vedono la versione pubblicata, il Direttivo (nell'editor) la bozza.
     final formation = canEdit ? current : current.publishedView;
+    // Quella di un'altra sera non deve sembrare quella di stasera: in grigio, senza
+    // panchina né battitori.
+    final old = !canEdit && !current.isPublishedOn(tonight.today);
     // Tutti i membri (per mostrare chi è già schierato) e quelli della squadra (per le scelte).
     final allMembers = _activeMembers(all);
     final members = {
       for (final m in allMembers.values)
-        if (m.teams.contains(_team)) m.id: m,
+        if (m.teams.contains(team)) m.id: m,
     };
     final bench = _benchOf(formation, allMembers.values);
     final onField = [
@@ -491,6 +532,20 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
     ].length;
 
     void sharePdf() => _sharePdf(context, ref, formation, all);
+    void edit() => openFormationEditor(context, team: widget.team);
+
+    Future<void> pick(int i, SlotPosition slot, Member? current) async {
+      final choice = await _pickPlayer(
+        context,
+        slot: slot,
+        current: current,
+        members: members.values.toList(),
+        formation: formation,
+        tonight: tonight,
+      );
+      if (choice == null || !mounted) return;
+      await _update(team, (f) => f.assign(i, choice.isEmpty ? null : choice));
+    }
 
     final buttonText = const TextStyle(
       fontFamily: bodyFont,
@@ -515,16 +570,15 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'La formazione di ${_team.label} non è ancora stata pubblicata.\n'
-                  'Arriverà una notifica quando il Direttivo la pubblica.',
+                  'La formazione di ${team.label} non è ancora stata pubblicata.\n'
+                  'Appena esce la trovi qui, nella Home e in Comunicazioni.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: p.textSecondary, fontSize: 15),
                 ),
                 if (isDirettivo) ...[
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: () =>
-                        openFormationEditor(context, team: widget.team),
+                    onPressed: edit,
                     child: const Text('Prepara la formazione'),
                   ),
                 ],
@@ -545,80 +599,97 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                     selected: formation.module == module,
                     onTap: () {
                       if (formation.module != module) {
-                        _update(formation.copyWith(module: module));
+                        _update(team, (f) => f.copyWith(module: module));
                       }
                     },
                   ),
               ],
             ),
             const SizedBox(height: 14),
+          ] else ...[
+            FormationHeadline(
+              formation: formation,
+              onPrepare: isDirettivo ? edit : null,
+            ),
+            if (old) ...[
+              SectionLabel(
+                'Ultima: ${_publishedDay(formation)} · ${formation.module}',
+              ),
+              const SizedBox(height: 8),
+            ],
           ],
-          Semantics(
-            label:
-                'Campo con la formazione ${formation.module}: '
-                '${formationSummary(onField, formation.slots.length - onField)}',
-            child: AspectRatio(
-              aspectRatio: .8,
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final pitch = PitchPerspective(box.biggest);
-                  // Dalle carte lontane alle vicine: quelle davanti coprono le altre.
-                  final order = [
-                    for (final (i, slot) in formation.slots.indexed) (i, slot),
-                  ]..sort((a, b) => a.$2.y.compareTo(b.$2.y));
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      const Positioned.fill(
-                        child: CustomPaint(painter: PerspectivePitchPainter()),
-                      ),
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: CardShadowsPainter([
-                            for (final s in formation.slots) (s.x, s.y),
-                          ]),
-                        ),
-                      ),
-                      // Ogni carta sta in piedi sul suo posto, più piccola in fondo.
-                      for (final (i, slot) in order)
-                        _standing(
-                          pitch,
-                          slot,
-                          _PitchCard(
-                            slot: slot,
-                            member: allMembers[formation.players[i]],
-                            onTap: canEdit
-                                ? () async {
-                                    final choice = await _pickPlayer(
-                                      context,
-                                      slot: slot,
-                                      current: allMembers[formation.players[i]],
-                                      members: members.values.toList(),
-                                      formation: formation,
-                                    );
-                                    if (choice == null) return;
-                                    await _update(
-                                      formation.assign(
-                                        i,
-                                        choice.isEmpty ? null : choice,
-                                      ),
-                                    );
-                                  }
-                                : null,
+          _faded(
+            old,
+            Semantics(
+              label: old
+                  ? 'Formazione del ${_publishedDay(formation)}, '
+                        '${formation.module}'
+                  : 'Campo con la formazione ${formation.module}: '
+                        '${formationSummary(onField, formation.slots.length - onField)}',
+              child: AspectRatio(
+                aspectRatio: .8,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final pitch = PitchPerspective(box.biggest);
+                    // Dalle carte lontane alle vicine: quelle davanti coprono le altre.
+                    final order = [
+                      for (final (i, slot) in formation.slots.indexed)
+                        (i, slot, allMembers[formation.players[i]]),
+                    ]..sort((a, b) => a.$2.y.compareTo(b.$2.y));
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Positioned.fill(
+                          child: CustomPaint(
+                            painter: PerspectivePitchPainter(),
                           ),
                         ),
-                    ],
-                  );
-                },
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: CardShadowsPainter([
+                              for (final s in formation.slots) (s.x, s.y),
+                            ]),
+                          ),
+                        ),
+                        // Ogni carta sta in piedi sul suo posto, più piccola in fondo.
+                        for (final (i, slot, member) in order)
+                          _standing(
+                            pitch,
+                            slot,
+                            _PitchCard(
+                              slot: slot,
+                              member: member,
+                              mine:
+                                  !canEdit &&
+                                  !old &&
+                                  member != null &&
+                                  member.id == me,
+                              presence: canEdit && member != null
+                                  ? _presenceOnPitch(tonight, member.id)
+                                  : null,
+                              onTap: canEdit
+                                  ? () => pick(i, slot, member)
+                                  : member == null
+                                  ? null
+                                  : () => openPlayerCard(context, member.id),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            formationSummary(onField, formation.slots.length - onField),
-            style: TextStyle(color: p.textSecondary, fontSize: 15),
-          ),
-          const SizedBox(height: 12),
+          if (canEdit) _TonightRow(members: members.values, tonight: tonight),
+          if (!old) ...[
+            Text(
+              formationSummary(onField, formation.slots.length - onField),
+              style: TextStyle(color: p.textSecondary, fontSize: 15),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (canEdit) ...[
             Text(
               'Tocca un posto per scegliere il giocatore. Le modifiche restano '
@@ -639,18 +710,19 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                   formation: formation,
                   members: allMembers,
                 );
-                if (choice == null) return;
+                if (choice == null || !mounted) return;
                 await _update(
-                  formation.withSetPiece(role, choice.isEmpty ? null : choice),
+                  team,
+                  (f) => f.withSetPiece(role, choice.isEmpty ? null : choice),
                 );
               },
             ),
             const SizedBox(height: 16),
-            // Si pubblica solo a salvataggio finito: le notifiche leggono i posti salvati.
+            // Si pubblica solo a salvataggio finito.
             FilledButton.icon(
               onPressed: _pendingSaves > 0 || _publishing
                   ? null
-                  : () => _publish(formation.team),
+                  : () => _publish(formation, allMembers),
               icon: _pendingSaves > 0 || _publishing
                   ? const SizedBox.square(
                       dimension: 18,
@@ -662,7 +734,8 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                     ? 'Salvataggio in corso…'
                     : _publishing
                     ? 'Pubblicazione in corso…'
-                    : formation.isPublished && !formation.hasUnpublishedChanges
+                    : formation.isPublishedOn(tonight.today) &&
+                          !formation.hasUnpublishedChanges
                     ? 'Ripubblica e avvisa i giocatori'
                     : 'Pubblica la formazione di stasera',
               ),
@@ -683,13 +756,13 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                     child: const Text('Condividi PDF'),
                   ),
                 ),
-                if (isDirettivo) ...[
+                // Se manca quella di stasera, "Prepara la formazione" è già in cima.
+                if (isDirettivo && !(old && tonight.plays == true)) ...[
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(textStyle: buttonText),
-                      onPressed: () =>
-                          openFormationEditor(context, team: widget.team),
+                      onPressed: edit,
                       child: const Text('Modifica'),
                     ),
                   ),
@@ -698,26 +771,14 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
             ),
           // Ai giocatori solo i ruoli assegnati (nessuna sezione se non ce ne sono).
           if (!canEdit &&
+              !old &&
               SetPiece.values.any(
                 (r) => allMembers.containsKey(formation.setPieces[r]),
               )) ...[
             const SizedBox(height: 22),
             _SetPiecesSection(formation: formation, members: allMembers),
           ],
-          const SizedBox(height: 22),
-          const SectionLabel('Panchina'),
-          const SizedBox(height: 8),
-          if (bench.isEmpty)
-            Text(
-              'Tutti i giocatori sono in campo.',
-              style: TextStyle(color: p.textMuted, fontSize: 15),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [for (final m in bench) _BenchPill(member: m)],
-            ),
+          if (!old) _Bench(members: bench, tonight: tonight, editable: canEdit),
         ],
       ],
     );
@@ -757,6 +818,26 @@ class _Band extends StatelessWidget {
   }
 }
 
+/// "24 dicembre": il giorno italiano in cui [f] è stata pubblicata.
+String _publishedDay(Formation f) =>
+    DateFormat('d MMMM', 'it').format(italianClock(f.publishedAt!));
+
+/// Una formazione vecchia in campo: in bianco e nero e più spenta.
+Widget _faded(bool old, Widget child) => old
+    ? Opacity(
+        opacity: .6,
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.matrix([
+            .2126, .7152, .0722, 0, 0, //
+            .2126, .7152, .0722, 0, 0, //
+            .2126, .7152, .0722, 0, 0, //
+            0, 0, 0, 1, 0, //
+          ]),
+          child: child,
+        ),
+      )
+    : child;
+
 /// Stato della formazione (bozza, pubblicata, modificata), modulo e prossima partita.
 class _StatusRow extends StatelessWidget {
   const _StatusRow({
@@ -772,7 +853,7 @@ class _StatusRow extends StatelessWidget {
   /// Oggi in Italia.
   final DateTime today;
 
-  /// Vista dei giocatori: niente "bozza" o "modificata", solo quando è stata pubblicata.
+  /// Vista dei giocatori: solo quella uscita oggi (di una vecchia dice la pagina).
   final bool forPlayers;
   final String? nextMatch;
 
@@ -780,29 +861,20 @@ class _StatusRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final f = formation;
-    // Giorno della pubblicazione in ora italiana.
-    final published = f?.publishedAt == null
+    final out = f != null && f.isPublishedOn(today);
+    final (String, Color, Color)? state = f == null || forPlayers && !out
         ? null
-        : italianClock(f!.publishedAt!);
-    final (String, Color, Color)? state = f == null
-        ? null
-        : published == null
-        ? forPlayers
-              ? null
-              : ('Bozza, non pubblicata', p.textSecondary, p.surfaceHigh)
-        : f.hasUnpublishedChanges && !forPlayers
-        ? ('Modificata dopo la pubblicazione', p.warning, p.warningBg)
-        : (
-            f.isPublishedOn(today)
-                ? 'Pubblicata oggi'
-                : 'Pubblicata il ${DateFormat('d MMM', 'it').format(published)}',
-            p.success,
-            p.successBg,
-          );
+        : out
+        ? f.hasUnpublishedChanges && !forPlayers
+              ? ('Modificata dopo la pubblicazione', p.warning, p.warningBg)
+              : ('Pubblicata oggi', p.success, p.successBg)
+        : f.isPublished && !f.hasUnpublishedChanges
+        ? ('Ultima: ${_publishedDay(f)}', p.textSecondary, p.surfaceHigh)
+        : ('Bozza, non pubblicata', p.textSecondary, p.surfaceHigh);
     final module = f == null
         ? null
         : forPlayers
-        ? (f.isPublished ? f.publishedView.module : null)
+        ? (out ? f.publishedView.module : null)
         : f.module;
     final children = [
       if (state != null)
@@ -860,15 +932,190 @@ class _StatusPill extends StatelessWidget {
   );
 }
 
-/// Un giocatore in panchina.
-class _BenchPill extends StatelessWidget {
-  const _BenchPill({required this.member});
-  final Member member;
+/// Nell'editor, sotto il campo: quanti ci sono stasera. Toccandola si aprono le presenze.
+class _TonightRow extends StatelessWidget {
+  const _TonightRow({required this.members, required this.tonight});
+
+  /// I giocatori della squadra.
+  final Iterable<Member> members;
+  final TeamTonight tonight;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Container(
+    final split = tonight.split(members);
+    if (split == null || members.isEmpty) return const SizedBox.shrink();
+    final late = split.here
+        .where(
+          (m) => tonight.answerOf(m.id)?.status == AttendanceStatus.ritardo,
+        )
+        .length;
+    final here = split.here.length - late;
+    final absent = split.absent.length, silent = split.silent.length;
+    final counts = [
+      if (here > 0) '$here ${here == 1 ? 'presente' : 'presenti'}',
+      if (late > 0) '$late in ritardo',
+      if (absent > 0) '$absent ${absent == 1 ? 'assente' : 'assenti'}',
+      if (silent > 0) '$silent senza risposta',
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          child: AppCard(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            radius: 14,
+            onTap: () => Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const TonightAttendancePage(),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Stasera: ${counts.join(' · ')}',
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// La panchina e, a parte, chi stasera non c'è; nell'editor ([editable]) anche chi non ha
+/// risposto, che ai giocatori risulta in panchina fino alle 18:30 e poi assente, come
+/// nell'annuncio in Comunicazioni.
+class _Bench extends StatelessWidget {
+  const _Bench({
+    required this.members,
+    required this.tonight,
+    required this.editable,
+  });
+
+  /// I giocatori della squadra non schierati.
+  final List<Member> members;
+  final TeamTonight tonight;
+  final bool editable;
+
+  @override
+  Widget build(BuildContext context) {
+    final split = editable ? tonight.split(members) : null;
+    List<Member> out(bool value) => [
+      for (final m in members)
+        if (tonight.isOut(m.id) == value) m,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, (title, group)) in [
+          ('Panchina', split?.here ?? out(false)),
+          ('Non hanno risposto', split?.silent ?? const <Member>[]),
+          ('Assenti stasera', split?.absent ?? out(true)),
+        ].indexed)
+          if (i == 0 || group.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            SectionLabel(title),
+            const SizedBox(height: 8),
+            if (group.isEmpty)
+              Text(
+                members.isEmpty
+                    ? 'Tutti i giocatori sono in campo.'
+                    : 'Nessun altro, per ora.',
+                style: TextStyle(color: context.pal.textMuted, fontSize: 15),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final m in group)
+                    _BenchPill(
+                      member: m,
+                      out: i == 2,
+                      onTap: editable
+                          ? null
+                          : () => openPlayerCard(context, m.id),
+                    ),
+                ],
+              ),
+          ],
+      ],
+    );
+  }
+}
+
+/// Nella domanda prima di pubblicare: i titolari assenti o senza risposta, per nome.
+class _StartersWarning extends StatelessWidget {
+  const _StartersWarning(this.members, this.status);
+  final List<Member> members;
+
+  /// null = senza risposta.
+  final AttendanceStatus? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.pal.status(status);
+    final one = members.length == 1;
+    final what = status == null
+        ? 'senza risposta'
+        : one
+        ? 'assente'
+        : 'assenti';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            status == null
+                ? Icons.help_outline_rounded
+                : Icons.event_busy_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${one ? 'Titolare' : 'Titolari'} $what',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  members.map((m) => m.displayName).join(', '),
+                  style: TextStyle(color: context.pal.text),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un giocatore in panchina, o assente ([out]: in grigio).
+class _BenchPill extends StatelessWidget {
+  const _BenchPill({required this.member, required this.out, this.onTap});
+  final Member member;
+  final bool out;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final pill = Container(
       padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
       decoration: BoxDecoration(
         color: p.surface,
@@ -878,7 +1125,10 @@ class _BenchPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MemberAvatar(member: member, radius: 14),
+          Opacity(
+            opacity: out ? .5 : 1,
+            child: MemberAvatar(member: member, radius: 14),
+          ),
           const SizedBox(width: 8),
           Text(
             [
@@ -886,12 +1136,25 @@ class _BenchPill extends StatelessWidget {
               if (member.fieldPosition != null) member.fieldPosition!,
             ].join(' · '),
             style: TextStyle(
-              color: p.text,
+              color: out ? p.textMuted : p.text,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return pill;
+    // La pillola è bassa: si tocca su un'altezza di 48 punti.
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(widthFactor: 1, heightFactor: 1, child: pill),
+        ),
       ),
     );
   }
@@ -1063,12 +1326,14 @@ Future<String?> _pickTaker(
               _ChoiceTile(
                 member: m,
                 title: _numberAndName(m),
-                subtitle: [
-                  position,
-                  if (formation.setPiecesOf(m.id) case final roles
-                      when roles.isNotEmpty)
-                    'batte già: ${roles.map((r) => r.short).join(', ')}',
-                ].join(' · '),
+                subtitle: Text(
+                  [
+                    position,
+                    if (formation.setPiecesOf(m.id) case final roles
+                        when roles.isNotEmpty)
+                      'batte già: ${roles.map((r) => r.short).join(', ')}',
+                  ].join(' · '),
+                ),
                 selected: m.id == current,
                 onTap: () => Navigator.pop(c, m.id),
               ),
@@ -1090,21 +1355,29 @@ class _ChoiceTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.trailing,
+    this.out = false,
   });
   final Member member;
   final String title;
-  final String subtitle;
+  final Widget subtitle;
   final bool selected;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// Stasera è assente: in grigio, ma si può scegliere lo stesso.
+  final bool out;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return ListTile(
-      leading: MemberAvatar(member: member, radius: 20),
+      leading: Opacity(
+        opacity: out ? .5 : 1,
+        child: MemberAvatar(member: member, radius: 20),
+      ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle),
+      subtitle: subtitle,
+      textColor: out ? p.textMuted : null,
       trailing: selected
           ? Row(
               mainAxisSize: MainAxisSize.min,
@@ -1127,20 +1400,44 @@ class _ChoiceTile extends StatelessWidget {
 }
 
 /// Restituisce l'id del giocatore scelto, '' per liberare la posizione, null se annullato.
+/// Se stasera si gioca sono divisi in chi c'è, chi non ha risposto e chi è assente.
 Future<String?> _pickPlayer(
   BuildContext context, {
   required SlotPosition slot,
   required Member? current,
   required List<Member> members,
   required Formation formation,
+  required TeamTonight tonight,
 }) {
-  // Prima chi gioca in quel ruolo, poi gli altri.
+  // Chi è già in questo posto non si sposta.
+  bool moves(Member m) =>
+      m.id != current?.id && formation.players.containsValue(m.id);
+  // Prima chi gioca in quel ruolo, poi in quel reparto, poi gli altri; tra loro chi è ancora
+  // libero, poi i più forti.
+  int distance(Member m) => m.fieldPosition == slot.label
+      ? 0
+      : repartoOf(m.fieldPosition) == repartoOf(slot.label)
+      ? 1
+      : 2;
   final sorted = List.of(members)
-    ..sort((a, b) {
-      final ra = a.fieldPosition == slot.label ? 0 : 1;
-      final rb = b.fieldPosition == slot.label ? 0 : 1;
-      return ra != rb ? ra - rb : a.displayName.compareTo(b.displayName);
-    });
+    ..sort(
+      (a, b) => [
+        distance(a) - distance(b),
+        (moves(a) ? 1 : 0) - (moves(b) ? 1 : 0),
+        (b.overall ?? 0) - (a.overall ?? 0),
+        a.displayName.compareTo(b.displayName),
+      ].firstWhere((order) => order != 0, orElse: () => 0),
+    );
+  final split = tonight.split(sorted);
+  final groups = <(String?, AttendanceStatus?, List<Member>)>[
+    if (split == null)
+      (null, null, sorted)
+    else ...[
+      ('Ci sono', AttendanceStatus.presente, split.here),
+      ('Non hanno risposto', null, split.silent),
+      ('Assenti', AttendanceStatus.assente, split.absent),
+    ],
+  ];
 
   return showModalBottomSheet<String>(
     context: context,
@@ -1148,6 +1445,31 @@ Future<String?> _pickPlayer(
     isScrollControlled: true,
     builder: (c) {
       final p = c.pal;
+
+      // "ATT · Arrivo alle 21:50 · Esco tardi da lavoro": il ritardo nel suo colore.
+      Widget subtitle(Member m) {
+        final answer = tonight.answerOf(m.id);
+        final late = answer?.status == AttendanceStatus.ritardo;
+        final parts = [
+          if (m.fieldPosition case final position?) (position, null),
+          if (answer != null)
+            if (attendanceDetail(answer) case final detail?)
+              (detail, late ? p.warning : null),
+          if (moves(m)) ('già in campo: verrà spostato', null),
+        ];
+        return Text.rich(
+          TextSpan(
+            children: [
+              for (final (i, (text, color)) in parts.indexed)
+                TextSpan(
+                  text: i == 0 ? text : ' · $text',
+                  style: TextStyle(color: color),
+                ),
+            ],
+          ),
+        );
+      }
+
       return DraggableScrollableSheet(
         expand: false,
         initialChildSize: .6,
@@ -1176,23 +1498,29 @@ Future<String?> _pickPlayer(
                 subtitle: const Text("Il ruolo passa all'IA"),
                 onTap: () => Navigator.pop(c, ''),
               ),
-            for (final m in sorted)
-              _ChoiceTile(
-                member: m,
-                title: m.displayName,
-                subtitle: [
-                  if (m.fieldPosition != null) m.fieldPosition!,
-                  // Chi è già in questo posto non si sposta.
-                  if (formation.players.containsValue(m.id) &&
-                      m.id != current?.id)
-                    'già in campo: verrà spostato',
-                ].join(' · '),
-                trailing: m.fieldPosition == slot.label
-                    ? Icon(Icons.star_rounded, color: p.accentText)
-                    : null,
-                selected: m.id == current?.id,
-                onTap: () => Navigator.pop(c, m.id),
-              ),
+            for (final (title, status, group) in groups) ...[
+              if (title != null && group.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                  child: AttendanceGroupLabel(
+                    title: title,
+                    count: group.length,
+                    status: status,
+                  ),
+                ),
+              for (final m in group)
+                _ChoiceTile(
+                  member: m,
+                  title: m.displayName,
+                  subtitle: subtitle(m),
+                  out: status == AttendanceStatus.assente,
+                  trailing: m.fieldPosition == slot.label
+                      ? Icon(Icons.star_rounded, color: p.accentText)
+                      : null,
+                  selected: m.id == current?.id,
+                  onTap: () => Navigator.pop(c, m.id),
+                ),
+            ],
           ],
         ),
       );
@@ -1220,9 +1548,21 @@ Widget _standing(PitchPerspective pitch, SlotPosition slot, Widget card) {
 /// colori della carta speciale, se c'è); un posto libero è la carta tratteggiata
 /// dell'IA. Il campo è scuro anche nel tema chiaro.
 class _PitchCard extends ConsumerWidget {
-  const _PitchCard({required this.slot, required this.member, this.onTap});
+  const _PitchCard({
+    required this.slot,
+    required this.member,
+    this.presence,
+    this.mine = false,
+    this.onTap,
+  });
   final SlotPosition slot;
   final Member? member;
+
+  /// Nell'editor: se stasera c'è (vedi [_presenceOnPitch]).
+  final _Presence? presence;
+
+  /// La carta di chi guarda: più grande, con l'alone d'oro e "TU".
+  final bool mine;
   final VoidCallback? onTap;
 
   static const width = 52.0, height = 70.0;
@@ -1260,6 +1600,8 @@ class _PitchCard extends ConsumerWidget {
         CardColors.text,
       ),
     };
+    final tag = presence?.tag;
+    final ring = tag == null ? null : AppPalette.dark.status(presence!.status);
     final name = TextStyle(
       fontFamily: sportFont,
       fontSize: 10,
@@ -1267,123 +1609,221 @@ class _PitchCard extends ConsumerWidget {
       height: 1.1,
       color: m == null ? MilanacColors.ivory : fg,
     );
+    Widget card = m == null
+        ? CustomPaint(
+            painter: const _DashedCard(),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'IA',
+                      style: TextStyle(
+                        fontFamily: sportFont,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: MilanacColors.ivory,
+                      ),
+                    ),
+                    Text(label, style: name),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                color: mine ? MilanacColors.goldLight : ring ?? border,
+                width: mine || ring != null ? 2.5 : 1.5,
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [top, bottom],
+              ),
+              boxShadow: [
+                if (mine)
+                  BoxShadow(
+                    color: MilanacColors.goldLight.withValues(alpha: .55),
+                    blurRadius: 14,
+                    spreadRadius: 1,
+                  ),
+                BoxShadow(
+                  color: MilanacColors.black.withValues(alpha: .5),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
+              child: Column(
+                children: [
+                  // Overall e ruolo si rimpiccioliscono se non c'è posto.
+                  Row(
+                    children: [
+                      Flexible(
+                        flex: 3,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            overallWith(m.overall, special)?.toString() ?? '–',
+                            style: TextStyle(
+                              fontFamily: sportFont,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              height: 1,
+                              color: fg,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Flexible(
+                        flex: 2,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            slot.label,
+                            style: TextStyle(
+                              fontFamily: sportFont,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              height: 1,
+                              color: fg.withValues(alpha: .85),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: CardPortrait(member: m, size: 32, special: kind),
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: name,
+                  ),
+                ],
+              ),
+            ),
+          );
+    if (mine) card = _MineOnPitch(child: card);
+    if (ring != null) card = _tagged(card, _CardTag(tag!, ring));
     return Semantics(
       button: onTap != null,
       label: m == null
           ? "${slot.label}: ruolo all'IA"
-          : '${slot.label}: ${m.displayName}',
+          : [
+              '${slot.label}: ${m.displayName}',
+              ?presence?.label,
+              if (mine) 'sei tu',
+            ].join(', '),
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: m == null
-            ? CustomPaint(
-                painter: const _DashedCard(),
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'IA',
-                          style: TextStyle(
-                            fontFamily: sportFont,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: MilanacColors.ivory,
-                          ),
-                        ),
-                        Text(label, style: name),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: border, width: 1.5),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [top, bottom],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: MilanacColors.black.withValues(alpha: .5),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
-                  child: Column(
-                    children: [
-                      // Overall e ruolo si rimpiccioliscono se non c'è posto.
-                      Row(
-                        children: [
-                          Flexible(
-                            flex: 3,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                overallWith(m.overall, special)?.toString() ??
-                                    '–',
-                                style: TextStyle(
-                                  fontFamily: sportFont,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1,
-                                  color: fg,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Flexible(
-                            flex: 2,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                slot.label,
-                                style: TextStyle(
-                                  fontFamily: sportFont,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1,
-                                  color: fg.withValues(alpha: .85),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: CardPortrait(
-                            member: m,
-                            size: 32,
-                            special: kind,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: name,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        child: card,
       ),
     );
   }
+}
+
+/// La propria carta in campo: un po' più grande, con "TU" sopra. All'apertura batte un colpo
+/// solo, perché l'occhio la trovi subito.
+class _MineOnPitch extends StatelessWidget {
+  const _MineOnPitch({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 600),
+    builder: (_, t, child) => Transform.scale(
+      scale: 1.12 + .2 * math.sin(math.pi * t),
+      alignment: Alignment.bottomCenter,
+      child: child,
+    ),
+    child: _tagged(child, const _CardTag('TU', MilanacColors.goldLight)),
+  );
+}
+
+/// Se un titolare stasera c'è, sulla sua carta nell'editor: bordo ed etichetta ([tag]) nel
+/// colore dello stato e la stessa cosa detta dai lettori di schermo ([label]).
+typedef _Presence = ({AttendanceStatus? status, String? tag, String label});
+
+/// null se delle risposte di stasera non si sa niente. Chi è presente non ha etichetta.
+_Presence? _presenceOnPitch(TeamTonight tonight, String playerId) {
+  if (tonight.answers == null) return null;
+  final answer = tonight.answerOf(playerId);
+  final status = answer?.status;
+  return switch (status) {
+    null => (status: status, tag: '?', label: 'non ha risposto'),
+    AttendanceStatus.presente => (status: status, tag: null, label: 'presente'),
+    AttendanceStatus.ritardo => (
+      status: status,
+      tag: answer!.arrivalTime,
+      label: 'in ritardo, arrivo alle ${answer.arrivalTime}',
+    ),
+    AttendanceStatus.assente => (
+      status: status,
+      tag: 'ASSENTE',
+      label: 'assente',
+    ),
+  };
+}
+
+/// Una carta in campo con la sua etichetta a cavallo del bordo alto: non copre overall e
+/// ruolo.
+Widget _tagged(Widget card, _CardTag tag) => Stack(
+  clipBehavior: Clip.none,
+  fit: StackFit.expand,
+  children: [
+    card,
+    Positioned(top: -8, left: 0, right: 0, child: Center(child: tag)),
+  ],
+);
+
+/// L'etichetta di una carta in campo: "TU", "21:50", "ASSENTE" o "?".
+class _CardTag extends StatelessWidget {
+  const _CardTag(this.text, this.color);
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 12,
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      text,
+      // Disegnata a misura fissa, come la carta.
+      textScaler: TextScaler.noScaling,
+      style: const TextStyle(
+        fontFamily: sportFont,
+        fontSize: 9,
+        fontWeight: FontWeight.w700,
+        height: 1.3,
+        color: MilanacColors.ink,
+      ),
+    ),
+  );
 }
 
 /// La carta tratteggiata di un posto lasciato all'IA.

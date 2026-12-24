@@ -273,6 +273,25 @@ class Formation {
       if (setPieces[role] == playerId) role,
   ];
 
+  /// Che cosa batte [playerId], in parole: "rigori e angoli da destra", "angoli" se tutti e
+  /// due i lati. null se niente.
+  String? takesInBrief(String playerId) {
+    final roles = setPiecesOf(playerId);
+    const corners = [SetPiece.angoliSinistra, SetPiece.angoliDestra];
+    final names = [
+      for (final r in roles)
+        if (!corners.contains(r)) r.short,
+      if (corners.every(roles.contains))
+        'angoli'
+      else
+        for (final r in roles)
+          if (corners.contains(r)) r.label.toLowerCase(),
+    ];
+    if (names.isEmpty) return null;
+    final last = names.removeLast();
+    return names.isEmpty ? last : '${names.join(', ')} e $last';
+  }
+
   List<SlotPosition> get slots =>
       formationModules[module] ?? formationModules[defaultModule]!;
 
