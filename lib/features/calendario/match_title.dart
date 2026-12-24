@@ -44,15 +44,31 @@ class MatchTitle {
 
   final String tournament, matchday, opponent;
 
-  /// Il titolo da salvare. Un'amichevole non ha torneo né giornata.
+  /// Il titolo da salvare. Un'amichevole non ha torneo né giornata; "4" da solo è la
+  /// 4ª giornata.
   String compose(EventType type) {
     final before = [
-      if (type != EventType.amichevole) ...[tournament, matchday],
-    ].map(_clean).where((s) => s.isNotEmpty).join(' – ');
-    return '${before.isEmpty ? type.label : before} vs ${_clean(opponent)}';
+      if (type != EventType.amichevole) ...[
+        tournament,
+        matchday.trim().replaceFirstMapped(
+          RegExp(r'^(\d{1,2})[ª°]?$'),
+          (m) => '${m[1]}ª giornata',
+        ),
+      ],
+    ].map(clean).where((s) => s.isNotEmpty).join(' – ');
+    return '${before.isEmpty ? type.label : before} vs ${clean(opponent)}';
   }
 
-  static String _clean(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
+  /// La partita dopo, nello stesso torneo: la giornata seguente, contro un'altra squadra.
+  MatchTitle get next {
+    final n = RegExp(r'^(\d+)ª giornata$').firstMatch(matchday)?.group(1);
+    return MatchTitle(
+      tournament: tournament,
+      matchday: n == null ? '' : '${int.parse(n) + 1}ª giornata',
+    );
+  }
+
+  static String clean(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 }
 
 /// Il torneo nominato all'inizio di [text] ("FVPA Serie B – 3ª giornata"), o null.

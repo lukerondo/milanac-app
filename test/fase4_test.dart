@@ -68,6 +68,8 @@ void main() {
     await tester.tap(find.text('Nuovo evento'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Allenamento').last);
+    // Il titolo si scrive solo per gli eventi che non sono partite.
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Titolo'),
       'Allenamento difesa',

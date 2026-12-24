@@ -25,8 +25,8 @@ import 'event_results.dart';
 import 'goals_editor.dart';
 import 'match.dart';
 import 'matches_repository.dart';
-import 'opponent_crest.dart';
 import 'result_poster.dart';
+import 'versus.dart' show FixtureSummary;
 
 /// Il risultato si scrive per intero o per niente: con un solo punteggio la partita
 /// resterebbe "da giocare" (niente notifica, niente carte). null = va bene.
@@ -470,7 +470,7 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
           ),
           const SizedBox(height: 12),
         ],
-        if (_open) ..._matchFields(event) else _summary(p),
+        if (_open) ..._matchFields(event) else _summary(),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -527,52 +527,23 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
   }
 
   /// La partita in due righe, quando si conosce già: chi, dove e quando.
-  Widget _summary(AppPalette p) {
-    final when = DateFormat('EEEE d MMMM yyyy', 'it').format(_date);
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-      child: Row(
-        children: [
-          OpponentCrest(_opponent.text.trim(), size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _team == null
-                      ? 'vs ${_opponent.text.trim()}'
-                      : '${_team!.label} – ${_opponent.text.trim()}',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: p.text,
-                  ),
-                ),
-                Text(
-                  [
-                    _kind == MatchKind.torneo
-                        ? _text(_competition) ?? _kind.label
-                        : _kind.label,
-                    if (!_home) 'in trasferta',
-                  ].join(' · '),
-                  style: TextStyle(fontSize: 14, color: p.textSecondary),
-                ),
-                Text(
-                  '${when[0].toUpperCase()}${when.substring(1)}',
-                  style: TextStyle(fontSize: 14, color: p.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(() => _open = true),
-            child: const Text('Cambia'),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _summary() => FixtureSummary(
+    team: _team,
+    opponent: _opponent.text.trim(),
+    lines: [
+      [
+        _kind == MatchKind.torneo
+            ? _text(_competition) ?? _kind.label
+            : _kind.label,
+        if (!_home) 'in trasferta',
+      ].join(' · '),
+      DateFormat('EEEE d MMMM yyyy', 'it').format(_date),
+    ],
+    action: TextButton(
+      onPressed: () => setState(() => _open = true),
+      child: const Text('Cambia'),
+    ),
+  );
 
   List<Widget> _matchFields(ClubEvent? event) => [
     SegmentedButton<MatchKind>(

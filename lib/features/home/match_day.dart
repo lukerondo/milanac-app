@@ -75,10 +75,11 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
     final kickoff = widget.event.startsAt;
     final left = kickoff.difference(now);
     final headline = matchHeadline(widget.event, widget.team);
-    final opponent = headline.opponent ?? widget.event.title;
     final time = DateFormat('HH:mm').format(kickoff);
     final saved = ref.watch(eventResultsProvider)[widget.event.id];
     final result = hasResult(saved) ? saved : null;
+    // Un titolo senza "vs" non dice l'avversario: niente stemma e "VS" inventati.
+    final opponent = headline.opponent ?? result?.opponent;
     final canWrite =
         result == null &&
         canHaveResult(widget.event, now) &&
@@ -94,26 +95,35 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Fixture(
-                  home: FixtureSide(
-                    widget.team.label,
-                    const ClubCrest(size: 64),
+                if (opponent == null) ...[
+                  const ClubCrest(size: 64),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.event.title.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: posterName,
                   ),
-                  away: FixtureSide(
-                    opponent,
-                    OpponentCrest(opponent, size: 64),
-                  ),
-                  middle: Text(
-                    result == null ? 'VS' : scoreText(result),
-                    style: const TextStyle(
-                      fontFamily: sportFont,
-                      fontSize: 30,
-                      height: 1.1,
-                      fontWeight: FontWeight.w700,
-                      color: HeroText.accent,
+                ] else
+                  Fixture(
+                    home: FixtureSide(
+                      widget.team.label,
+                      const ClubCrest(size: 64),
+                    ),
+                    away: FixtureSide(
+                      opponent,
+                      OpponentCrest(opponent, size: 64),
+                    ),
+                    middle: Text(
+                      result == null ? 'VS' : scoreText(result),
+                      style: const TextStyle(
+                        fontFamily: sportFont,
+                        fontSize: 30,
+                        height: 1.1,
+                        fontWeight: FontWeight.w700,
+                        color: HeroText.accent,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 14),
                 if (result != null)
                   Text(

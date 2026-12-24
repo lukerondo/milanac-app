@@ -34,6 +34,7 @@ class ClubEvent {
     this.location,
     this.team,
     this.partyCode,
+    this.createdAt,
   });
 
   final String id;
@@ -53,6 +54,18 @@ class ClubEvent {
   /// Codice del party della partita (lo scrive il Direttivo, si copia dalla Home).
   final String? partyCode;
 
+  /// Quando è stato scritto (un istante).
+  final DateTime? createdAt;
+
+  /// Se adesso ([instant]) cambia o sparisce, chi gioca riceve un avviso? Come
+  /// on_match_event_changed sul server: solo le partite che devono ancora cominciare, e non
+  /// quelle scritte da meno di dieci minuti.
+  bool warnsPlayers(DateTime instant) =>
+      type.isMatch &&
+      startsAt.isAfter(italianClock(instant)) &&
+      (createdAt == null ||
+          instant.difference(createdAt!) >= const Duration(minutes: 10));
+
   /// Lo stesso evento con un altro codice del party.
   ClubEvent withPartyCode(String? code) => ClubEvent(
     id: id,
@@ -63,6 +76,7 @@ class ClubEvent {
     location: location,
     team: team,
     partyCode: code,
+    createdAt: createdAt,
   );
 
   /// L'evento riguarda chi gioca in [teams]?
@@ -78,6 +92,7 @@ class ClubEvent {
     team: Team.parse(m['team']),
     // Prima della migrazione 0029 la colonna non c'è.
     partyCode: m['party_code'] as String?,
+    createdAt: DateTime.tryParse(m['created_at'] as String? ?? ''),
   );
 
   Map<String, dynamic> toMap() => {

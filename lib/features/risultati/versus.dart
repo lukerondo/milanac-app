@@ -2,8 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../core/teams.dart';
 import '../../core/theme.dart';
-import '../../shared/ui.dart' show HeroText;
+import '../../shared/ui.dart' show AppCard, HeroText;
 import 'opponent_crest.dart';
 
 /// Le sfide disegnate come locandine: il fondo rossonero contro i colori
@@ -108,6 +109,59 @@ class _SideName extends StatelessWidget {
   );
 }
 
+/// Una sfida in poche righe, per i moduli: scudetto dell'avversario, squadre e sotto
+/// [lines] (competizione, giorno).
+class FixtureSummary extends StatelessWidget {
+  const FixtureSummary({
+    super.key,
+    required this.team,
+    required this.opponent,
+    required this.lines,
+    this.action,
+  });
+
+  /// null = ancora da scegliere.
+  final Team? team;
+  final String opponent;
+  final List<String> lines;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return AppCard(
+      padding: EdgeInsets.fromLTRB(12, 10, action == null ? 12 : 4, 10),
+      child: Row(
+        children: [
+          OpponentCrest(opponent, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  team == null ? 'vs $opponent' : '${team!.label} – $opponent',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: p.text,
+                  ),
+                ),
+                for (final line in lines)
+                  Text(
+                    '${line[0].toUpperCase()}${line.substring(1)}',
+                    style: TextStyle(fontSize: 14, color: p.textSecondary),
+                  ),
+              ],
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
 /// Il fondo di una sfida, come le locandine di FC: da una parte le strisce rossonere,
 /// dall'altra il colore dell'avversario, divise da un taglio d'oro. Sempre scuro.
 class VersusBackdrop extends StatelessWidget {
@@ -116,7 +170,9 @@ class VersusBackdrop extends StatelessWidget {
     required this.opponent,
     this.usFirst = true,
   });
-  final String opponent;
+
+  /// null = non si sa ancora chi è: un colore neutro.
+  final String? opponent;
 
   /// Noi a sinistra (in casa) o a destra (in trasferta).
   final bool usFirst;
@@ -126,7 +182,9 @@ class VersusBackdrop extends StatelessWidget {
     child: CustomPaint(
       size: Size.infinite,
       painter: VersusPainter(
-        opponent: OpponentColors.of(opponent).field,
+        opponent: opponent == null
+            ? MilanacColors.surfaceHigh
+            : OpponentColors.of(opponent!).field,
         usFirst: usFirst,
       ),
     ),

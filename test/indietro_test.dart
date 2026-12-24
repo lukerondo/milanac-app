@@ -115,4 +115,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('DA FARE OGGI'), findsOneWidget);
   });
+
+  testWidgets('Nuovo evento e nuova partita: indietro chiede prima di perdere '
+      'quello che si è scritto', (tester) async {
+    final container = await startApp(tester);
+    for (final (path, button) in [
+      ('/partite', 'Nuovo evento'),
+      ('/partite?scheda=risultati', 'Nuova partita'),
+    ]) {
+      await go(container, tester, path);
+      final sheet = find.text(button.toUpperCase());
+      Future<void> open() async {
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+        expect(sheet, findsOneWidget);
+      }
+
+      // Senza aver scritto niente si chiude e basta.
+      await open();
+      expect(await back(tester), isTrue);
+      expect(sheet, findsNothing);
+
+      await open();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Avversario'),
+        'Real Prova',
+      );
+      expect(await back(tester), isTrue);
+      expect(find.text('Uscire senza salvare?'), findsOneWidget);
+      await tester.tap(find.text('Continua a scrivere'));
+      await tester.pumpAndSettle();
+      expect(find.text('Real Prova'), findsWidgets);
+      expect(await back(tester), isTrue);
+      await tester.tap(find.text('Esci'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.text(button), findsOneWidget);
+    }
+  });
 }
