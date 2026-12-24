@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/chat/voice_player.dart';
 import '../../features/voce/voice_call.dart';
@@ -15,28 +14,16 @@ class DeviceTokens {
   DeviceTokens(this._ref);
   final Ref _ref;
 
+  /// Con la funzione del server: la tabella dalla 0053 non si scrive più direttamente. Il token
+  /// passa all'account di adesso anche se il telefono era registrato con un altro.
   Future<void> save(String token) async {
     if (AppConfig.isDemo) return;
     final client = _ref.read(supabaseProvider);
-    final userId = client.auth.currentUser?.id;
-    if (userId == null) return;
-    try {
-      // La funzione passa il token all'account attuale anche se il telefono
-      // era registrato con un altro account (l'upsert diretto lo vieterebbe).
-      await client.rpc(
-        'register_device_token',
-        params: {'p_token': token, 'p_platform': defaultTargetPlatform.name},
-      );
-    } on PostgrestException catch (e) {
-      // Database non ancora aggiornato (funzione mancante): come prima.
-      if (e.code != 'PGRST202') rethrow;
-      await client.from('device_tokens').upsert({
-        'token': token,
-        'user_id': userId,
-        'platform': defaultTargetPlatform.name,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    }
+    if (client.auth.currentUser == null) return;
+    await client.rpc(
+      'register_device_token',
+      params: {'p_token': token, 'p_platform': defaultTargetPlatform.name},
+    );
   }
 
   Future<void> remove(String token) async {

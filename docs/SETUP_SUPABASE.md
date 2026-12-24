@@ -118,7 +118,8 @@ dà a voce a chi entra (migrazione `0037`). Nel database c'è solo cifrata (`app
   iscrizione*. Da lì si possono anche chiudere le iscrizioni. Almeno 8 caratteri.
 - Chi si registra con email la scrive nella schermata di accesso, creando l'account. Chi entra
   con Google, Microsoft, Yahoo o Apple la scrive al primo passo della registrazione.
-- Dopo 5 errori dalla stessa origine si aspettano 15 minuti.
+- Dopo 5 errori dalla stessa origine si aspettano 15 minuti. Se in un'ora ci sono 40 errori in
+  tutto si ferma, al primo errore, solo chi sbaglia: chi ha la password giusta entra lo stesso.
 - Se gira troppo, cambiala: chi ha già l'account non deve riscriverla.
 - Solo in emergenza, dall'SQL Editor: `insert into public.app_config (key, value) values
   ('signup_mode', 'aperte')` toglie il controllo; cancellando quella riga torna.
@@ -179,9 +180,12 @@ toglie gli allegati scaduti dai messaggi, mette i file nella tabella `storage_cl
 la funzione `notify` con l'evento `cleanup`, che li elimina dal bucket `chat` con la chiave di
 servizio (nessun segreto in più da configurare). I file dei messaggi eliminati seguono la stessa
 strada. Se una notte la rimozione fallisce, le righe restano in coda e si riprova la notte dopo.
+Dalla `0053`, alle 3:05, il lavoro `pulizia-notturna` mette in coda anche i file delle persone che
+nessuno usa più (foto vecchie, allegati di messaggi mai partiti) e cancella le iscrizioni lasciate
+a metà da 30 giorni.
 Per controllare: SQL Editor → `select * from storage_cleanup;` (vuota = tutto pulito) e
-`select jobname, schedule from cron.job;` (devono esserci `presenze`, `pulizia-cron` e
-`allegati-scaduti`).
+`select jobname, schedule from cron.job;` (devono esserci `presenze`, `pulizia-cron`,
+`pulizia-notturna` e `allegati-scaduti`).
 
 ## 13. Stanza vocale (Agora)
 La voce non passa da Supabase: usa Agora (piano gratuito, 10.000 minuti-partecipante al mese;
