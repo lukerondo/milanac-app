@@ -174,6 +174,33 @@ void main() {
     },
   );
 
+  testWidgets('se arriva un messaggio mentre si trascina, si risponde a quello '
+      'preso e non a quello che ne prende il posto', (tester) async {
+    final repo = DemoChatRepository();
+    await startChat(tester, repo: repo);
+    await openChannel(tester, 'Generale');
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('Ci sono 💪')),
+    );
+    await finger.moveBy(const Offset(30, 0));
+    await finger.moveBy(const Offset(70, 0));
+    await tester.pump();
+    repo.receive(
+      ChatMessage(
+        id: 'nuovo',
+        channelId: 'c-main',
+        authorId: 'p2',
+        body: 'Eccomi',
+        createdAt: todayAt(23),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Rispondi a Luca Bianchi'), findsOneWidget);
+    expect(find.text('Eccomi'), findsOneWidget);
+  });
+
   testWidgets(
     'in Comunicazioni, dove scrive solo il Direttivo, non si risponde '
     'nemmeno trascinando',
@@ -278,6 +305,12 @@ void main() {
       ),
     );
     await openChannel(tester, 'Generale');
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Foto',
+      ),
+      findsOneWidget,
+    );
     // Nei test la foto non si decodifica (è alta zero): il tocco si chiama a mano.
     tester
         .widget<GestureDetector>(

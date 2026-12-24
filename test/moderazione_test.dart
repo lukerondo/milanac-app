@@ -346,6 +346,8 @@ void main() {
     expect(find.text('Rispondi a Luca Bianchi'), findsOneWidget);
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.controller!.text, 'Sei scemo');
+    // Si continua a scrivere dalla fine.
+    expect(field.controller!.selection.baseOffset, 'Sei scemo'.length);
 
     messengerKey.currentState!.clearSnackBars();
     await tester.enterText(find.byType(TextField), 'Sei forte');

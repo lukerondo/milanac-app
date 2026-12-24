@@ -2656,6 +2656,10 @@ class _SwipeToReplyState extends State<_SwipeToReply> {
   double _moved = 0;
   bool _dragging = false;
 
+  /// La risposta al messaggio preso: se intanto ne arriva uno nuovo le righe della lista
+  /// scorrono di un posto, e qui sotto ce n'è un altro.
+  VoidCallback? _reply;
+
   void _move(DragUpdateDetails d) {
     final before = _moved;
     setState(() {
@@ -2670,7 +2674,7 @@ class _SwipeToReplyState extends State<_SwipeToReply> {
       _dragging = false;
       _moved = 0;
     });
-    if (reply) widget.onReply();
+    if (reply) _reply?.call();
   }
 
   @override
@@ -2679,6 +2683,7 @@ class _SwipeToReplyState extends State<_SwipeToReply> {
     // pressione lunga.
     supportedDevices: const {PointerDeviceKind.touch},
     excludeFromSemantics: true,
+    onHorizontalDragStart: (_) => _reply = widget.onReply,
     onHorizontalDragUpdate: _move,
     onHorizontalDragEnd: (_) => _release(reply: _moved >= _enough),
     onHorizontalDragCancel: _release,
@@ -3294,22 +3299,28 @@ class _ChatImageState extends ConsumerState<_ChatImage> {
       }
     }
     final photo = full;
-    return GestureDetector(
-      onTap: photo == null
-          ? null
-          : () => Navigator.of(context, rootNavigator: true).push(
-              MaterialPageRoute(
-                fullscreenDialog: true,
-                builder: (_) => _PhotoPage(photo: photo),
+    return Semantics(
+      container: true,
+      button: photo != null,
+      label: photo == null ? null : 'Foto',
+      hint: photo == null ? null : 'Apri a tutto schermo',
+      child: GestureDetector(
+        onTap: photo == null
+            ? null
+            : () => Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute(
+                  fullscreenDialog: true,
+                  builder: (_) => _PhotoPage(photo: photo),
+                ),
               ),
+        child: SizedBox(
+          width: widget.width,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: image,
             ),
-      child: SizedBox(
-        width: widget.width,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 260),
-            child: image,
           ),
         ),
       ),
