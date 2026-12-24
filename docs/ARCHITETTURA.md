@@ -109,6 +109,16 @@ carte speciali restano com'erano.
   Il club non resta mai senza Direttivo: il database rifiuta la retrocessione, la rimozione o
   l'eliminazione dell'account dell'ultimo membro attivo (trigger `direttivo_guard` e controllo
   in `delete_my_account`).
+
+  **Cancellare un account cancella davvero** (`erase_account`, migrazione `0053`), il proprio
+  (`delete_my_account`, anche da sospesi, in attesa o con l'iscrizione a metà) come quello di un
+  altro: profilo, foto, presenze, carte speciali, i messaggi scritti in chat con i loro file e i
+  messaggi automatici su quella persona. Questi si riconoscono da `meta.member`: chi aggiunge un
+  messaggio automatico con il nome di qualcuno deve metterlo. Restano i contenuti del club, senza
+  autore; nella Sala Direttivo resta chi l'ha deciso, non il nome di chi se n'è andato. Conferma
+  nell'app, privacy e `sito/elimina-account.html` dicono le stesse cose. Ogni notte alle 3:05 il
+  lavoro `pulizia-notturna` cancella le iscrizioni ferme a metà da 30 giorni e mette in coda i file
+  delle persone che nessuno usa più.
 - **Giocatore**: legge tutto, gestisce **solo le proprie** presenze, i propri dati e il proprio
   foto, la propria carta (ruolo, numero, stile, statistiche FUT, piattaforma, non l'overall),
   scrive in chat e
@@ -430,6 +440,7 @@ news          + platform (ps5|xbox) per la categoria console
 messages      + reply_to (stesso canale), audio_path, duration_s(<=120), expires_at, expired_at
               (foto e vocali scadono dopo 60 giorni: resta "Allegato scaduto")
 storage_cleanup bucket, path, queued_at              -- file da togliere dallo Storage (solo server)
+action_counts user_id, action, since, n              -- quante volte, da quando (solo server, 0053)
 matches       + goalkeeper_id (dalla formazione pubblicata al primo risultato)
 special_cards id, player_id, kind(nero_oro|blu), reparto(POR|DIF|CEN|ATT), bonus(1-5), reason,
               match_id, team, starts_at, ends_at(+7 giorni), assigned_by
@@ -583,6 +594,13 @@ stanza vocale"), su iOS con la modalità audio in background.
 Storage buckets: `avatars`, `trophies`, `match-media`, `tactics`, `chat` (foto e vocali),
 `tournaments` (tutti privati, letti tramite URL firmati, con limiti di dimensione e tipo di
 file).
+
+**Difese contro chi ha solo un login** (migrazione `0053`): sospesi e in attesa non riempiono lo
+spazio (foto fino a 1 MB, 6 file a persona con `avatar_upload_ok`, 10 telefoni con
+`register_device_token`, niente indirizzo della foto di Google); un messaggio ha la data del
+server, un tipo tra `poll`, `replay` e `announcement` (**un tipo nuovo mandato dall'app va
+aggiunto a `messages_from_people`**) e al massimo 30 al minuto. I limiti di ritmo si contano con
+`within_limit(azione, volte, finestra)`, tabella `action_counts`.
 
 Ogni migrazione è provata in CI su un PostgreSQL vuoto (`tools/db/test/`: parti di Supabase
 simulate + controlli su RLS e trigger) prima di essere applicata al database vero.

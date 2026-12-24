@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/push/push_service.dart';
+import 'package:milanac/features/impostazioni/impostazioni_page.dart';
 import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/privacy/privacy_page.dart';
 import 'package:milanac/main.dart';
@@ -99,4 +101,26 @@ void main() {
     expect(text, isNot(contains('menu laterale')));
     expect(text, isNot(contains('ingranaggio')));
   });
+
+  test(
+    'eliminare l\'account: la conferma nell\'app, la privacy e la pagina del '
+    'sito dicono la stessa cosa',
+    () {
+      final privacy = File('assets/legal/privacy.md').readAsStringSync();
+      final page = File('sito/elimina-account.html').readAsStringSync();
+      for (final text in [deleteAccountText, privacy, page]) {
+        expect(text, contains('quello che hai scritto in chat'));
+        expect(text, contains('messaggi automatici su di te'));
+        expect(text, contains('senza dire che li hai creati tu'));
+      }
+      for (final text in [privacy, page]) {
+        expect(text, contains('dopo 30 giorni l\'account si cancella da solo'));
+        expect(text, contains('90 giorni'), reason: 'copie di sicurezza');
+      }
+      // Chi non ha più l'app trova la pagina, e scrive all'indirizzo della privacy.
+      expect(privacy, contains('/elimina-account'));
+      final env = jsonDecode(File('env/prod.json').readAsStringSync()) as Map;
+      expect(page, contains('mailto:${env['CONTACT_EMAIL']}'));
+    },
+  );
 }
