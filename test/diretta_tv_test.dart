@@ -298,11 +298,14 @@ void main() {
     );
     await tester.enterText(find.widgetWithText(TextField, 'MILANAC'), '2');
     await tester.enterText(find.widgetWithText(TextField, 'Avversari'), '0');
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Marcatori'),
-      'Rossi, Bianchi',
-    );
     await tester.pumpAndSettle();
+    for (final scorer in ['Rossi', 'Bianchi']) {
+      final button = find.widgetWithText(ActionChip, scorer);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
     expect(find.byKey(const Key('minuto-noi-1')), findsOneWidget);
     expect(find.byKey(const Key('minuto-loro-0')), findsNothing);
 
@@ -329,8 +332,8 @@ void main() {
         .value!
         .firstWhere((m) => m.opponent == 'Atletico Joystick');
     expect(saved.timeline, const [
-      MatchGoal(minute: 12, ours: true, scorer: 'Rossi'),
-      MatchGoal(minute: 75, ours: true, scorer: 'Bianchi'),
+      MatchGoal(minute: 12, ours: true, scorer: 'Marco Rossi'),
+      MatchGoal(minute: 75, ours: true, scorer: 'Luca Bianchi'),
     ]);
   });
 

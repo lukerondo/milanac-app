@@ -21,8 +21,10 @@ import '../calendario/events_repository.dart';
 import '../formazione/formation_repository.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../presenze/evening.dart';
+import '../risultati/event_results.dart';
+import '../risultati/match_editor.dart';
 import '../risultati/opponent_crest.dart';
-import '../risultati/result_ui.dart' show ClubCrest;
+import '../risultati/result_ui.dart';
 import '../risultati/versus.dart';
 import '../rosa/member.dart';
 
@@ -39,7 +41,8 @@ const partyLead = Duration(minutes: 30);
 const lobbyLead = Duration(minutes: 10);
 
 /// Lo stemma contro l'avversario e il conto alla rovescia al calcio d'inizio (ore, minuti,
-/// secondi); poi "in corso" e il fischio finale.
+/// secondi); poi "in corso", il pulsante del Direttivo per il risultato e, appena c'è, il
+/// punteggio finale.
 class MatchDayHeader extends ConsumerStatefulWidget {
   const MatchDayHeader({super.key, required this.event, required this.team});
   final ClubEvent event;
@@ -74,6 +77,12 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
     final headline = matchHeadline(widget.event, widget.team);
     final opponent = headline.opponent ?? widget.event.title;
     final time = DateFormat('HH:mm').format(kickoff);
+    final saved = ref.watch(eventResultsProvider)[widget.event.id];
+    final result = hasResult(saved) ? saved : null;
+    final canWrite =
+        result == null &&
+        canHaveResult(widget.event, now) &&
+        (ref.watch(profileProvider).value?.isDirettivo ?? false);
     // Una locandina sempre scura, anche nel tema chiaro.
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
@@ -94,9 +103,9 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
                     opponent,
                     OpponentCrest(opponent, size: 64),
                   ),
-                  middle: const Text(
-                    'VS',
-                    style: TextStyle(
+                  middle: Text(
+                    result == null ? 'VS' : scoreText(result),
+                    style: const TextStyle(
                       fontFamily: sportFont,
                       fontSize: 30,
                       height: 1.1,
@@ -106,7 +115,19 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                if (left > Duration.zero)
+                if (result != null)
+                  Text(
+                    'Finale · ${outcomeLabel(result.outcome)}',
+                    semanticsLabel:
+                        'Finale ${scoreText(result)}, '
+                        '${outcomeLabel(result.outcome)}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: HeroText.primary,
+                      fontSize: 15,
+                    ),
+                  )
+                else if (left > Duration.zero)
                   _Countdown(left: left, kickoff: time)
                 else if (-left < matchLength)
                   _Live(since: time, blink: now.second.isEven)
@@ -125,6 +146,36 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
                       color: HeroText.secondary,
                       fontSize: 14,
                     ),
+                  ),
+                ],
+                if (canWrite) ...[
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    // Sulla locandina, sempre scura: oro anche nel tema chiaro.
+                    style: FilledButton.styleFrom(
+                      backgroundColor: MilanacColors.gold,
+                      foregroundColor: MilanacColors.ink,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                    onPressed: () =>
+                        showEventResultEditor(context, ref, widget.event),
+                    icon: const Icon(Icons.scoreboard_rounded),
+                    label: const Text(
+                      'Inserisci il risultato',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ] else if (result != null) ...[
+                  const SizedBox(height: 6),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: HeroText.accent,
+                    ),
+                    onPressed: () => context.push('/partita/${result.id}'),
+                    child: const Text('Vedi la partita'),
                   ),
                 ],
               ],

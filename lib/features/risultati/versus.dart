@@ -51,13 +51,7 @@ class Fixture extends StatelessWidget {
         children: [
           s.crest,
           const SizedBox(height: 8),
-          Text(
-            s.name.toUpperCase(),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: posterName,
-          ),
+          _SideName(s.name.toUpperCase()),
         ],
       ),
     );
@@ -77,6 +71,41 @@ class Fixture extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Il nome sotto lo stemma: va a capo tra le parole, mai in mezzo. Se una parola non ci sta
+/// (schermo stretto, testo ingrandito) rimpicciolisce quanto basta, ma la riga resta alta
+/// uguale: i due nomi stanno sempre alla stessa altezza.
+class _SideName extends StatelessWidget {
+  const _SideName(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final word = TextPainter(
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        // Ogni parola su una riga: la larghezza è quella della più lunga.
+        text: TextSpan(text: name.replaceAll(' ', '\n'), style: posterName),
+      )..layout();
+      final fit = box.maxWidth / (word.width + 1);
+      word.dispose();
+      return Text(
+        name,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: fit < 1
+            ? posterName.apply(
+                fontSizeFactor: fit,
+                letterSpacingFactor: fit,
+                heightFactor: 1 / fit,
+              )
+            : posterName,
+      );
+    },
+  );
 }
 
 /// Il fondo di una sfida, come le locandine di FC: da una parte le strisce rossonere,

@@ -100,6 +100,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salva partita'));
     await tester.pumpAndSettle();
+    expect(find.text('PARTITA SALVATA'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
 
     expect(find.text('Inter Digitale'), findsOneWidget);
     expect(find.text('4 – 0'), findsOneWidget);

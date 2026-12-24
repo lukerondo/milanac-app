@@ -156,6 +156,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Salva partita'));
       await tester.pumpAndSettle();
+      // Salvata: la locandina da condividere, poi si torna ai Risultati.
+      expect(find.text('PARTITA SALVATA'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
     }
 
     // Tutte e due alle 21:30 italiane di oggi.

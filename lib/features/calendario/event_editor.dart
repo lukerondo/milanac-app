@@ -12,6 +12,9 @@ import '../../core/theme.dart';
 import '../../shared/ui.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../presenze/evening.dart';
+import '../risultati/event_results.dart';
+import '../risultati/match_editor.dart';
+import '../risultati/result_ui.dart' show scoreText;
 import 'club_event.dart';
 import 'events_repository.dart';
 
@@ -24,12 +27,14 @@ TextStyle _sheetTitle(AppPalette p) => TextStyle(
   color: p.text,
 );
 
+/// Il dettaglio di un evento; [page] è la pagina sotto, da cui si aprono gli altri fogli
+/// quando questo si chiude.
 Future<void> showEventDetails(
-  BuildContext context,
+  BuildContext page,
   ClubEvent e, {
   required bool editable,
 }) => showModalBottomSheet(
-  context: context,
+  context: page,
   showDragHandle: true,
   isScrollControlled: true,
   builder: (sheet) => Consumer(
@@ -39,6 +44,8 @@ Future<void> showEventDetails(
         "EEEE d MMMM yyyy 'alle' HH:mm",
         'it',
       ).format(e.startsAt);
+      final result = ref.watch(eventResultsProvider)[e.id];
+      final now = italianClock(ref.watch(clockProvider)());
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -96,13 +103,34 @@ Future<void> showEventDetails(
                   style: TextStyle(color: p.text, fontSize: 16),
                 ),
               ],
+              if (hasResult(result)) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheet).pop();
+                    page.push('/partita/${result.id}');
+                  },
+                  icon: const Icon(Icons.scoreboard_rounded),
+                  label: Text('Risultato: ${scoreText(result!)}'),
+                ),
+              ] else if (editable && canHaveResult(e, now)) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheet).pop();
+                    showEventResultEditor(page, ref, e);
+                  },
+                  icon: const Icon(Icons.scoreboard_rounded),
+                  label: const Text('Inserisci il risultato'),
+                ),
+              ],
               if (e.type == EventType.torneo) ...[
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: () {
                     Navigator.of(sheet).pop();
                     // La formazione della squadra della partita.
-                    context.push(formationPath(e.team));
+                    page.push(formationPath(e.team));
                   },
                   icon: const Icon(Icons.sports_soccer_rounded),
                   label: const Text('Vedi formazione'),
@@ -145,7 +173,7 @@ Future<void> showEventDetails(
                       child: FilledButton.icon(
                         onPressed: () {
                           Navigator.of(sheet).pop();
-                          showEventEditor(context, event: e);
+                          showEventEditor(page, event: e);
                         },
                         icon: const Icon(Icons.edit_rounded),
                         label: const Text('Modifica'),
