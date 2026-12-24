@@ -35,7 +35,7 @@ Future<void> openEditor(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text(name).first);
   await tester.pumpAndSettle();
-  expect(find.text('Modifica membro'), findsOneWidget);
+  expect(find.text('MODIFICA MEMBRO'), findsOneWidget);
 }
 
 Future<void> tapInSheet(WidgetTester tester, Finder finder) async {
@@ -68,7 +68,7 @@ void main() {
 
     await tapInSheet(tester, find.widgetWithText(FilterChip, 'Capitano'));
     await tapInSheet(tester, find.text('Salva'));
-    expect(find.text('Modifica membro'), findsNothing, reason: 'foglio chiuso');
+    expect(find.text('MODIFICA MEMBRO'), findsNothing, reason: 'foglio chiuso');
     var p2 = (await memberOf(repo, 'p2'))!;
     expect(p2.role, ClubRole.direttivo);
     expect(p2.direttivoRoles, [DirettivoRole.capitano]);
@@ -116,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Account di Luca Bianchi eliminato.'), findsOneWidget);
     expect(await memberOf(repo, 'p3'), isNull);
-    expect(find.text('Modifica membro'), findsNothing);
+    expect(find.text('MODIFICA MEMBRO'), findsNothing);
   });
 
   testWidgets('Chi si è registrato ma non è entrato: il Direttivo lo vede e '
@@ -189,7 +189,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Account di Luca Bianchi eliminato.'), findsOneWidget);
     expect(await memberOf(repo, 'p3'), isNull);
-    expect(find.text('Modifica membro'), findsNothing);
+    expect(find.text('MODIFICA MEMBRO'), findsNothing);
   });
 
   testWidgets('Chi si è registrato ma non è entrato: il Direttivo lo vede e '

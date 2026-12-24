@@ -11,15 +11,14 @@ import 'package:go_router/go_router.dart';
 import '../../core/audio_focus.dart';
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
-import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
-import '../../shared/wide_layout.dart';
 import '../chat/chat_repository.dart' show maxReplaySeconds;
 import '../chat/voice_player.dart' show formatSeconds;
 import '../chat/voice_file_io.dart'
@@ -304,7 +303,6 @@ class _BoardPageState extends ConsumerState<BoardPage>
   final _pending = ValueNotifier<BoardArrow?>(null);
   Size _size = Size.zero;
   int _seq = 0;
-  bool _saving = false;
 
   /// Quello che la pagina mostra della lavagna com'era all'ultima costruzione.
   _Shown? _shown;
@@ -924,8 +922,10 @@ class _BoardPageState extends ConsumerState<BoardPage>
     final picked = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
-      // Alto quanto serve (con il testo grande scorre invece di traboccare).
+      // Alto quanto serve (con il testo grande scorre invece di traboccare), ma mai sotto
+      // l'orologio del telefono.
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => StatefulBuilder(
         builder: (c, setSheet) => SafeArea(
           child: SingleChildScrollView(
@@ -1001,55 +1001,15 @@ class _BoardPageState extends ConsumerState<BoardPage>
   }
 
   Future<void> _save() async {
-    final info = await showDialog<_SaveInfo>(
-      context: context,
-      builder: (_) => _SaveDialog(
-        title: widget.tactic?.title ?? '',
-        module: _editor.state.module,
-        description: widget.tactic?.description ?? '',
-      ),
+    final saved = await showEditorSheet<String>(
+      context,
+      builder: (_) => _SaveSheet(board: _editor.state, tactic: widget.tactic),
     );
-    if (info == null || !mounted) return;
-    setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
-    final nav = Navigator.of(context);
-    // Serve anche se intanto la pagina si chiude.
-    final container = ProviderScope.containerOf(context, listen: false);
-    try {
-      final state = _editor.state.copyWith(module: info.module);
-      final png = await renderBoardImage(state, width: 900);
-      await container
-          .read(tacticsRepositoryProvider)
-          .save(
-            Tactic(
-              id: widget.tactic?.id ?? '',
-              title: info.title,
-              module: info.module,
-              description: info.description,
-              imagePath: widget.tactic?.imagePath,
-              localImage: widget.tactic?.localImage,
-              board: state,
-              team: state.team,
-            ),
-            image: png,
-            imageContentType: 'image/png',
-          );
-      // L'elenco si aggiorna anche in tempo reale; per sicurezza si ricarica.
-      container.invalidate(tacticsProvider);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Schema "${info.title}" salvato in Tattiche e schemi.'),
-        ),
-      );
-      if (mounted) nav.pop();
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Salvataggio non riuscito')),
-        ),
-      );
-      if (mounted) setState(() => _saving = false);
-    }
+    if (saved == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Schema "$saved" salvato in Tattiche e schemi.')),
+    );
+    _leave(context);
   }
 
   Future<void> _startRecording() async {
@@ -1232,7 +1192,6 @@ class _BoardPageState extends ConsumerState<BoardPage>
         ? _crossHint
         : _tool.hint;
     final p = context.pal;
-    final wide = isWideLayout(context);
     return PopScope(
       canPop: !_recording && !_micBusy,
       onPopInvokedWithResult: (didPop, _) {
@@ -1256,15 +1215,13 @@ class _BoardPageState extends ConsumerState<BoardPage>
                       )
                     else
                       _RecordButton(
-                        onPressed: _saving || _micBusy ? null : _startRecording,
+                        onPressed: _micBusy ? null : _startRecording,
                       ),
                     const SizedBox(width: 8),
                     Tooltip(
                       message: 'Salva lo schema',
                       child: FilledButton(
-                        onPressed: _saving || _recording || _micBusy
-                            ? null
-                            : _save,
+                        onPressed: _recording || _micBusy ? null : _save,
                         style: _headerButtonStyle(FilledButton.styleFrom()),
                         child: const Text('Salva'),
                       ),
@@ -1293,8 +1250,7 @@ class _BoardPageState extends ConsumerState<BoardPage>
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: _centered(
-              wide: wide,
-              child: Column(
+              Column(
                 children: [
                   Flexible(
                     child: AspectRatio(
@@ -1380,7 +1336,6 @@ class _BoardPageState extends ConsumerState<BoardPage>
         bottomNavigationBar: readOnly
             ? null
             : _ToolBar(
-                wide: wide,
                 tool: _tool,
                 dashed: _dashed,
                 canUndo: shown.canUndo,
@@ -1400,19 +1355,17 @@ class _BoardPageState extends ConsumerState<BoardPage>
   }
 }
 
-/// Sugli schermi larghi il campo (con il suggerimento e le zone) e gli strumenti
-/// stanno in una colonna al centro, non attaccati a sinistra o larghi quanto lo
-/// schermo.
-Widget _centered({required bool wide, required Widget child}) => wide
-    ? Align(
-        alignment: Alignment.topCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: ContentWidth.maxWidth),
-          child: child,
-        ),
-      )
-    : child;
+/// Il campo (con il suggerimento e le zone) e gli strumenti stanno al centro, in una colonna
+/// non più larga del contenuto delle altre pagine: su un tablet o un PC il campo è più
+/// stretto dello schermo e resterebbe attaccato a sinistra.
+Widget _centered(Widget child) => Align(
+  alignment: Alignment.topCenter,
+  heightFactor: 1,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: ContentWidth.maxWidth),
+    child: child,
+  ),
+);
 
 /// I pulsanti della barra in alto: alti 40, angoli da 10, testo 14 in grassetto.
 ButtonStyle _headerButtonStyle(ButtonStyle base) => base.copyWith(
@@ -1778,7 +1731,6 @@ class _InfoPill extends StatelessWidget {
 /// dall'icona (l'etichetta resta corta: sei pulsanti stanno anche a 320 dp).
 class _ToolBar extends StatelessWidget {
   const _ToolBar({
-    required this.wide,
     required this.tool,
     required this.dashed,
     required this.canUndo,
@@ -1787,8 +1739,6 @@ class _ToolBar extends StatelessWidget {
     required this.onClear,
   });
 
-  /// Schermo largo: i pulsanti stanno al centro, non larghi quanto lo schermo.
-  final bool wide;
   final BoardTool tool;
   final bool dashed;
   final bool canUndo;
@@ -1838,8 +1788,7 @@ class _ToolBar extends StatelessWidget {
               // Sei pulsanti: a 320 dp ognuno è largo 48, quanto basta per
               // "Gettoni" in grassetto.
               child: _centered(
-                wide: wide,
-                child: Padding(
+                Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6,
                     vertical: 8,
@@ -2217,39 +2166,65 @@ class _PlayerSheetState extends ConsumerState<_PlayerSheet> {
   }
 }
 
-class _SaveInfo {
-  const _SaveInfo(this.title, this.module, this.description);
-  final String title;
-  final String module;
-  final String description;
-}
+/// Nome, modulo e spiegazione dello schema. Si salva da qui: se la rete manca il foglio resta
+/// aperto e non c'è niente da riscrivere. Restituisce il nome dello schema.
+class _SaveSheet extends ConsumerStatefulWidget {
+  const _SaveSheet({required this.board, this.tactic});
+  final BoardState board;
 
-/// Nome, modulo e spiegazione dello schema da salvare.
-class _SaveDialog extends StatefulWidget {
-  const _SaveDialog({
-    required this.title,
-    required this.module,
-    required this.description,
-  });
-  final String title;
-  final String module;
-  final String description;
+  /// Lo schema aperto dalle Tattiche (null = nuovo).
+  final Tactic? tactic;
 
   @override
-  State<_SaveDialog> createState() => _SaveDialogState();
+  ConsumerState<_SaveSheet> createState() => _SaveSheetState();
 }
 
-class _SaveDialogState extends State<_SaveDialog> {
+class _SaveSheetState extends ConsumerState<_SaveSheet> with EditorSheetState {
   static const _otherModules = ['Piazzati', 'Difesa', 'Attacco'];
-  late final _title = TextEditingController(text: widget.title);
-  late final _description = TextEditingController(text: widget.description);
-  late String _module = widget.module;
+  late final _title = TextEditingController(text: widget.tactic?.title);
+  late final _description = TextEditingController(
+    text: widget.tactic?.description,
+  );
+  late String _module = widget.board.module;
+
+  @override
+  Object written() => (_title.text.trim(), _description.text.trim(), _module);
 
   @override
   void dispose() {
     _title.dispose();
     _description.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    if (title.isEmpty) return showError('Dai un nome allo schema.');
+    // Serve anche se intanto la pagina si chiude.
+    final container = ProviderScope.containerOf(context, listen: false);
+    await saveAndClose(() async {
+      final board = widget.board.copyWith(module: _module);
+      final png = await renderBoardImage(board, width: 900);
+      await container
+          .read(tacticsRepositoryProvider)
+          .save(
+            Tactic(
+              id: widget.tactic?.id ?? '',
+              title: title,
+              module: _module,
+              description: _description.text.trim(),
+              imagePath: widget.tactic?.imagePath,
+              localImage: widget.tactic?.localImage,
+              board: board,
+              team: board.team,
+            ),
+            image: png,
+            imageContentType: 'image/png',
+          );
+      // L'elenco si aggiorna anche in tempo reale; per sicurezza si ricarica.
+      container.invalidate(tacticsProvider);
+      return title;
+    }, failed: 'Salvataggio non riuscito');
   }
 
   @override
@@ -2259,58 +2234,43 @@ class _SaveDialogState extends State<_SaveDialog> {
       ..._otherModules,
       _module,
     }.toList();
-    return AlertDialog(
-      title: const Text('Salva lo schema'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _title,
-              autofocus: true,
-              maxLength: 80,
-              decoration: const InputDecoration(
-                labelText: 'Nome',
-                hintText: 'es. Uscita dal basso',
-              ),
-            ),
-            DropdownButtonFormField<String>(
-              initialValue: _module,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Modulo di partenza',
-              ),
-              items: [
-                for (final m in modules)
-                  DropdownMenuItem(value: m, child: Text(m)),
-              ],
-              onChanged: (v) => setState(() => _module = v ?? _module),
-            ),
-            TextField(
-              controller: _description,
-              minLines: 2,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Spiegazione (facoltativa)',
-              ),
-            ),
+    return EditorSheet(
+      title: 'Salva lo schema',
+      changed: changed,
+      saving: saving,
+      error: error,
+      fields: [
+        TextField(
+          controller: _title,
+          autofocus: widget.tactic == null,
+          maxLength: 80,
+          decoration: const InputDecoration(
+            labelText: 'Nome',
+            hintText: 'es. Uscita dal basso',
+          ),
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: _module,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Modulo di partenza'),
+          items: [
+            for (final m in modules) DropdownMenuItem(value: m, child: Text(m)),
           ],
+          onChanged: (v) => setState(() => _module = v ?? _module),
         ),
-      ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _description,
+          minLines: 2,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            labelText: 'Spiegazione (facoltativa)',
+          ),
+        ),
+      ],
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Annulla'),
-        ),
         FilledButton(
-          onPressed: () {
-            final title = _title.text.trim();
-            if (title.isEmpty) return;
-            Navigator.pop(
-              context,
-              _SaveInfo(title, _module, _description.text.trim()),
-            );
-          },
+          onPressed: saving ? null : _save,
           child: const Text('Salva'),
         ),
       ],

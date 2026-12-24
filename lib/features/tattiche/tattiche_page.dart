@@ -10,6 +10,7 @@ import '../../core/errors.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/ui.dart';
 import '../formazione/modules.dart';
 import '../lavagna/board_model.dart';
@@ -437,12 +438,7 @@ class TacticPage extends ConsumerWidget {
 }
 
 Future<void> showTacticEditor(BuildContext context, {Tactic? tactic}) =>
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _TacticEditor(tactic: tactic),
-    );
+    showEditorSheet(context, builder: (_) => _TacticEditor(tactic: tactic));
 
 class _TacticEditor extends ConsumerStatefulWidget {
   const _TacticEditor({this.tactic});
@@ -452,7 +448,8 @@ class _TacticEditor extends ConsumerStatefulWidget {
   ConsumerState<_TacticEditor> createState() => _TacticEditorState();
 }
 
-class _TacticEditorState extends ConsumerState<_TacticEditor> {
+class _TacticEditorState extends ConsumerState<_TacticEditor>
+    with EditorSheetState {
   static const _otherModules = ['Piazzati', 'Difesa', 'Attacco'];
   late final _title = TextEditingController(text: widget.tactic?.title);
   late final _description = TextEditingController(
@@ -460,7 +457,10 @@ class _TacticEditorState extends ConsumerState<_TacticEditor> {
   );
   late String? _module = widget.tactic?.module;
   Uint8List? _image;
-  bool _saving = false;
+
+  @override
+  Object written() =>
+      (_title.text.trim(), _description.text.trim(), _module, _image);
 
   @override
   void dispose() {
@@ -470,7 +470,6 @@ class _TacticEditorState extends ConsumerState<_TacticEditor> {
   }
 
   Future<void> _pickImage() async {
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final file = await ImagePicker().pickImage(
         source: ImageSource.gallery,
@@ -482,21 +481,12 @@ class _TacticEditorState extends ConsumerState<_TacticEditor> {
       if (mounted) setState(() => _image = bytes);
     } catch (e) {
       // Permesso delle foto negato, file illeggibile...
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Immagine non caricata')),
-        ),
-      );
+      if (mounted) showError(friendlyError(e, action: 'Immagine non caricata'));
     }
   }
 
   Future<void> _save() async {
-    if (_title.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Inserisci un titolo.')));
-      return;
-    }
-    setState(() => _saving = true);
+    if (_title.text.trim().isEmpty) return showError('Inserisci un titolo.');
     final t = Tactic(
       id: widget.tactic?.id ?? '',
       title: _title.text.trim(),
@@ -509,103 +499,79 @@ class _TacticEditorState extends ConsumerState<_TacticEditor> {
       team: widget.tactic?.team,
     );
     final container = ProviderScope.containerOf(context, listen: false);
-    try {
+    await saveAndClose(() async {
       await container.read(tacticsRepositoryProvider).save(t, image: _image);
       // L'elenco si aggiorna anche in tempo reale; per sicurezza si ricarica.
       container.invalidate(tacticsProvider);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Salvataggio non riuscito')),
-        ),
-      );
-    }
+      return null;
+    }, failed: 'Salvataggio non riuscito');
   }
 
   @override
   Widget build(BuildContext context) {
     final modules = [...formationModules.keys, ..._otherModules];
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.tactic == null ? 'NUOVA TATTICA' : 'MODIFICA TATTICA',
-              style: const TextStyle(
-                fontFamily: sportFont,
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-                letterSpacing: .6,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _title,
-              maxLength: 80,
-              decoration: const InputDecoration(
-                labelText: 'Titolo',
-                hintText: 'es. Uscita dal basso con il 3-5-2',
-              ),
-            ),
-            const SizedBox(height: 4),
-            DropdownButtonFormField<String>(
-              initialValue: modules.contains(_module) ? _module : null,
-              decoration: const InputDecoration(
-                labelText: 'Modulo o tipo (facoltativo)',
-              ),
-              items: [
-                for (final m in modules)
-                  DropdownMenuItem(value: m, child: Text(m)),
-              ],
-              onChanged: (v) => setState(() => _module = v),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _description,
-              minLines: 4,
-              maxLines: 12,
-              maxLength: 4000,
-              decoration: const InputDecoration(
-                labelText: 'Spiegazione',
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: 4),
-            OutlinedButton.icon(
-              onPressed: _pickImage,
-              icon: const Icon(Icons.image_rounded),
-              label: Text(
-                _image != null || (widget.tactic?.hasImage ?? false)
-                    ? 'Cambia immagine'
-                    : 'Aggiungi immagine (lavagna, screenshot)',
-              ),
-            ),
-            if (_image != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Image.memory(_image!, height: 160, fit: BoxFit.cover),
-                ),
-              ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Text('Salva tattica'),
-            ),
-          ],
+    return EditorSheet(
+      title: widget.tactic == null ? 'Nuova tattica' : 'Modifica tattica',
+      changed: changed,
+      saving: saving,
+      error: error,
+      fields: [
+        TextField(
+          controller: _title,
+          maxLength: 80,
+          decoration: const InputDecoration(
+            labelText: 'Titolo',
+            hintText: 'es. Uscita dal basso con il 3-5-2',
+          ),
         ),
-      ),
+        const SizedBox(height: 4),
+        DropdownButtonFormField<String>(
+          initialValue: modules.contains(_module) ? _module : null,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Modulo o tipo (facoltativo)',
+          ),
+          items: [
+            for (final m in modules) DropdownMenuItem(value: m, child: Text(m)),
+          ],
+          onChanged: (v) => setState(() => _module = v),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _description,
+          minLines: 4,
+          maxLines: 12,
+          maxLength: 4000,
+          decoration: const InputDecoration(
+            labelText: 'Spiegazione',
+            alignLabelWithHint: true,
+          ),
+        ),
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: saving ? null : _pickImage,
+          icon: const Icon(Icons.image_rounded),
+          label: Text(
+            _image != null || (widget.tactic?.hasImage ?? false)
+                ? 'Cambia immagine'
+                : 'Aggiungi immagine (lavagna, screenshot)',
+          ),
+        ),
+        if (_image != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.memory(_image!, height: 160, fit: BoxFit.cover),
+            ),
+          ),
+      ],
+      actions: [
+        FilledButton(
+          onPressed: saving ? null : _save,
+          child: const Text('Salva tattica'),
+        ),
+      ],
     );
   }
 }

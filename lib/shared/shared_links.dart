@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/auth/providers.dart';
 import '../core/config.dart';
 import '../core/push/push_service.dart' show showAppMessage;
-import '../core/theme.dart';
+import 'editor_sheet.dart';
 
 /// Sezioni che usano i link condivisi (tabella `shared_links`):
 /// la colonna sonora e i video dei creator di Mondo Proclub.
@@ -291,20 +291,23 @@ Future<bool> openExternalLink(
 
 Future<bool> openSharedLink(String url) => openExternalLink(url);
 
-/// Finestra per aggiungere o modificare un link. [tags], se indicati, diventano una scelta.
-Future<SharedLink?> showSharedLinkEditor(
+/// Foglio per aggiungere o modificare un link, che [onSave] manda al server. [tags], se
+/// indicati, diventano una scelta.
+Future<void> showSharedLinkEditor(
   BuildContext context, {
   required LinkCategory category,
+  required Future<void> Function(SharedLink link) onSave,
   SharedLink? link,
   List<String> tags = const [],
   String title = '',
   String titleHint = '',
   String noteLabel = 'Nota (facoltativa)',
   String tagLabel = 'Ruolo',
-}) => showDialog<SharedLink>(
-  context: context,
-  builder: (_) => _SharedLinkDialog(
+}) => showEditorSheet(
+  context,
+  builder: (_) => _SharedLinkEditor(
     category: category,
+    onSave: onSave,
     link: link,
     tags: tags,
     title: title,
@@ -314,9 +317,10 @@ Future<SharedLink?> showSharedLinkEditor(
   ),
 );
 
-class _SharedLinkDialog extends StatefulWidget {
-  const _SharedLinkDialog({
+class _SharedLinkEditor extends StatefulWidget {
+  const _SharedLinkEditor({
     required this.category,
+    required this.onSave,
     required this.link,
     required this.tags,
     required this.title,
@@ -325,6 +329,7 @@ class _SharedLinkDialog extends StatefulWidget {
     required this.tagLabel,
   });
   final LinkCategory category;
+  final Future<void> Function(SharedLink link) onSave;
   final SharedLink? link;
   final List<String> tags;
   final String title;
@@ -333,16 +338,20 @@ class _SharedLinkDialog extends StatefulWidget {
   final String tagLabel;
 
   @override
-  State<_SharedLinkDialog> createState() => _SharedLinkDialogState();
+  State<_SharedLinkEditor> createState() => _SharedLinkEditorState();
 }
 
-class _SharedLinkDialogState extends State<_SharedLinkDialog> {
+class _SharedLinkEditorState extends State<_SharedLinkEditor>
+    with EditorSheetState {
   late final _title = TextEditingController(text: widget.link?.title);
   late final _url = TextEditingController(text: widget.link?.url);
   late final _note = TextEditingController(text: widget.link?.note);
   late String? _tag =
       widget.link?.tag ?? (widget.tags.isEmpty ? null : widget.tags.first);
-  String? _error;
+
+  @override
+  Object written() =>
+      (_title.text.trim(), _url.text.trim(), _note.text.trim(), _tag);
 
   @override
   void dispose() {
@@ -352,114 +361,96 @@ class _SharedLinkDialogState extends State<_SharedLinkDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     var url = _url.text.trim();
     if (url.isNotEmpty && !url.contains('://')) url = 'https://$url';
     final uri = Uri.tryParse(url);
-    if (_title.text.trim().isEmpty) {
-      setState(() => _error = 'Inserisci un titolo.');
-      return;
-    }
+    if (_title.text.trim().isEmpty) return showError('Inserisci un titolo.');
     if (uri == null ||
         !(uri.scheme == 'https' || uri.scheme == 'http') ||
         uri.host.isEmpty) {
-      setState(() => _error = 'Link non valido.');
-      return;
+      return showError('Link non valido.');
     }
     final note = _note.text.trim();
     final link = widget.link;
-    Navigator.pop(
-      context,
-      link == null
-          ? SharedLink(
-              id: '',
-              category: widget.category,
-              title: _title.text.trim(),
-              url: url,
-              note: note.isEmpty ? null : note,
-              tag: _tag,
-            )
-          : SharedLink(
-              id: link.id,
-              category: link.category,
-              title: _title.text.trim(),
-              url: url,
-              note: note.isEmpty ? null : note,
-              tag: _tag,
-              createdBy: link.createdBy,
-              createdAt: link.createdAt,
-              sortOrder: link.sortOrder,
-              status: link.status,
-              publishedBy: link.publishedBy,
-              publishedAt: link.publishedAt,
-            ),
-    );
+    final edited = link == null
+        ? SharedLink(
+            id: '',
+            category: widget.category,
+            title: _title.text.trim(),
+            url: url,
+            note: note.isEmpty ? null : note,
+            tag: _tag,
+          )
+        : SharedLink(
+            id: link.id,
+            category: link.category,
+            title: _title.text.trim(),
+            url: url,
+            note: note.isEmpty ? null : note,
+            tag: _tag,
+            createdBy: link.createdBy,
+            createdAt: link.createdAt,
+            sortOrder: link.sortOrder,
+            status: link.status,
+            publishedBy: link.publishedBy,
+            publishedAt: link.publishedAt,
+          );
+    await saveAndClose(() => widget.onSave(edited), failed: 'Non salvato');
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(
-        widget.title.isNotEmpty
-            ? widget.title
-            : widget.link == null
-            ? 'Nuovo link'
-            : 'Modifica link',
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.tags.isNotEmpty)
-              DropdownButtonFormField<String>(
-                initialValue: _tag,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: widget.tagLabel),
-                items: [
-                  for (final t in widget.tags)
-                    DropdownMenuItem(value: t, child: Text(t)),
-                ],
-                onChanged: (v) => setState(() => _tag = v),
-              ),
-            TextField(
-              controller: _title,
-              maxLength: 120,
-              decoration: InputDecoration(
-                labelText: 'Titolo',
-                hintText: widget.titleHint,
-              ),
-            ),
-            TextField(
-              controller: _url,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Link',
-                hintText: 'https://www.youtube.com/…',
-              ),
-            ),
-            TextField(
-              controller: _note,
-              maxLength: 300,
-              decoration: InputDecoration(labelText: widget.noteLabel),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: context.pal.danger),
-                ),
-              ),
+  Widget build(BuildContext context) => EditorSheet(
+    title: widget.title.isNotEmpty
+        ? widget.title
+        : widget.link == null
+        ? 'Nuovo link'
+        : 'Modifica link',
+    changed: changed,
+    saving: saving,
+    error: error,
+    fields: [
+      if (widget.tags.isNotEmpty) ...[
+        DropdownButtonFormField<String>(
+          initialValue: _tag,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: widget.tagLabel),
+          items: [
+            for (final t in widget.tags)
+              DropdownMenuItem(value: t, child: Text(t)),
           ],
+          onChanged: (v) => setState(() => _tag = v),
+        ),
+        const SizedBox(height: 12),
+      ],
+      TextField(
+        controller: _title,
+        maxLength: 120,
+        decoration: InputDecoration(
+          labelText: 'Titolo',
+          hintText: widget.titleHint,
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Annulla'),
+      TextField(
+        controller: _url,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          labelText: 'Link',
+          hintText: 'https://www.youtube.com/…',
         ),
-        FilledButton(onPressed: _submit, child: const Text('Salva')),
-      ],
-    );
-  }
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _note,
+        maxLength: 300,
+        decoration: InputDecoration(labelText: widget.noteLabel),
+      ),
+    ],
+    actions: [
+      FilledButton(
+        onPressed: saving ? null : _submit,
+        child: const Text('Salva'),
+      ),
+    ],
+  );
 }

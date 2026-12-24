@@ -8,16 +8,13 @@ import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
+import '../../shared/editor_sheet.dart';
+import '../lavagna/full_page.dart' show dangerButtonStyle;
 import 'member.dart';
 import 'rosa_repository.dart';
 
 Future<void> showMemberEditor(BuildContext context, Member member) =>
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _MemberEditor(member: member),
-    );
+    showEditorSheet(context, builder: (_) => _MemberEditor(member: member));
 
 /// Scheda di modifica di un membro (solo Direttivo).
 class _MemberEditor extends ConsumerStatefulWidget {
@@ -28,7 +25,8 @@ class _MemberEditor extends ConsumerStatefulWidget {
   ConsumerState<_MemberEditor> createState() => _MemberEditorState();
 }
 
-class _MemberEditorState extends ConsumerState<_MemberEditor> {
+class _MemberEditorState extends ConsumerState<_MemberEditor>
+    with EditorSheetState {
   late final _name = TextEditingController(text: widget.member.displayName);
   late final _gamertag = TextEditingController(text: widget.member.gamertag);
   late final _number = TextEditingController(
@@ -41,10 +39,18 @@ class _MemberEditorState extends ConsumerState<_MemberEditor> {
 
   /// Ruoli nel Direttivo (Capitano, Resp. Presenze...): almeno uno per il Direttivo.
   late final Set<DirettivoRole> _labels = widget.member.direttivoRoles.toSet();
-  bool _labelsMissing = false;
-  bool _saving = false;
 
   bool get _wasDirettivo => widget.member.role == ClubRole.direttivo;
+
+  @override
+  Object written() => (
+    [_name, _gamertag, _number].map((c) => c.text.trim()).join('\n'),
+    _role,
+    _position,
+    _joinedAt,
+    Team.values.where(_teams.contains).join(),
+    DirettivoRole.values.where(_labels.contains).join(),
+  );
 
   @override
   void dispose() {
@@ -56,10 +62,8 @@ class _MemberEditorState extends ConsumerState<_MemberEditor> {
 
   Future<void> _save({bool active = true}) async {
     if (_role == ClubRole.direttivo && _labels.isEmpty) {
-      setState(() => _labelsMissing = true);
-      return;
+      return showError('Scegli almeno un ruolo nel Direttivo.');
     }
-    setState(() => _saving = true);
     final gamertag = _gamertag.text.trim();
     // Gamertag e numero lasciati vuoti si cancellano davvero.
     final updated = widget.member.copyWith(
@@ -79,19 +83,10 @@ class _MemberEditorState extends ConsumerState<_MemberEditor> {
             if (_labels.contains(r)) r,
       ],
     );
-    try {
-      await ref.read(rosaRepositoryProvider).save(updated);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(friendlyError(e, action: 'Salvataggio non riuscito')),
-          ),
-        );
-      }
-    }
+    await saveAndClose(
+      () => ref.read(rosaRepositoryProvider).save(updated),
+      failed: 'Salvataggio non riuscito',
+    );
   }
 
   @override
@@ -100,185 +95,152 @@ class _MemberEditorState extends ConsumerState<_MemberEditor> {
     final isMe = ref.watch(currentUserIdProvider) == widget.member.id;
     final promoting = !_wasDirettivo && _role == ClubRole.direttivo;
     final demoting = _wasDirettivo && _role != ClubRole.direttivo;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return EditorSheet(
+      title: 'Modifica membro',
+      changed: changed,
+      saving: saving,
+      error: error,
+      fields: [
+        // I limiti sono quelli della tabella `profiles`.
+        TextField(
+          controller: _name,
+          maxLength: 40,
+          decoration: const InputDecoration(labelText: 'Nome'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _gamertag,
+          maxLength: 40,
+          decoration: const InputDecoration(labelText: 'Gamertag'),
+        ),
+        const SizedBox(height: 12),
+        Row(
           children: [
-            Text(
-              'Modifica membro',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            // I limiti sono quelli della tabella `profiles`.
-            TextField(
-              controller: _name,
-              maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Nome'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _gamertag,
-              maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Gamertag'),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _position,
-                    decoration: const InputDecoration(
-                      labelText: 'Ruolo in campo',
-                    ),
-                    items: [
-                      for (final p in fieldPositions)
-                        DropdownMenuItem(value: p, child: Text(p)),
-                    ],
-                    onChanged: (v) => setState(() => _position = v),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 100,
-                  child: TextField(
-                    controller: _number,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    decoration: const InputDecoration(labelText: 'Numero'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Text('Ruolo nel club'),
-            const SizedBox(height: 8),
-            SegmentedButton<ClubRole>(
-              segments: const [
-                ButtonSegment(
-                  value: ClubRole.giocatore,
-                  label: Text('Giocatore'),
-                ),
-                ButtonSegment(
-                  value: ClubRole.direttivo,
-                  label: Text('Direttivo'),
-                ),
-              ],
-              selected: {
-                _role == ClubRole.pending ? ClubRole.giocatore : _role,
-              },
-              onSelectionChanged: (s) => setState(() {
-                _role = s.first;
-                _labelsMissing = false;
-              }),
-            ),
-            if (_role == ClubRole.direttivo) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Ruoli nel Direttivo (almeno uno)',
-                style: TextStyle(fontSize: 14, color: p.textMuted),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final r in DirettivoRole.values)
-                    FilterChip(
-                      label: Text(r.label),
-                      selected: _labels.contains(r),
-                      onSelected: (on) => setState(() {
-                        on ? _labels.add(r) : _labels.remove(r);
-                        _labelsMissing = false;
-                      }),
-                    ),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: _position,
+                decoration: const InputDecoration(labelText: 'Ruolo in campo'),
+                items: [
+                  for (final p in fieldPositions)
+                    DropdownMenuItem(value: p, child: Text(p)),
                 ],
-              ),
-              if (_labelsMissing)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Scegli almeno un ruolo nel Direttivo.',
-                    style: TextStyle(fontSize: 14, color: p.danger),
-                  ),
-                ),
-            ],
-            if (promoting || demoting) ...[
-              const SizedBox(height: 8),
-              Text(
-                promoting
-                    ? 'Con la promozione avrà tutti i poteri del Direttivo: rosa, '
-                          'formazione, risultati, presenze di tutti, regolamento e '
-                          'Sala Direttivo. Lo saprà dalla Sala Direttivo.'
-                    : 'Tornerà giocatore e perderà i poteri del Direttivo.',
-                style: TextStyle(fontSize: 14, color: p.textMuted),
-              ),
-            ],
-            const SizedBox(height: 16),
-            const Text('Squadra (una o entrambe)'),
-            const SizedBox(height: 8),
-            TeamsPicker(
-              value: _teams,
-              onChanged: (t) => setState(() => _teams = t),
-            ),
-            const SizedBox(height: 12),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event_rounded),
-              title: const Text("Data d'ingresso"),
-              subtitle: Text(DateFormat('d MMMM yyyy', 'it').format(_joinedAt)),
-              onTap: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: _joinedAt,
-                  firstDate: DateTime(2015),
-                  lastDate: DateTime.now().add(const Duration(days: 365)),
-                );
-                if (picked != null) setState(() => _joinedAt = picked);
-              },
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Salva'),
+                onChanged: (v) => setState(() => _position = v),
               ),
             ),
-            if (widget.member.avatarPath != null && !isMe)
-              TextButton(
-                onPressed: _saving ? null : _confirmRemovePhoto,
-                child: const Text('Togli la foto del profilo'),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 100,
+              child: TextField(
+                controller: _number,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: const InputDecoration(labelText: 'Numero'),
               ),
-            if (!isMe) ...[
-              TextButton(
-                onPressed: _saving ? null : () => _confirmRemove(context),
-                child: Text(
-                  'Rimuovi dalla rosa',
-                  style: TextStyle(color: p.danger),
-                ),
-              ),
-              TextButton(
-                onPressed: _saving ? null : _delete,
-                child: Text(
-                  'Elimina l\'account',
-                  style: TextStyle(color: p.danger),
-                ),
-              ),
-            ],
+            ),
           ],
         ),
-      ),
+        const SizedBox(height: 16),
+        const Text('Ruolo nel club'),
+        const SizedBox(height: 8),
+        SegmentedButton<ClubRole>(
+          segments: const [
+            ButtonSegment(value: ClubRole.giocatore, label: Text('Giocatore')),
+            ButtonSegment(value: ClubRole.direttivo, label: Text('Direttivo')),
+          ],
+          selected: {_role == ClubRole.pending ? ClubRole.giocatore : _role},
+          onSelectionChanged: (s) => setState(() {
+            _role = s.first;
+            error = null;
+          }),
+        ),
+        if (_role == ClubRole.direttivo) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Ruoli nel Direttivo (almeno uno)',
+            style: TextStyle(fontSize: 14, color: p.textMuted),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final r in DirettivoRole.values)
+                FilterChip(
+                  label: Text(r.label),
+                  selected: _labels.contains(r),
+                  onSelected: (on) => setState(() {
+                    on ? _labels.add(r) : _labels.remove(r);
+                    error = null;
+                  }),
+                ),
+            ],
+          ),
+        ],
+        if (promoting || demoting) ...[
+          const SizedBox(height: 8),
+          Text(
+            promoting
+                ? 'Con la promozione avrà tutti i poteri del Direttivo: rosa, '
+                      'formazione, risultati, presenze di tutti, regolamento e '
+                      'Sala Direttivo. Lo saprà dalla Sala Direttivo.'
+                : 'Tornerà giocatore e perderà i poteri del Direttivo.',
+            style: TextStyle(fontSize: 14, color: p.textMuted),
+          ),
+        ],
+        const SizedBox(height: 16),
+        const Text('Squadra (una o entrambe)'),
+        const SizedBox(height: 8),
+        TeamsPicker(
+          value: _teams,
+          onChanged: (t) => setState(() => _teams = t),
+        ),
+        const SizedBox(height: 12),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.event_rounded),
+          title: const Text("Data d'ingresso"),
+          subtitle: Text(DateFormat('d MMMM yyyy', 'it').format(_joinedAt)),
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: _joinedAt,
+              firstDate: DateTime(2015),
+              lastDate: DateTime.now().add(const Duration(days: 365)),
+            );
+            if (picked != null) setState(() => _joinedAt = picked);
+          },
+        ),
+      ],
+      actions: [
+        FilledButton(
+          onPressed: saving ? null : _save,
+          child: const Text('Salva'),
+        ),
+        if (widget.member.avatarPath != null && !isMe)
+          TextButton(
+            onPressed: saving ? null : _confirmRemovePhoto,
+            child: const Text('Togli la foto del profilo'),
+          ),
+        if (!isMe) ...[
+          TextButton(
+            onPressed: saving ? null : () => _confirmRemove(context),
+            child: Text(
+              'Rimuovi dalla rosa',
+              style: TextStyle(color: p.danger),
+            ),
+          ),
+          TextButton(
+            onPressed: saving ? null : _delete,
+            child: Text(
+              'Elimina l\'account',
+              style: TextStyle(color: p.danger),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -296,6 +258,7 @@ class _MemberEditorState extends ConsumerState<_MemberEditor> {
             child: const Text('Annulla'),
           ),
           FilledButton(
+            style: dangerButtonStyle(c),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Rimuovi'),
           ),
@@ -328,33 +291,29 @@ class _MemberEditorState extends ConsumerState<_MemberEditor> {
       ),
     );
     if (ok != true || !mounted) return;
-    setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(rosaRepositoryProvider).removePhoto(widget.member);
-      if (mounted) Navigator.of(context).pop();
+    final done = await saveAndClose(
+      () => ref.read(rosaRepositoryProvider).removePhoto(widget.member),
+      failed: 'Foto non tolta',
+    );
+    if (done) {
       messenger.showSnackBar(const SnackBar(content: Text('Foto tolta.')));
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      messenger.showSnackBar(
-        SnackBar(content: Text(friendlyError(e, action: 'Foto non tolta'))),
-      );
     }
   }
 
   Future<void> _delete() async {
     if (!await confirmDeleteAccount(context, widget.member) || !mounted) return;
-    setState(() => _saving = true);
-    final deleted = await deleteMemberAccount(context, ref, widget.member);
-    if (!mounted) return;
-    if (deleted) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() => _saving = false);
-    }
+    final messenger = ScaffoldMessenger.of(context);
+    final done = await saveAndClose(
+      () => ref.read(rosaRepositoryProvider).deleteAccount(widget.member.id),
+      failed: 'Account non eliminato',
+    );
+    if (done) messenger.showSnackBar(_accountDeleted(widget.member));
   }
 }
+
+SnackBar _accountDeleted(Member member) =>
+    SnackBar(content: Text('Account di ${member.displayName} eliminato.'));
 
 /// Doppia conferma prima di eliminare l'account di un membro: si spiega cosa sparisce
 /// e si spunta "Ho capito" prima del pulsante.
@@ -375,9 +334,7 @@ Future<bool> deleteMemberAccount(
   final messenger = ScaffoldMessenger.of(context);
   try {
     await ref.read(rosaRepositoryProvider).deleteAccount(member.id);
-    messenger.showSnackBar(
-      SnackBar(content: Text('Account di ${member.displayName} eliminato.')),
-    );
+    messenger.showSnackBar(_accountDeleted(member));
     return true;
   } catch (e) {
     messenger.showSnackBar(
