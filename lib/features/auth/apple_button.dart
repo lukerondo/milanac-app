@@ -55,8 +55,9 @@ class AppleButton extends StatelessWidget {
   }
 }
 
-/// Il logo di Apple: il tracciato è quello del pulsante pronto `sign_in_with_apple` (licenza
-/// MIT), non un disegno nostro, che Apple non ammette.
+/// Il logo di Apple, che non ammette disegni inventati: il tracciato è quello del pulsante pronto
+/// `sign_in_with_apple` (licenza MIT). Prima di mandare l'app ad Apple si confronta con il file
+/// ufficiale (Apple Design Resources).
 class _AppleLogo extends CustomPainter {
   const _AppleLogo(this.color);
   final Color color;

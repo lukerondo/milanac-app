@@ -38,7 +38,7 @@ Puoi chiedere accesso, correzione o cancellazione dei tuoi dati usando il contat
 I tuoi dati li cambi da Profilo (la tua foto in alto a destra) → Impostazioni → Dati personali. In fondo alle Impostazioni c'è "Elimina il mio account": cancella in qualsiasi momento account, profilo e presenze; i messaggi e i contenuti del club che hai creato (es. eventi) restano senza il tuo nome.
 
 ## Minori
-L'app è destinata ai membri del club. Per iscriversi bisogna avere almeno 14 anni.
+Per iscriversi bisogna avere almeno 14 anni.
 
 ## Modifiche
 Eventuali modifiche a questa informativa saranno pubblicate in questa pagina.

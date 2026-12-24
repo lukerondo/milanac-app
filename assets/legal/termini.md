@@ -4,12 +4,11 @@ Ultimo aggiornamento: 24 dicembre 2026
 Sono le regole per usare l'app MILANAC Pro Club. Sono poche: leggile prima di iscriverti.
 
 ## Chi siamo
-MILANAC Pro Club è un club amatoriale: un gruppo di amici che gioca a Pro Clubs. L'app è gratuita, la facciamo nel tempo libero e non ci guadagniamo niente. Non abbiamo legami con AC Milan, Electronic Arts (EA) o altre squadre e aziende: i loro nomi e i loro marchi sono loro.
+MILANAC Pro Club è un club amatoriale: un gruppo di amici che gioca a calcio online. L'app è gratuita, la facciamo nel tempo libero e non ci guadagniamo niente. Non abbiamo legami con AC Milan, Electronic Arts (EA) o altre squadre e aziende: i loro nomi e i loro marchi sono loro.
 
 ## Chi può entrare
 - Devi avere almeno 14 anni.
-- L'app è per i membri del club. Per iscriverti ti serve la password che dà il Direttivo.
-- Chi entra lo decide il Direttivo, che può accettare la tua richiesta oppure no.
+- Chiunque può iscriversi. Nel club si entra quando un membro del Direttivo accetta la richiesta: può anche dire di no.
 - L'account è solo tuo: non prestarlo e non dire a nessuno la tua password.
 
 ## Come ci si comporta
@@ -25,7 +24,7 @@ MILANAC Pro Club è un club amatoriale: un gruppo di amici che gioca a Pro Clubs
 
 ## Il tuo account
 - Quello che scrivi e carichi resta tuo. Ci permetti solo di mostrarlo ai membri del club, dentro l'app.
-- Puoi cancellare l'account da solo, quando vuoi: Profilo (la tua foto in alto a destra) → Impostazioni → "Elimina il mio account". Se stai ancora aspettando di entrare, lo trovi nella pagina di attesa.
+- Puoi cancellare l'account da solo, quando vuoi: Profilo (la tua foto in alto a destra) → Impostazioni → "Elimina il mio account". Se non sei ancora nel club, lo trovi nella pagina in cui sei.
 - Che cosa facciamo con i tuoi dati è scritto nella Privacy.
 
 ## Se qualcosa cambia

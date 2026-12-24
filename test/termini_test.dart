@@ -78,7 +78,7 @@ void main() {
       'club amatoriale',
       'Non abbiamo legami',
       'almeno $minimumAge anni',
-      'lo decide il Direttivo',
+      'Direttivo accetta la richiesta',
       'Niente insulti',
       'segnalarlo',
       'vengono tolti',
