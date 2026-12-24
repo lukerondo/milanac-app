@@ -163,7 +163,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    Direttivo), quando arrivano i **promemoria** (trenta minuti prima, quando i convocati
    devono essere in party come da regolamento, e dieci minuti prima per la lobby, o
    "spenti" con il link alle impostazioni) e, per il Direttivo, *Chiama* la squadra in
-   lobby; la partita di stasera non si ripete in "Prossima partita".
+   lobby; la partita di stasera non si ripete in "Prossima partita". Venti minuti dopo il
+   calcio d'inizio il Direttivo trova *Inserisci il risultato* (la stessa riga sta in "Da fare
+   oggi" della Sala Direttivo finché manca, per una settimana); scritto, il tabellone mostra a
+   tutti il punteggio finale.
 3. **Barra in basso a cinque schede** (sempre visibile, ognuna ricorda dove eri rimasto):
    - *Home* · *Presenze* · *Partite* (Calendario, Risultati, Tornei; da qui Formazione e
      dettaglio partita) · *Chat* (con i non letti sull'icona) · *Club* (Rosa, Carte speciali,
@@ -198,12 +201,23 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    (numero e nome); chi esce dal campo perde i suoi ruoli, che tornano "da scegliere",
    quindi non si pubblica mai un battitore in panchina. I giocatori vedono i ruoli
    assegnati sotto la formazione pubblicata.
-6. **Calendario** – vista mensile + lista; tipi evento: *Partita torneo*, *Amichevole*,
-   *Allenamento*, *Riunione*, *Altro*. Solo il Direttivo crea eventi (notifica alla squadra
-   o a tutti). Ogni giorno compare l'allenamento automatico delle 21:30 per la squadra che
-   non ha altro in programma.
-7. **Risultati** – partite (torneo/amichevole, avversario, punteggio, marcatori e, se il
-   Direttivo li scrive, i minuti dei gol). La pagina della partita è come una diretta TV:
+6. **Calendario** – questa settimana e più avanti, solo ciò che cambia rispetto agli
+   allenamenti; la prossima partita è una locandina con gli stemmi, sotto ci sono gli ultimi
+   risultati. Tipi evento: *Partita torneo*, *Amichevole*, *Allenamento*, *Riunione*, *Altro*.
+   Solo il Direttivo crea eventi (notifica alla squadra o a tutti). Nel modulo la squadra si
+   sceglie sempre (nessuna è scelta prima) e per le partite Avversario, Torneo e Giornata
+   compongono il titolo, "FVPA Serie B – 3ª giornata vs Real Prova" (`match_title.dart`):
+   l'app e il server leggono l'avversario da lì. *Duplica* apre un evento nuovo già compilato
+   da uno che c'è. Se una partita si sposta o si annulla la squadra riceve un avviso.
+7. **Risultati** – bilancio, ultime cinque partite (esito e scudetto dell'avversario) ed
+   elenco, con i filtri per squadra e tipo. **I numeri della stagione** (`season_table.dart`,
+   da luglio come l'Albo d'oro, stessi filtri): marcatori, porte inviolate del portiere scritto
+   nella partita e carte speciali; podio, primi dieci e la propria riga. Ogni partita ha
+   torneo/amichevole, avversario, punteggio, marcatori e, se il Direttivo li scrive, i minuti
+   dei gol. Il modulo aperto da una partita del calendario è già compilato; i marcatori si
+   scelgono dai nomi della rosa (`matches.scorer_ids`), con un avviso se i gol non tornano con
+   il punteggio o un nome non è di nessuno; salvato, si apre la grafica da condividere.
+   La pagina della partita è come una diretta TV:
    tabellone con le caselle del punteggio e i marcatori con i minuti sotto ogni squadra,
    cronaca dal calcio d'inizio al fischio finale (linea del tempo, gol con la foto del
    marcatore e il punteggio dopo ogni gol), foto, clip e video di YouTube in grande da
@@ -366,7 +380,8 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     della settimana**, con bonus da +1 a +5 sull'overall; la **blu elettrico** (+5) arriva da
     sola quando si salva il risultato: tripletta (dai marcatori) o portiere alla terza partita
     ufficiale di fila senza subire gol (il portiere della partita viene dalla formazione
-    pubblicata, correggibile nell'editor). Durano 7 giorni; la blu batte la nero/oro.
+    pubblicata quel giorno, altrimenti lo sceglie il Direttivo). Durano 7 giorni; la blu batte
+    la nero/oro.
     Ogni assegnazione aggiorna l'annuncio in *Comunicazioni* ("Carte speciali della Nª
     giornata…"), avvisa la squadra e manda al premiato la notifica che apre la sua carta
     con il walkout dedicato. La sezione *Carte speciali* mostra la settimana in corso e lo

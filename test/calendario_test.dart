@@ -5,6 +5,9 @@ import 'package:milanac/core/teams.dart';
 import 'package:milanac/features/calendario/calendario_page.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
+import 'package:milanac/features/risultati/match.dart';
+import 'package:milanac/features/risultati/matches_repository.dart';
+import 'package:milanac/features/risultati/opponent_crest.dart';
 import 'package:milanac/features/risultati/risultati_page.dart';
 import 'package:milanac/shared/ui.dart';
 
@@ -108,6 +111,32 @@ void main() {
     ]);
     // La partita ufficiale porta alla formazione.
     expect(inPage(find.text('Vedi formazione')), findsOneWidget);
+    // La prossima partita è una locandina con gli stemmi, le altre sono righe.
+    final posters = inPage(
+      find.descendant(
+        of: find.byType(EventRow),
+        matching: find.byType(OpponentCrest),
+      ),
+    );
+    expect(tester.widget<OpponentCrest>(posters).name, 'Atletico Virtuale');
+    expect(inPage(find.text('MER 14 OTT')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(
+          'MILANAC contro Atletico Virtuale.*'
+          'mercoledì 14 ottobre alle 21:30, FVPA – 3ª giornata',
+          dotAll: true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    // Il promemoria sugli allenamenti sta sotto, non prima degli eventi.
+    expect(
+      tester
+          .getTopLeft(inPage(find.textContaining('Dal lunedì al venerdì')))
+          .dy,
+      greaterThan(tester.getBottomLeft(inPage(find.byType(MatchRow)).last).dy),
+    );
 
     // Solo il MILANAC: l'amichevole del Futuro non c'è.
     await tester.tap(inPage(find.widgetWithText(FilterPill, 'MILANAC')));
@@ -115,6 +144,47 @@ void main() {
     expect(titles(), isNot(contains('Amichevole vs Real Brianza')));
     expect(titles(), contains('Allenamento schemi calci piazzati'));
   });
+
+  testWidgets(
+    'Calendario: finita la partita di stasera, sulla locandina c\'è il '
+    'risultato',
+    (tester) async {
+      // Mercoledì 14 ottobre, la sera della partita con l'Atletico Virtuale.
+      var now = italyAt(2026, 10, 14, 17);
+      final container = await startAppAt(
+        tester,
+        now,
+        clock: () => now,
+        overrides: [
+          eventsRepositoryProvider.overrideWithValue(
+            DemoEventsRepository(now: italyAt(2026, 10, 12, 17)),
+          ),
+        ],
+      );
+      await goToSection(tester, 'Calendario');
+      final poster = find.byType(EventRow).first;
+      Finder onPoster(String text) =>
+          find.descendant(of: poster, matching: find.text(text));
+      expect(onPoster('21:30'), findsOneWidget);
+
+      now = italyAt(2026, 10, 14, 22, 15);
+      await container
+          .read(matchesRepositoryProvider)
+          .save(
+            ClubMatch(
+              id: '',
+              kind: MatchKind.torneo,
+              opponent: 'Atletico Virtuale',
+              playedAt: DateTime.utc(2026, 10, 14, 21, 30),
+              goalsFor: 2,
+              goalsAgainst: 1,
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(onPoster('21:30'), findsNothing);
+      expect(onPoster('2 – 1'), findsOneWidget);
+    },
+  );
 
   testWidgets('"Tutti" degli ultimi risultati porta ai Risultati ogni volta, '
       'non solo la prima', (tester) async {

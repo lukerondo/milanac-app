@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
+import '../../shared/ui.dart' show AppCard, FilterPill, IconTile;
 import 'match.dart';
 
 /// Pezzi comuni delle schermate di partite, tornei e carte (stile nero oro).
@@ -13,6 +14,14 @@ String outcomeLabel(MatchOutcome o) => switch (o) {
   MatchOutcome.pareggio => 'Pareggio',
   MatchOutcome.sconfitta => 'Sconfitta',
   MatchOutcome.daGiocare => 'Da giocare',
+};
+
+/// V, N o P come nelle classifiche.
+String outcomeLetter(MatchOutcome o) => switch (o) {
+  MatchOutcome.vittoria => 'V',
+  MatchOutcome.pareggio => 'N',
+  MatchOutcome.sconfitta => 'P',
+  MatchOutcome.daGiocare => '–',
 };
 
 /// Colore del testo e del fondo di un esito, dalla tavolozza [p].
@@ -30,6 +39,93 @@ String scoreText(ClubMatch m) => m.outcome == MatchOutcome.daGiocare
 
 /// Nome breve della squadra nei filtri a pillola ("MILANAC", "FUTURO").
 String teamPillLabel(Team t) => t.short;
+
+/// I filtri delle partite: squadra e tipo (null = tutte).
+class MatchFilters extends StatelessWidget {
+  const MatchFilters({
+    super.key,
+    required this.team,
+    required this.kind,
+    required this.onChanged,
+  });
+  final Team? team;
+  final MatchKind? kind;
+  final void Function(Team? team, MatchKind? kind) onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final t in [...Team.values, null])
+            FilterPill(
+              label: t == null ? 'Tutte' : teamPillLabel(t),
+              selected: team == t,
+              onTap: () => onChanged(t, kind),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      // Tipo: si tocca di nuovo per tornare a tutte le partite.
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final (label, k) in const [
+            ('Ufficiali', MatchKind.torneo),
+            ('Amichevoli', MatchKind.amichevole),
+          ])
+            FilterPill(
+              label: label,
+              square: true,
+              selected: kind == k,
+              onTap: () => onChanged(team, kind == k ? null : k),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Una riga che porta a un'altra pagina: icona, titolo e che cosa si trova.
+class LinkTile extends StatelessWidget {
+  const LinkTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        leading: IconTile(icon),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(fontSize: 14, color: p.textMuted),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onTap,
+      ),
+    );
+  }
+}
 
 /// Competizione e giornata con il separatore delle tavole ("FVPA Serie B · 2ª
 /// giornata"), o il tipo di partita se non c'è.
@@ -75,12 +171,6 @@ class OutcomeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (fg, bg) = outcomeColors(context.pal, outcome);
-    final letter = switch (outcome) {
-      MatchOutcome.vittoria => 'V',
-      MatchOutcome.pareggio => 'N',
-      MatchOutcome.sconfitta => 'P',
-      MatchOutcome.daGiocare => '–',
-    };
     return Semantics(
       label: outcomeLabel(outcome),
       excludeSemantics: true,
@@ -93,7 +183,7 @@ class OutcomeBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(size / 4),
         ),
         child: Text(
-          letter,
+          outcomeLetter(outcome),
           style: TextStyle(
             fontFamily: sportFont,
             fontWeight: FontWeight.w600,
