@@ -128,6 +128,21 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
+  testWidgets('non fa aspettare la fine dell\'intro', (tester) async {
+    answer = () async => 26122415;
+    final c = container();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: c, child: const MilanacApp()),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.read(introDoneProvider), isFalse);
+    expect(find.text(_title), findsOneWidget);
+    // Un lettore video mai nato non deve lasciare niente in sospeso.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('il server risponde tardi: intanto si entra, e il minimo vale '
       'appena arriva', (tester) async {
     final late = Completer<int?>();

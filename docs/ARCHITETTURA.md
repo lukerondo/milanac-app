@@ -150,15 +150,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    con Seedance e montato con `tools/video/walkout/`) con i cori e lo speaker, barra di
    caricamento + stemma sovrapposti, "Salta" in alto e accanto il pulsante dell'audio (spento
    resta spento, salvato sul telefono; nel browser parte senza audio).
+   Se il telefono suona già altro, o ha la suoneria spenta (Android), parte muta e non ferma
+   niente (`core/phone_audio.dart`). Aprendo l'app da una notifica si salta da sola; in
+   Impostazioni → *Intro del club* si sceglie "Sempre", "Una volta al giorno" o "Mai".
    Durante il video l'app carica sessione e dati. Tap per saltare: l'audio si zittisce.
-   Aprendo l'app da una notifica si salta da sola; in Impostazioni → *Intro del club* si
-   sceglie "Sempre", "Una volta al giorno" o "Mai". Se il telefono suona già altro, o ha la
-   suoneria spenta (Android), parte muta e non ferma niente (`core/phone_audio.dart`).
-   Subito dopo, se serve, le due cose che riguardano la versione: **"Aggiorna l'app"** al
-   posto di tutto il resto, per chi è sotto la versione minima (`app_minimum_build`, migrazione
-   `0050`: di serie nessuna; se il server non risponde si entra lo stesso), e **"Cosa c'è di
-   nuovo"**, una volta dopo ogni aggiornamento, dai testi di `assets/novita.json` che si
-   riscrivono a ogni versione (un test lo ricorda).
 2. **Home** – due riquadri. **Mondo Proclub**: ultimo video dei creator, avviso di
    aggiornamento FC 27 e della propria console, scorciatoie a video e notizie.
    **Presenze**: la serata di oggi della propria squadra (allenamento delle 21:30 o l'evento
@@ -371,6 +366,12 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     muto sempre in alto. Se il telefono suona già altro resta zitta, all'apertura e a ogni ritorno
     nell'app. Nessuna canzone di altri è inclusa nell'app (diritti); playlist e video
     ufficiali su YouTube/Spotify condivisi come link.
+17b. **Versione** – all'avvio, solo quando serve. **"Aggiorna l'app"** al posto di tutto il
+    resto, per chi è sotto la versione minima (`app_minimum_build`, migrazione `0050`: di serie
+    nessuna; se il server non risponde si entra lo stesso; vedi `docs/SETUP_SUPABASE.md`).
+    **"Cosa c'è di nuovo"** una volta dopo ogni aggiornamento, mai alla prima apertura né da una
+    notifica: i testi stanno in `assets/novita.json` e si riscrivono a ogni versione (un test lo
+    ricorda).
 18. **Carte speciali** – al posto dei voti. Dal dettaglio di una partita con risultato il
     Direttivo sceglie un premiato per reparto (POR, DIF, CEN, ATT) per la **carta nero/oro
     della settimana**, con bonus da +1 a +5 sull'overall; la **blu elettrico** (+5) arriva da
@@ -642,11 +643,11 @@ milanac-app/
     main.dart
     core/      theme (nero oro, scuro e chiaro), router (5 schede e porte), auth/, push/,
                errors, audio_focus, appearance, italian_time
-    features/  intro/ auth/ registrazione/ home/ mondo/ news/ rosa/ carta/ carte/ formazione/
+    features/  intro/ novita/ auth/ registrazione/ home/ mondo/ news/ rosa/ carta/ carte/ formazione/
                calendario/ risultati/ presenze/ chat/ tornei/ albo_doro/ regolamento/
                tattiche/ lavagna/ voce/ musica/ traguardi/ walkout/ foto/ direttivo/
-               impostazioni/ profilo/ club/ partite/ novita/
-  assets/      video/intro.mp4 (720p), images/ (stemma), fonts/ (Oswald, Barlow), novita.json
+               impostazioni/ profilo/ club/ partite/
+  assets/      video/intro.mp4 (720p), images/ (stemma), fonts/ (Oswald, Barlow)
   supabase/    migrations/ (schema + RLS), seed.sql
   tools/news_fetcher/   script raccolta notizie
   .github/workflows/    news.yml, build-android.yml, build-ios.yml, web-pages.yml

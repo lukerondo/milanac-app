@@ -104,6 +104,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final moved = _movedPaths[state.uri.path];
       if (moved != null) return moved;
       final loc = state.matchedLocation;
+      // Versione troppo vecchia per il club: prima di tutto, anche dell'intro e dell'accesso.
+      if (ref.read(updateRequiredProvider).value ?? false) {
+        return loc == '/aggiorna' ? null : '/aggiorna';
+      }
+      if (loc == '/aggiorna') return '/';
       if (!ref.read(introDoneProvider)) {
         // Una notifica aperta ad app chiusa: ricordiamo dove andare dopo l'intro.
         if (loc != '/intro' && !gatePaths.contains(loc)) {
@@ -121,12 +126,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         }
         return '/';
       }
-
-      // Versione troppo vecchia per il club: prima di tutto, anche dell'accesso.
-      if (ref.read(updateRequiredProvider).value ?? false) {
-        return loc == '/aggiorna' ? null : '/aggiorna';
-      }
-      if (loc == '/aggiorna') return home();
 
       // In demo non c'è login: intro e pagina di blocco rimandano alla Home;
       // accesso e registrazione restano visitabili per provarli.
@@ -163,12 +162,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/regolamento/scrivi',
         builder: (_, _) => const RulesEditorPage(firstTime: true),
       ),
+      GoRoute(path: '/aggiorna', builder: (_, _) => const UpdatePage()),
       GoRoute(
         path: '/nuova-password',
         builder: (_, _) => const NewPasswordPage(),
       ),
       GoRoute(path: '/offline', builder: (_, _) => const OfflinePage()),
-      GoRoute(path: '/aggiorna', builder: (_, _) => const UpdatePage()),
       // Profilo e impostazioni: a tutto schermo, sopra le schede.
       GoRoute(path: '/profilo', builder: (_, _) => const ProfiloPage()),
       GoRoute(
