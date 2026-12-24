@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/app_version.dart';
 import '../../core/appearance.dart';
 import '../../core/auth/auth_repository.dart';
 import '../../core/auth/notify_prefs.dart';
@@ -21,6 +22,7 @@ import '../../shared/app_shell.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
+import '../../shared/update_card.dart';
 import '../auth/gate_ui.dart';
 import '../carta/carta_page.dart';
 import '../foto/photo_upload.dart';
@@ -388,8 +390,7 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    'Formazione, risultati, carte speciali, regolamento e avvisi '
-                    'del Direttivo arrivano sempre.',
+                    alwaysOnHint(),
                     style: TextStyle(color: p.textMuted, fontSize: 14),
                   ),
                 ),
@@ -487,6 +488,16 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                     ),
                   ),
                 ],
+                const UpdateCard(padding: EdgeInsets.only(top: 16)),
+                if (ref.watch(appVersionProvider) case final version?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Versione $version',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: p.textMuted),
+                    ),
+                  ),
               ],
             ),
           ),

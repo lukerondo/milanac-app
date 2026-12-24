@@ -77,7 +77,7 @@ void main() {
       'al venerdì) allenamento 21:30', () {
     // Venerdì 2 ottobre 2026.
     final day = DateTime(2026, 10, 2);
-    final fallback = eveningEvent(const [], day)!;
+    final fallback = eveningEvent(const [], day, breaks: const [])!;
     expect(fallback.type, EventType.allenamento);
     // Gli orari degli eventi sono in ora italiana (vedi ClubEvent.startsAt).
     expect(fallback.startsAt, DateTime.utc(2026, 10, 2, 21, 30));
@@ -108,7 +108,11 @@ void main() {
       startsAt: DateTime.utc(2026, 10, 2, 21),
     );
     expect(
-      eveningEvent([domani, riunione, partita, futuro], day)!.id,
+      eveningEvent(
+        [domani, riunione, partita, futuro],
+        day,
+        breaks: const [],
+      )!.id,
       'f',
       reason: 'con entrambe le squadre vince il primo della serata',
     );
@@ -117,12 +121,26 @@ void main() {
         [domani, riunione, partita, futuro],
         day,
         teams: {Team.milanac},
+        breaks: const [],
       )!.id,
       'p',
     );
-    expect(eveningEvent([futuro, partita], day, teams: {Team.futuro})!.id, 'f');
     expect(
-      eveningEvent([futuro], day, teams: {Team.milanac})!.type,
+      eveningEvent(
+        [futuro, partita],
+        day,
+        teams: {Team.futuro},
+        breaks: const [],
+      )!.id,
+      'f',
+    );
+    expect(
+      eveningEvent(
+        [futuro],
+        day,
+        teams: {Team.milanac},
+        breaks: const [],
+      )!.type,
       EventType.allenamento,
     );
   });
@@ -170,13 +188,19 @@ void main() {
   ) async {
     await startAppAt(tester, todayInItalyAt(17));
     final home = find.byType(Scrollable).first;
+    // La locandina: gli stemmi e i nomi ai lati, l'orario in mezzo.
     await tester.scrollUntilVisible(
-      find.text('MILANAC – ATLETICO VIRTUALE'),
+      find.text('ATLETICO VIRTUALE'),
       200,
       scrollable: home,
     );
     // La competizione nell'etichetta, la giornata sotto il titolo.
     expect(find.text('PROSSIMA PARTITA · FVPA'), findsOneWidget);
+    expect(find.text('Tra 2 giorni'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('MILANAC contro Atletico Virtuale')),
+      findsOneWidget,
+    );
     expect(find.textContaining('3ª giornata · '), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('carte speciali assegnate'),

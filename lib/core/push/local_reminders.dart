@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../features/calendario/club_break.dart';
 import '../../features/calendario/club_event.dart';
 import '../../features/calendario/events_repository.dart';
 import '../../features/presenze/attendance.dart';
@@ -77,22 +78,43 @@ String attendanceReminderHint() {
       'Le risposte chiudono alle 18:30.';
 }
 
+/// Che cosa arriva sempre, per Impostazioni. Un telefono senza le notifiche dal server
+/// ([localOnly]) non può promettere gli altri avvisi ad app chiusa.
+String alwaysOnHint({bool? localOnly}) {
+  const always =
+      'Formazione, risultati, carte speciali, regolamento e avvisi del Direttivo '
+      'non si possono spegnere.';
+  localOnly ??=
+      LocalReminders.supported && !PushService.instance.serverPushActive;
+  return localOnly
+      ? '$always Per ora li vedi quando apri l\'app: ad app chiusa suonano solo i '
+            'promemoria delle presenze.'
+      : always;
+}
+
 /// Il lunedì e il mercoledì, dopo le partite.
 const resultsReminderTime = (23, 40);
 const resultsReminderDays = {DateTime.monday, DateTime.wednesday};
 
-/// Quanti giorni avanti programmare (l'app li riprogramma a ogni apertura).
+/// Quanti giorni avanti programmare (l'app li riprogramma a ogni apertura), senza contare
+/// quelli di pausa: così il telefono suona anche la sera in cui si riprende, per chi durante
+/// la pausa non ha aperto l'app.
 const reminderDaysAhead = 7;
+
+/// Le pause durano al massimo cento giorni.
+const _reminderHorizon = 120;
 
 /// I promemoria da programmare adesso ([now]) per [profile]:
 ///  - presenze: nei giorni con la serata per le sue squadre e senza ancora una risposta,
 ///    alle 17:45 e alle 18:10 (si spengono con "Presenze e promemoria");
 ///  - risultati, solo per il Direttivo: il lunedì e il mercoledì alle 23:40, tranne la sera
 ///    in cui i risultati sono già stati inseriti (stessa regola del server, 0043).
+/// Durante una pausa del club ([breaks]) non suona niente, a meno di un evento in calendario.
 List<LocalReminder> plannedReminders({
   required DateTime now,
   required Profile profile,
   required List<ClubEvent> events,
+  required List<ClubBreak> breaks,
   required List<AttendanceEntry> attendance,
   required List<ClubMatch> matches,
 }) {
@@ -104,13 +126,16 @@ List<LocalReminder> plannedReminders({
       if (a.playerId == profile.id) a.date,
   };
   final reminders = <LocalReminder>[];
-  for (var d = 0; d < reminderDaysAhead; d++) {
+  var left = reminderDaysAhead;
+  for (var d = 0; left > 0 && d < _reminderHorizon; d++) {
     final day = DateTime(today.year, today.month, today.day + d);
+    if (breakOn(breaks, day, profile.teams) == null) left--;
     final key = day.year * 10000 + day.month * 100 + day.day;
 
     if (profile.notifyPrefs.isOn(NotifyCategory.presenze) &&
         !answered.contains(day) &&
-        eveningEvent(events, day, teams: profile.teams) != null) {
+        eveningEvent(events, day, breaks: breaks, teams: profile.teams) !=
+            null) {
       for (final (i, (h, m)) in attendanceReminderTimes.indexed) {
         final at = DateTime.utc(day.year, day.month, day.day, h, m);
         if (!at.isAfter(clock)) continue;
@@ -131,6 +156,7 @@ List<LocalReminder> plannedReminders({
 
     if (profile.isDirettivo &&
         resultsReminderDays.contains(day.weekday) &&
+        eveningEvent(events, day, breaks: breaks) != null &&
         !_resultsDone(day, events, matches)) {
       final (h, m) = resultsReminderTime;
       final at = DateTime.utc(day.year, day.month, day.day, h, m);
@@ -325,10 +351,15 @@ final localRemindersProvider = Provider<void>((ref) {
   }
   final me = profile.value;
   final events = ref.watch(eventsProvider).value;
+  final breaks = ref.watch(clubBreaksProvider);
   final attendance = ref.watch(attendanceProvider).value;
   final matches = ref.watch(matchesProvider).value;
   // Dati non ancora arrivati: si lascia quello che c'è.
-  if (me == null || events == null || attendance == null || matches == null) {
+  if (me == null ||
+      events == null ||
+      breaks == null ||
+      attendance == null ||
+      matches == null) {
     return;
   }
   void update() => unawaited(
@@ -340,6 +371,7 @@ final localRemindersProvider = Provider<void>((ref) {
               now: ref.read(clockProvider)(),
               profile: me,
               events: events,
+              breaks: breaks,
               attendance: attendance,
               matches: matches,
             ),

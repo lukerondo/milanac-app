@@ -26,6 +26,12 @@ Future<void> main() async {
     await Supabase.initialize(
       url: AppConfig.supabaseUrl,
       publishableKey: AppConfig.supabaseAnonKey,
+      // Uscire un attimo (scegliere una foto, guardare un messaggio) non chiude il
+      // collegamento: al ritorno non si riscarica tutto da capo. Pochi secondi: più a lungo
+      // iPhone ferma l'app con il collegamento aperto, che al ritorno risulta caduto.
+      realtimeLifecycleOptions: const RealtimeLifecycleOptions(
+        disconnectAfterPause: Duration(seconds: 25),
+      ),
     );
   }
   await PushService.instance.init();

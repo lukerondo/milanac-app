@@ -98,7 +98,7 @@ const appSections = <AppSection>[
     Icons.military_tech_rounded,
     tab: MainTab.club,
     parent: '/club',
-    subtitle: 'Le premiate della settimana',
+    subtitle: 'Premiati della settimana',
   ),
   AppSection(
     '/tattiche',

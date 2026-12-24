@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -24,13 +25,16 @@ final formationRepositoryProvider = Provider<FormationRepository>((ref) {
 });
 
 /// La formazione attuale della squadra. La pubblica il Direttivo da un altro telefono:
-/// si rilegge a ogni apertura della pagina (rilascio automatico), quando entra un altro
-/// account e quando la pagina lo chiede (ritorno in primo piano, trascinamento in giù).
+/// si rilegge al messaggio in Comunicazioni (vedi `chatAlertsProvider`), al ritorno in primo
+/// piano, a ogni apertura della pagina, quando entra un altro account e quando la pagina lo
+/// chiede (trascinamento in giù).
 final formationProvider = FutureProvider.autoDispose.family<Formation, Team>((
   ref,
   team,
 ) {
   if (ref.watch(currentUserIdProvider) == null) return Formation(team: team);
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
   return ref.watch(formationRepositoryProvider).loadCurrent(team);
 });
 

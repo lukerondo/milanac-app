@@ -10,6 +10,7 @@ import 'package:milanac/features/chat/channel_page.dart';
 import 'package:milanac/features/chat/chat_desktop.dart';
 import 'package:milanac/features/chat/chat_list_page.dart';
 import 'package:milanac/features/chat/voice_recorder.dart';
+import 'package:milanac/features/club/club_tiles.dart';
 import 'package:milanac/features/home/home_page.dart';
 import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/voce/voice_room_sheet.dart';
@@ -159,7 +160,7 @@ void main() {
     expect(currentTab(tester), MainTab.club);
 
     // Dentro una sezione il menu resta e in alto c'è la freccia per tornare.
-    await tester.tap(find.text('Rosa'));
+    await tester.tap(find.widgetWithText(ClubTile, 'ROSA'));
     await tester.pumpAndSettle();
     expect(find.text('ROSA'), findsOneWidget);
     expect(find.byTooltip('Indietro'), findsOneWidget);
@@ -190,7 +191,7 @@ void main() {
     // La voce della scheda già aperta riporta alla sua pagina iniziale.
     await tapMenu(tester, MainTab.club);
     expect(find.text('CLUB'), findsOneWidget);
-    expect(find.text('ROSA'), findsNothing);
+    expect(find.byTooltip('Indietro'), findsNothing);
     // Indietro da un'altra scheda riporta alla Home.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

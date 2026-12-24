@@ -25,6 +25,8 @@ jobs:
           flutter-version: "3.47.7"
           channel: stable
           cache: true
+      # Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
+      - run: tools/flutter/prepara.sh
       - run: flutter pub get
       - run: flutter analyze
       # Codice impaginato come lo vuole `dart format` (lo stesso comando in locale lo sistema).
@@ -139,7 +141,15 @@ jobs:
           printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
           echo "APK firmati con la chiave privata (secret ANDROID_KEYSTORE_BASE64)."
+      # Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
+      - run: tools/flutter/prepara.sh
       - run: flutter pub get
+      # Numero della build da data e ora: ogni APK si installa sopra il precedente e nelle
+      # Impostazioni si vede quale versione si ha.
+      - name: Numero della build
+        run: |
+          echo "BUILD=$(tools/numero_build.sh)" >> "$GITHUB_ENV"
+          echo "VERSIONE=$(sed -nE 's/^version: *([0-9.]+).*/\1/p' pubspec.yaml)" >> "$GITHUB_ENV"
       # Simboli di debug fuori dall'APK (in un artifact a parte, per leggere eventuali crash)
       # e nomi del codice offuscati: l'app pesa qualche MB in meno.
       - name: APK per tutti i telefoni
@@ -149,6 +159,7 @@ jobs:
           flutter build apk --release --target-platform android-arm,android-arm64 \
             --obfuscate --split-debug-info=build/simboli/universale \
             --android-project-arg milanac.compressLibs=true \
+            --build-number="$BUILD" --dart-define=APK_DI_PROVA=true \
             --dart-define-from-file=env/prod.json
           cp build/app/outputs/flutter-apk/app-release.apk MILANAC.apk
       # Versione leggera (circa metà) per i telefoni a 64 bit, comoda da mandare in chat.
@@ -158,6 +169,7 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi --android-project-arg force-version-code-ignoring-abi=true \
             --obfuscate --split-debug-info=build/simboli/arm64 \
+            --build-number="$BUILD" --dart-define=APK_DI_PROVA=true \
             --dart-define-from-file=env/prod.json
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk MILANAC-arm64.apk
       - name: Peso degli APK
@@ -206,10 +218,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="APK di prova (Android) – compilato il $(date -u '+%d/%m/%Y %H:%M') UTC dal commit ${GITHUB_SHA::7}. Scarica MILANAC.apk dal telefono e installalo (MILANAC-arm64.apk è la versione leggera per i telefoni moderni)."
+          NOTES="APK di prova (Android), versione $VERSIONE ($BUILD) – compilato il $(date -u '+%d/%m/%Y %H:%M') UTC dal commit ${GITHUB_SHA::7}. Scarica MILANAC.apk dal telefono e installalo (MILANAC-arm64.apk è la versione leggera per i telefoni moderni)."
           if gh release view apk-di-prova >/dev/null 2>&1; then
             gh release edit apk-di-prova --notes "$NOTES"
           else
             gh release create apk-di-prova --prerelease --title "APK di prova" --notes "$NOTES" --target "$GITHUB_SHA"
           fi
           gh release upload apk-di-prova MILANAC.apk MILANAC-arm64.apk --clobber
+          # Per ultimo: l'app installata lo legge e propone la versione nuova solo quando c'è già.
+          echo "{\"versione\": \"$VERSIONE\", \"build\": $BUILD}" > versione.json
+          gh release upload apk-di-prova versione.json --clobber

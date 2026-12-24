@@ -4,6 +4,7 @@ import 'package:milanac/core/auth/profile.dart';
 import 'package:milanac/core/italian_time.dart';
 import 'package:milanac/core/push/local_reminders.dart';
 import 'package:milanac/core/teams.dart';
+import 'package:milanac/features/calendario/club_break.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/risultati/match.dart';
@@ -29,12 +30,14 @@ List<LocalReminder> _plan({
   DateTime? now,
   Profile profile = _giocatore,
   List<ClubEvent> events = const [],
+  List<ClubBreak> breaks = const [],
   List<AttendanceEntry> attendance = const [],
   List<ClubMatch> matches = const [],
 }) => plannedReminders(
   now: now ?? _lunedi,
   profile: profile,
   events: events,
+  breaks: breaks,
   attendance: attendance,
   matches: matches,
 );

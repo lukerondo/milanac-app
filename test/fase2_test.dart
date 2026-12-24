@@ -196,6 +196,8 @@ void main() {
     );
     expect(find.text('Instagram'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Modifica contatti'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Modifica contatti'));
     await tester.pumpAndSettle();
     expect(find.text('CONTATTI SOCIAL'), findsOneWidget);

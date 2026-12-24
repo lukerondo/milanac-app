@@ -8,6 +8,7 @@ import '../core/auth/providers.dart';
 import '../core/teams.dart';
 import '../core/theme.dart';
 import '../features/chat/chat_repository.dart';
+import '../features/direttivo/direttivo_todo.dart';
 import '../features/musica/musica_page.dart';
 import '../features/musica/soundtrack.dart';
 import '../features/rosa/rosa_repository.dart';
@@ -27,6 +28,17 @@ String clubTitleFor(Profile? profile) {
       : 'MILANAC FUTURO PRO CLUB';
 }
 
+/// Il nome di una scheda con il suo numero ("Chat, 3 messaggi nuovi").
+String tabTooltip(MainTab tab, int badge) => badge == 0
+    ? tab.label
+    : switch (tab) {
+        MainTab.club =>
+          badge == 1
+              ? 'Club, 1 richiesta d\'ingresso'
+              : 'Club, $badge richieste d\'ingresso',
+        _ => '${tab.label}, $badge messaggi nuovi',
+      };
+
 /// Struttura comune: la sezione sopra e le cinque schede sempre visibili in basso;
 /// sugli schermi larghi le schede stanno nel menu laterale ([SideMenu]).
 class MainShell extends ConsumerWidget {
@@ -35,10 +47,20 @@ class MainShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(chatUnreadProvider);
     final wide = isWideLayout(context);
-    Widget icon(MainTab t, IconData data) => t == MainTab.chat && unread > 0
-        ? Badge(label: Text(unread > 99 ? '99+' : '$unread'), child: Icon(data))
+    // I messaggi non letti sulla Chat; sul Club, per il Direttivo, chi aspetta di entrare.
+    final unread = ref.watch(chatUnreadProvider);
+    final requests = ref.watch(entryRequestsProvider);
+    int badge(MainTab t) => switch (t) {
+      MainTab.chat => unread,
+      MainTab.club => requests,
+      _ => 0,
+    };
+    Widget icon(MainTab t, IconData data) => badge(t) > 0
+        ? Badge(
+            label: Text(badge(t) > 99 ? '99+' : '${badge(t)}'),
+            child: Icon(data),
+          )
         : Icon(data);
     // Toccare la scheda già aperta riporta alla sua pagina iniziale.
     void open(int i) =>
@@ -86,9 +108,7 @@ class MainShell extends ConsumerWidget {
                         icon: icon(t, t.icon),
                         selectedIcon: icon(t, t.selectedIcon),
                         label: t.label,
-                        tooltip: t == MainTab.chat && unread > 0
-                            ? 'Chat, $unread messaggi nuovi'
-                            : t.label,
+                        tooltip: tabTooltip(t, badge(t)),
                       ),
                   ],
                 ),
@@ -163,7 +183,12 @@ class SectionFrame extends ConsumerWidget {
                 ),
           leadingWidth: isTabRoot ? 52 : 56,
           titleSpacing: isTabRoot && wide ? 24 : null,
-          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          // Su un telefono stretto il nome del club si stringe invece di essere tagliato.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(title, maxLines: 1),
+          ),
           actions: [
             ...actions,
             // Il muto della colonna sonora resta sempre in alto (se c'è un brano).

@@ -18,6 +18,7 @@ import '../rosa/rosa_repository.dart';
 import '../walkout/walkout_fx.dart';
 import 'match.dart';
 import 'match_tv.dart';
+import 'opponent_crest.dart';
 import 'result_ui.dart';
 
 /// La grafica del risultato da condividere (WhatsApp, Instagram...): come i poster dei
@@ -293,24 +294,7 @@ class ResultPoster extends ConsumerWidget {
                       Expanded(
                         child: _Side(
                           name: match.opponent,
-                          badge: Container(
-                            width: 64,
-                            height: 64,
-                            alignment: Alignment.center,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: CardColors.portrait,
-                            ),
-                            child: Text(
-                              initialsOf(match.opponent),
-                              style: const TextStyle(
-                                fontFamily: sportFont,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w600,
-                                color: HeroText.secondary,
-                              ),
-                            ),
-                          ),
+                          badge: OpponentCrest(match.opponent, size: 64),
                           lines: against.isEmpty
                               ? const []
                               : [against.join(' ')],

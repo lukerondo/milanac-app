@@ -38,6 +38,8 @@ fi
 export CI=true
 flutter config --no-analytics >/dev/null 2>&1 || true
 flutter --version
+# Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
+"$root/tools/flutter/prepara.sh"
 flutter pub get --enforce-lockfile
 
 # La stanza vocale nel browser usa l'SDK Web di Agora: va accanto all'app.

@@ -17,10 +17,6 @@ on:
         default: macos-26
         type: choice
         options: [macos-26, macos-15]
-  # Prima prova dal ramo di lavoro, quando cambia il workflow stesso.
-  push:
-    branches: ["claude/**"]
-    paths: [.github/workflows/testflight.yml, tools/ios/testflight.py]
 
 concurrency: testflight
 
@@ -53,6 +49,8 @@ jobs:
           flutter-version: "3.47.7"
           channel: stable
           cache: true
+      # Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
+      - run: tools/flutter/prepara.sh
       - run: flutter pub get
 
       - name: App e numero della build

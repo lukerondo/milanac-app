@@ -5,8 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../core/auth/providers.dart';
 import '../core/theme.dart';
 import '../features/chat/chat_repository.dart';
+import '../features/direttivo/direttivo_todo.dart';
 import '../features/rosa/rosa_repository.dart';
-import 'app_shell.dart' show clubTitleFor;
+import 'app_shell.dart' show clubTitleFor, tabTooltip;
 import 'member_photo.dart';
 import 'sections.dart';
 import 'ui.dart';
@@ -30,6 +31,7 @@ class SideMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(chatUnreadProvider);
+    final requests = ref.watch(entryRequestsProvider);
     final profile = ref.watch(profileProvider).value;
     // "MILANAC PRO CLUB" su due righe: il nome della squadra e "PRO CLUB".
     final team = clubTitleFor(profile).replaceFirst(' PRO CLUB', '');
@@ -101,7 +103,11 @@ class SideMenu extends ConsumerWidget {
                             _MenuItem(
                               tab: t,
                               selected: t == current,
-                              unread: t == MainTab.chat ? unread : 0,
+                              badge: switch (t) {
+                                MainTab.chat => unread,
+                                MainTab.club => requests,
+                                _ => 0,
+                              },
                               onTap: () => onSelect(t),
                             ),
                         ],
@@ -128,14 +134,14 @@ class _MenuItem extends StatelessWidget {
   const _MenuItem({
     required this.tab,
     required this.selected,
-    required this.unread,
+    required this.badge,
     required this.onTap,
   });
   final MainTab tab;
   final bool selected;
 
-  /// Messaggi non letti (solo sulla Chat).
-  final int unread;
+  /// Messaggi non letti (Chat) o richieste d'ingresso (Club, per il Direttivo).
+  final int badge;
   final VoidCallback onTap;
 
   @override
@@ -183,7 +189,7 @@ class _MenuItem extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (unread > 0) ...[
+                  if (badge > 0) ...[
                     Badge(
                       largeSize: 20,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -192,7 +198,7 @@ class _MenuItem extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
-                      label: Text(unread > 99 ? '99+' : '$unread'),
+                      label: Text(badge > 99 ? '99+' : '$badge'),
                     ),
                     const SizedBox(width: 14),
                   ],
@@ -203,8 +209,8 @@ class _MenuItem extends StatelessWidget {
         ),
       ),
     );
-    return unread > 0
-        ? Tooltip(message: '${tab.label}, $unread messaggi nuovi', child: item)
+    return badge > 0
+        ? Tooltip(message: tabTooltip(tab, badge), child: item)
         : item;
   }
 }

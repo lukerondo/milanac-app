@@ -11,6 +11,7 @@ import 'match.dart';
 import 'match_detail_page.dart';
 import 'match_editor.dart';
 import 'matches_repository.dart';
+import 'opponent_crest.dart';
 import 'result_ui.dart';
 
 /// Risultati (scheda di Partite): filtri per squadra e tipo, bilancio e l'elenco
@@ -212,7 +213,31 @@ class MatchRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            OutcomeBadge(match.outcome),
+            // Lo scudetto dell'avversario con l'esito nell'angolo.
+            SizedBox(
+              width: 46,
+              height: 46,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  OpponentCrest(match.opponent, size: 44),
+                  Positioned(
+                    right: -3,
+                    bottom: -3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: OutcomeBadge(match.outcome, size: 20),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

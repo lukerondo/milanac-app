@@ -18,6 +18,11 @@ python3 tools/db/test/safeupdate_check.py supabase/migrations/*.sql
 run -f tools/db/test/supabase_stubs.sql
 for f in supabase/migrations/*.sql; do
   echo "→ $(basename "$f")"
+  # Dal 30 ottobre 2026 Supabase non dà più da sé i permessi sulle tabelle nuove: una migrazione
+  # che dimentica i GRANT deve fallire qui, non sul database vero.
+  case "$(basename "$f")" in 0045_*)
+    run -c "alter default privileges in schema public revoke all on tables from anon, authenticated, service_role" ;;
+  esac
   # pg_net e pg_cron non esistono su un PostgreSQL normale: li sostituiscono gli stub.
   sed -E -e 's/^create extension if not exists pg_net.*$/-- (pg_net: stub di test)/' \
          -e 's/^create extension if not exists pg_cron.*$/-- (pg_cron: stub di test)/' "$f" \

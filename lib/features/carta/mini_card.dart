@@ -41,9 +41,18 @@ Object cardHeroTag(String memberId) => 'carta-$memberId';
 /// Overall con il bonus, ruolo, foto (o omino), nome e squadre o tipo di carta
 /// speciale. Disegnata a 140×200 e scalata alla cella; colori fissi.
 class MiniCard extends ConsumerWidget {
-  const MiniCard({super.key, required this.member, this.onTap});
+  const MiniCard({
+    super.key,
+    required this.member,
+    this.onTap,
+    this.flies = true,
+  });
   final Member member;
   final VoidCallback? onTap;
+
+  /// Vola fino alla carta grande quando si apre. Falso dove la carta è solo un disegno
+  /// (le tessere del Club): due voli con la stessa etichetta in una pagina non si può.
+  final bool flies;
 
   static const width = 140.0, height = 200.0;
 
@@ -65,141 +74,124 @@ class MiniCard extends ConsumerWidget {
       if (kind == CardSpecial.blu) 'carta blu elettrico',
     ].join(', ');
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
-    return Semantics(
-      button: onTap != null,
-      label: description,
+    final card = GestureDetector(
       onTap: onTap,
-      excludeSemantics: true,
-      // Aprendola, la carta vola fino a quella grande. Non dalle schede nascoste: la
-      // Rosa lasciata aperta in un'altra scheda non fa partire carte da fuori schermo.
-      child: HeroMode(
-        enabled: TickerMode.valuesOf(context).enabled,
-        child: Hero(
-          tag: cardHeroTag(member.id),
-          child: GestureDetector(
-            onTap: onTap,
-            // Oggetto disegnato a misura fissa e scalato: il testo grande del telefono non
-            // deve spostare overall, ruolo e statistiche sulla foto.
-            child: MediaQuery.withNoTextScaling(
-              child: AspectRatio(
-                aspectRatio: width / height,
-                child: FittedBox(
-                  child: SizedBox(
-                    width: width,
-                    height: height,
-                    child: CardFrame(
-                      skin: skin,
-                      rimWidth: 1.8,
-                      decodeWidth: (width * dpr).ceil(),
-                      figure: CardPhoto(
-                        member: member,
-                        cacheWidth: (100 * dpr * 1.5).ceil(),
-                        shadow: false,
-                      ),
-                      child: DefaultTextStyle(
-                        style: TextStyle(
-                          fontFamily: sportFont,
-                          color: skin.text,
-                        ),
-                        child: Stack(
+      // Oggetto disegnato a misura fissa e scalato: il testo grande del telefono non
+      // deve spostare overall, ruolo e statistiche sulla foto.
+      child: MediaQuery.withNoTextScaling(
+        child: AspectRatio(
+          aspectRatio: width / height,
+          child: FittedBox(
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: CardFrame(
+                skin: skin,
+                rimWidth: 1.8,
+                decodeWidth: (width * dpr).ceil(),
+                figure: CardPhoto(
+                  member: member,
+                  cacheWidth: (100 * dpr * 1.5).ceil(),
+                  shadow: false,
+                ),
+                child: DefaultTextStyle(
+                  style: TextStyle(fontFamily: sportFont, color: skin.text),
+                  child: Stack(
+                    children: [
+                      // Overall (con il bonus) e ruolo in alto a sinistra.
+                      Positioned(
+                        left: 10,
+                        top: 20,
+                        width: 40,
+                        child: Column(
                           children: [
-                            // Overall (con il bonus) e ruolo in alto a sinistra.
-                            Positioned(
-                              left: 10,
-                              top: 20,
-                              width: 40,
-                              child: Column(
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      overall?.toString() ?? '–',
-                                      style: const TextStyle(
-                                        fontSize: 31,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1,
-                                        letterSpacing: -.5,
-                                      ),
-                                    ),
-                                  ),
-                                  if (special != null)
-                                    Text(
-                                      '+${special.bonus}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.1,
-                                      ),
-                                    ),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      member.fieldPosition ?? '–',
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.2,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Positioned(
-                              left: 12,
-                              right: 12,
-                              top: 132,
-                              height: 22,
-                              child: Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    member.displayName.toUpperCase(),
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.1,
-                                    ),
-                                  ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                overall?.toString() ?? '–',
+                                style: const TextStyle(
+                                  fontSize: 31,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1,
+                                  letterSpacing: -.5,
                                 ),
                               ),
                             ),
-                            Positioned(
-                              left: 16,
-                              right: 16,
-                              top: 156,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  label,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontFamily: bodyFont,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: .7,
-                                    color: skin.label,
-                                  ),
+                            if (special != null)
+                              Text(
+                                '+${special.bonus}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.1,
                                 ),
                               ),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: 173,
-                              child: Center(
-                                child: Image.asset(
-                                  'assets/images/stemma_256.png',
-                                  width: 15,
-                                  height: 15,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                member.fieldPosition ?? '–',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.2,
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ),
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        top: 132,
+                        height: 22,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              member.displayName.toUpperCase(),
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        top: 156,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontFamily: bodyFont,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: .7,
+                              color: skin.label,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 173,
+                        child: Center(
+                          child: Image.asset(
+                            'assets/images/stemma_256.png',
+                            width: 15,
+                            height: 15,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -207,6 +199,20 @@ class MiniCard extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    return Semantics(
+      button: onTap != null,
+      label: description,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: flies
+          // Aprendola, la carta vola fino a quella grande. Non dalle schede nascoste: la
+          // Rosa lasciata aperta in un'altra scheda non fa partire carte da fuori schermo.
+          ? HeroMode(
+              enabled: TickerMode.valuesOf(context).enabled,
+              child: Hero(tag: cardHeroTag(member.id), child: card),
+            )
+          : card,
     );
   }
 }

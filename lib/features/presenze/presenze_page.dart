@@ -19,10 +19,12 @@ import '../../core/theme.dart';
 import '../../shared/async_view.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
+import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'answer_stamp.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
 import 'attendance_ui.dart';
@@ -175,6 +177,7 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     final rosa = ref.watch(rosaProvider);
     final attendance = ref.watch(attendanceProvider);
     final events = ref.watch(eventsProvider).value ?? const <ClubEvent>[];
+    final breaks = ref.watch(clubBreaksProvider) ?? const <ClubBreak>[];
     final now = ref.watch(clockProvider)();
     // Oggi in ora italiana, come sul server.
     final today = italianDay(now);
@@ -186,7 +189,7 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     }
     final myTeams = me?.teams ?? const {Team.milanac};
     final canPickTeam = myTeams.length > 1 || (me?.isDirettivo ?? false);
-    final team = _team ?? mainTeam(myTeams);
+    final team = _team ?? teamOn(events, _day, breaks: breaks, teams: myTeams);
     final teamEvents = [
       for (final e in events)
         if (e.team == null || e.team == team) e,
@@ -213,6 +216,12 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
                     for (final e in teamEvents)
                       if (isSameDay(e.startsAt, d)) e,
                   ],
+                  // Senza una squadra scelta, i giorni in cui è fermo chi guarda.
+                  pauseOn: (d) => breakOn(
+                    breaks,
+                    dayOnly(d),
+                    _team == null ? myTeams : {team},
+                  ),
                   onDay: _select,
                   onFocus: (f) => setState(() => _focused = dayOnly(f)),
                   onMove: (step) => _move(step, today),
@@ -248,7 +257,13 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
                         onTeam: onTeam,
                         members: members,
                         entries: entries,
-                        event: eveningEvent(events, _day, teams: {team}),
+                        event: eveningEvent(
+                          events,
+                          _day,
+                          breaks: breaks,
+                          teams: {team},
+                        ),
+                        pause: breakOn(breaks, _day, {team}),
                       )
                     : _StatsView(
                         members: members,
@@ -309,6 +324,7 @@ class _DayPicker extends StatelessWidget {
     required this.today,
     required this.month,
     required this.eventsOn,
+    required this.pauseOn,
     required this.onDay,
     required this.onFocus,
     required this.onMove,
@@ -319,6 +335,7 @@ class _DayPicker extends StatelessWidget {
   final DateTime today;
   final bool month;
   final List<ClubEvent> Function(DateTime day) eventsOn;
+  final ClubBreak? Function(DateTime day) pauseOn;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onFocus;
   final ValueChanged<int> onMove;
@@ -415,6 +432,7 @@ class _DayPicker extends StatelessWidget {
             focused: clampToCalendar(focused, today),
             today: today,
             eventsOn: eventsOn,
+            pauseOn: pauseOn,
             onDay: onDay,
             onFocus: onFocus,
           )
@@ -429,6 +447,7 @@ class _DayPicker extends StatelessWidget {
                     selected: d == day,
                     isToday: d == today,
                     events: eventsOn(d),
+                    paused: pauseOn(d) != null,
                     enabled: !d.isBefore(first) && !d.isAfter(last),
                     onTap: () => onDay(d),
                   ),
@@ -453,6 +472,7 @@ class _DayTile extends StatelessWidget {
     required this.selected,
     required this.isToday,
     required this.events,
+    required this.paused,
     required this.enabled,
     required this.onTap,
   });
@@ -460,6 +480,9 @@ class _DayTile extends StatelessWidget {
   final bool selected;
   final bool isToday;
   final List<ClubEvent> events;
+
+  /// La squadra mostrata è in pausa.
+  final bool paused;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -467,9 +490,11 @@ class _DayTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final dot = _dotColor(p, events);
-    // Sabato e domenica senza eventi non c'è la serata: il giorno resta più chiaro.
+    // Sabato e domenica senza eventi, o in pausa, non c'è la serata: il giorno resta più
+    // chiaro.
     final rest =
-        !isClubWeekday(day) && !events.any((e) => e.type != EventType.riunione);
+        (paused || !isClubWeekday(day)) &&
+        !events.any((e) => e.type != EventType.riunione);
     final number = selected
         ? p.onAccent
         : !enabled
@@ -487,7 +512,7 @@ class _DayTile extends StatelessWidget {
         'partita'
       else if (events.isNotEmpty)
         'evento',
-      if (rest) 'riposo',
+      if (rest) paused ? 'pausa' : 'riposo',
     ].join(', ');
     return Semantics(
       button: true,
@@ -562,6 +587,7 @@ class _MonthGrid extends StatelessWidget {
     required this.focused,
     required this.today,
     required this.eventsOn,
+    required this.pauseOn,
     required this.onDay,
     required this.onFocus,
   });
@@ -569,6 +595,7 @@ class _MonthGrid extends StatelessWidget {
   final DateTime focused;
   final DateTime today;
   final List<ClubEvent> Function(DateTime day) eventsOn;
+  final ClubBreak? Function(DateTime day) pauseOn;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onFocus;
 
@@ -601,6 +628,8 @@ class _MonthGrid extends StatelessWidget {
       availableCalendarFormats: const {CalendarFormat.month: 'Mese'},
       selectedDayPredicate: (d) => isSameDay(d, day),
       eventLoader: eventsOn,
+      // I giorni di pausa, come il fine settimana.
+      holidayPredicate: (d) => pauseOn(d) != null,
       onDaySelected: (selected, _) => onDay(selected),
       onPageChanged: onFocus,
       daysOfWeekStyle: DaysOfWeekStyle(
@@ -611,6 +640,8 @@ class _MonthGrid extends StatelessWidget {
         outsideDaysVisible: false,
         defaultTextStyle: dayStyle,
         weekendTextStyle: restStyle,
+        holidayTextStyle: restStyle,
+        holidayDecoration: const BoxDecoration(),
         disabledTextStyle: TextStyle(color: p.textDisabled),
         todayDecoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -686,6 +717,7 @@ class _DayView extends ConsumerWidget {
     required this.members,
     required this.entries,
     required this.event,
+    this.pause,
   });
 
   final DateTime day;
@@ -697,8 +729,11 @@ class _DayView extends ConsumerWidget {
   final List<Member> members;
   final List<AttendanceEntry> entries;
 
-  /// La serata del giorno; null il sabato e la domenica senza eventi.
+  /// La serata del giorno; null il sabato e la domenica senza eventi, e in pausa.
   final ClubEvent? event;
+
+  /// La pausa del club che copre il giorno.
+  final ClubBreak? pause;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -748,7 +783,7 @@ class _DayView extends ConsumerWidget {
     final groups = [
       ('Presenti', AttendanceStatus.presente),
       ('In ritardo', AttendanceStatus.ritardo),
-      ('Senza risposta', null),
+      if (event != null) ('Senza risposta', null),
       ('Assenti', AttendanceStatus.assente),
     ];
 
@@ -758,7 +793,7 @@ class _DayView extends ConsumerWidget {
       children: [
         if (canPickTeam) _TeamPills(team: team, onTeam: onTeam),
         if (event == null)
-          _RestCard(team: team, day: day, isToday: day == today)
+          _RestCard(team: team, day: day, isToday: day == today, pause: pause)
         else
           _EveningCard(
             event: event,
@@ -779,8 +814,8 @@ class _DayView extends ConsumerWidget {
               event: event,
             ),
           ),
-        // Senza serata l'elenco serve solo se qualcuno aveva già risposto.
-        if (event != null || ofDay.isNotEmpty) ...[
+        // Senza serata l'elenco serve solo se qualcuno aveva già risposto; in pausa mai.
+        if (event != null || (pause == null && ofDay.isNotEmpty)) ...[
           const SizedBox(height: 16),
           Semantics(
             label: day == today ? 'Chi c\'è stasera' : 'Chi c\'è',
@@ -838,14 +873,17 @@ class _RestCard extends StatelessWidget {
     required this.team,
     required this.day,
     required this.isToday,
+    this.pause,
   });
   final Team team;
   final DateTime day;
   final bool isToday;
+  final ClubBreak? pause;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final pause = this.pause;
     final label = isToday
         ? 'Oggi · ${team.label}'
         : '${DateFormat('EEEE d MMMM', 'it').format(day)} · ${team.label}';
@@ -857,7 +895,7 @@ class _RestCard extends StatelessWidget {
           SectionLabel(label, gold: isToday),
           const SizedBox(height: 2),
           Text(
-            'RIPOSO',
+            pause == null ? 'RIPOSO' : 'CLUB IN PAUSA',
             style: TextStyle(
               fontFamily: sportFont,
               fontWeight: FontWeight.w600,
@@ -867,9 +905,13 @@ class _RestCard extends StatelessWidget {
             ),
           ),
           Text(
-            'Niente allenamento: le serate del club sono dal lunedì al venerdì, '
-            '$eveningHours. Se il Direttivo mette una partita in calendario, '
-            'si risponde qui.',
+            pause == null
+                ? 'Niente allenamento: le serate del club sono dal lunedì al '
+                      'venerdì, $eveningHours. Se il Direttivo mette una partita '
+                      'in calendario, si risponde qui.'
+                : '${pause.reason.isEmpty ? '' : '${pause.reason}, '}'
+                      '${breakDays(pause.startsOn, pause.endsOn)}. Niente '
+                      'allenamento e nessuna presenza da segnare.',
             style: TextStyle(color: p.textSecondary, fontSize: 15),
           ),
         ],
@@ -991,11 +1033,17 @@ class AttendanceAnswer {
   AttendanceAnswer(BuildContext context, WidgetRef ref)
     : _repository = ref.read(attendanceRepositoryProvider),
       _myId = ref.read(currentUserIdProvider),
+      _entries = ref.read(attendanceProvider).value ?? const [],
+      _today = italianDay(ref.read(clockProvider)()),
       _messenger = ScaffoldMessenger.of(context),
       _navigator = Navigator.of(context, rootNavigator: true);
 
   final AttendanceRepository _repository;
   final String? _myId;
+
+  /// Le risposte di prima e oggi: servono per le serate di fila.
+  final List<AttendanceEntry> _entries;
+  final DateTime _today;
   final ScaffoldMessengerState _messenger;
   final NavigatorState _navigator;
 
@@ -1014,17 +1062,33 @@ class AttendanceAnswer {
       eventStart: event?.startsAt,
     );
     if (input == null) return;
+    final entry = AttendanceEntry(
+      playerId: playerId,
+      date: day,
+      status: status,
+      arrivalTime: input.time,
+      note: input.note,
+    );
     try {
-      await _repository.save(
-        AttendanceEntry(
-          playerId: playerId,
-          date: day,
+      await _repository.save(entry);
+      Haptics.confirm();
+      // La propria risposta si festeggia; quella data per un altro no.
+      if (playerId == _myId && _navigator.mounted) {
+        showAnswerStamp(
+          _navigator.overlay!,
           status: status,
           arrivalTime: input.time,
-          note: input.note,
-        ),
-      );
-      Haptics.confirm();
+          // Solo per stasera: rispondere per un altro giorno non allunga la serie di oggi.
+          streak: day != _today
+              ? 0
+              : attendanceStreak(playerId, [
+                  ..._entries.where(
+                    (e) => e.playerId == playerId && e.date != day,
+                  ),
+                  entry,
+                ], _today),
+        );
+      }
     } catch (e) {
       _messenger.showSnackBar(
         SnackBar(content: Text(answerErrorText(e, mine: playerId == _myId))),

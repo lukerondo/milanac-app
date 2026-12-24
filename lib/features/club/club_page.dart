@@ -10,13 +10,16 @@ import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
+import '../../shared/scene.dart';
 import '../../shared/sections.dart';
 import '../../shared/ui.dart';
+import '../direttivo/direttivo_todo.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'club_tiles.dart';
 
-/// Il Club: tutte le sezioni del club a un tocco, i Tornei (che stanno in Partite),
-/// la Sala Direttivo per chi ne fa parte e i contatti social.
+/// Il Club: lo stemma davanti allo stadio, la Sala Direttivo per chi ne fa parte, tutte
+/// le sezioni del club a un tocco (con la loro scena), i Tornei e i contatti social.
 class ClubPage extends ConsumerWidget {
   const ClubPage({super.key});
 
@@ -31,219 +34,115 @@ class ClubPage extends ConsumerWidget {
     final links = ref.watch(clubLinksProvider);
     final isDirettivo = me?.isDirettivo ?? false;
 
-    Widget entry({
-      required String title,
-      required String subtitle,
-      required IconData icon,
-      required VoidCallback onTap,
-    }) => AppCard(
-      padding: const EdgeInsets.all(14),
-      radius: 16,
-      onTap: onTap,
-      // Icona in alto e titoli alla stessa altezza in tutte le tessere, anche quando
-      // la descrizione va su una riga sola.
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          IconTile(icon),
-          const Spacer(),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Un titolo lungo ("Regolamento e Storia") si stringe un poco invece di
-              // essere tagliato; la descrizione va su due righe come nella tavola.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              // Sempre lo spazio di due righe: i titoli restano allineati.
-              SizedBox(
-                height: MediaQuery.textScalerOf(context).scale(14 * 1.25 * 2),
-                child: Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: p.textMuted,
-                    fontSize: 14,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      padding: const EdgeInsets.only(bottom: 32),
       children: [
-        AppCard(
-          hero: true,
-          borderColor: p.isDark ? p.importantBorder : null,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
+        _ClubHeader(title: clubTitleFor(me), members: count),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Image.asset('assets/images/stemma_256.png', height: 64),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              // Per chi ne fa parte la Sala Direttivo viene prima di tutto.
+              if (isDirettivo) ...[
+                Semantics(
+                  container: true,
+                  button: true,
+                  child: const _DirettivoBar(),
+                ),
+                const SizedBox(height: 14),
+              ],
+              GridView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: MediaQuery.sizeOf(context).width > 560
+                      ? 3
+                      : 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  // Altezza fissa che cresce con la dimensione del testo scelta sul
+                  // telefono.
+                  mainAxisExtent:
+                      98 + MediaQuery.textScalerOf(context).scale(54),
+                ),
+                children: [
+                  for (final s in clubSections)
+                    ClubTile(
+                      title: s.title,
+                      subtitle: s.subtitle ?? '',
+                      scene: _scenes[s.path],
+                      art: switch (s.path) {
+                        '/rosa' => const RosaFan(),
+                        '/carte-speciali' => const SpecialFan(),
+                        _ => null,
+                      },
+                      onTap: () => context.push(s.path),
+                    ),
+                  ClubTile(
+                    title: 'Tornei',
+                    subtitle: 'Classifiche e partite',
+                    scene: Scene.tornei,
+                    onTap: () => context.go('/partite?scheda=tornei'),
+                  ),
+                ],
+              ),
+              if ((links.value?.isNotEmpty ?? false) || isDirettivo) ...[
+                const SizedBox(height: 22),
+                Semantics(
+                  container: true,
+                  child: SectionLabel(
+                    'Seguici',
+                    trailing: isDirettivo && links.hasValue
+                        ? IconButton(
+                            tooltip: 'Modifica contatti',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.edit_rounded, color: p.accentText),
+                            onPressed: () =>
+                                Navigator.of(context, rootNavigator: true).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ClubLinksEditorPage(
+                                      initial: links.requireValue,
+                                    ),
+                                  ),
+                                ),
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Text(
-                      clubTitleFor(me),
-                      style: const TextStyle(
-                        fontFamily: sportFont,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 20,
-                        letterSpacing: 1.2,
-                        color: HeroText.accent,
+                    for (final l in links.value ?? const <ClubLink>[])
+                      ActionChip(
+                        avatar: Icon(
+                          l.kind.icon,
+                          size: 18,
+                          color: p.accentText,
+                        ),
+                        label: Text(l.kind.label),
+                        onPressed: () => _open(context, l.url),
                       ),
-                    ),
-                    Text(
-                      count == 0
-                          ? 'Fondato nel 2025'
-                          : 'Fondato nel 2025 · $count tesserati',
-                      style: const TextStyle(
-                        color: HeroText.secondary,
-                        fontSize: 14,
-                      ),
-                    ),
                   ],
                 ),
-              ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        GridView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: MediaQuery.sizeOf(context).width > 560 ? 3 : 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            // Altezza fissa che cresce con la dimensione del testo scelta sul telefono.
-            mainAxisExtent: 76 + MediaQuery.textScalerOf(context).scale(56),
-          ),
-          children: [
-            for (final s in clubSections)
-              entry(
-                title: s.title,
-                subtitle: s.subtitle ?? '',
-                icon: s.icon,
-                onTap: () => context.push(s.path),
-              ),
-            entry(
-              title: 'Tornei',
-              subtitle: 'Anche in Partite',
-              icon: Icons.leaderboard_rounded,
-              onTap: () => context.go('/partite?scheda=tornei'),
-            ),
-          ],
-        ),
-        if (isDirettivo) ...[
-          const SizedBox(height: 14),
-          Material(
-            color: MilanacColors.gold,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => context.push('/direttivo'),
-              child: const Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, 12, 14),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: MilanacColors.ink,
-                          borderRadius: BorderRadius.all(Radius.circular(12)),
-                        ),
-                        child: Icon(
-                          Icons.admin_panel_settings_rounded,
-                          color: MilanacColors.goldLight,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Sala Direttivo',
-                            style: TextStyle(
-                              color: MilanacColors.ink,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            'Solo per il Direttivo',
-                            style: TextStyle(
-                              color: Color(0xFF3A2E0A),
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: MilanacColors.ink),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-        if ((links.value?.isNotEmpty ?? false) || isDirettivo) ...[
-          const SizedBox(height: 22),
-          SectionLabel(
-            'Seguici',
-            trailing: isDirettivo && links.hasValue
-                ? IconButton(
-                    tooltip: 'Modifica contatti',
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.edit_rounded, color: p.accentText),
-                    onPressed: () =>
-                        Navigator.of(context, rootNavigator: true).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => ClubLinksEditorPage(
-                              initial: links.requireValue,
-                            ),
-                          ),
-                        ),
-                  )
-                : null,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final l in links.value ?? const <ClubLink>[])
-                ActionChip(
-                  avatar: Icon(l.kind.icon, size: 18, color: p.accentText),
-                  label: Text(l.kind.label),
-                  onPressed: () => _open(context, l.url),
-                ),
-            ],
-          ),
-        ],
       ],
     );
   }
+
+  /// La scena di ogni sezione (Rosa e Carte speciali mostrano le carte vere).
+  static const _scenes = {
+    '/tattiche': Scene.tattiche,
+    '/mondo': Scene.mondo,
+    '/albo-doro': Scene.alboDoro,
+    '/regolamento': Scene.regolamento,
+    '/musica': Scene.musica,
+  };
 
   Future<void> _open(BuildContext context, String url) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -257,5 +156,154 @@ class ClubPage extends ConsumerWidget {
         SnackBar(content: Text(friendlyError(e, action: 'Link non apribile'))),
       );
     }
+  }
+}
+
+/// La testata del Club: lo stemma davanti allo stadio, il nome e quanti siamo.
+class _ClubHeader extends StatelessWidget {
+  const _ClubHeader({required this.title, required this.members});
+  final String title;
+  final int members;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: StadiumBackdrop(
+          fadeInto: context.pal.bg,
+          fadeFrom: .66,
+          alignment: const Alignment(0, .2),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 40),
+        child: Row(
+          children: [
+            Image.asset('assets/images/stemma_256.png', height: 92),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: sportFont,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 24,
+                      height: 1.2,
+                      letterSpacing: 1,
+                      color: HeroText.accent,
+                      shadows: [Shadow(blurRadius: 14, color: Colors.black)],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    members == 0
+                        ? 'Fondato nel 2025'
+                        : 'Fondato nel 2025 · $members tesserati',
+                    style: const TextStyle(
+                      color: HeroText.primary,
+                      fontSize: 15,
+                      shadows: [Shadow(blurRadius: 10, color: Colors.black)],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// L'ingresso della Sala Direttivo, in oro pieno, con le cose da fare oggi.
+class _DirettivoBar extends ConsumerWidget {
+  const _DirettivoBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final todo = ref.watch(direttivoTodoProvider);
+    return Material(
+      color: MilanacColors.gold,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => context.push('/direttivo'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 44,
+                height: 44,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: MilanacColors.ink,
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                  child: Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: MilanacColors.goldLight,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Sala Direttivo',
+                      style: TextStyle(
+                        color: MilanacColors.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      todo.summary,
+                      style: const TextStyle(
+                        color: Color(0xFF3A2E0A),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (todo.open > 0)
+                Semantics(
+                  label: '${todo.open} cose da fare',
+                  excludeSemantics: true,
+                  child: Container(
+                    // Cresce con il testo grande.
+                    constraints: const BoxConstraints(
+                      minWidth: 26,
+                      minHeight: 26,
+                    ),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: MilanacColors.ink,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Text(
+                      '${todo.open}',
+                      style: const TextStyle(
+                        color: MilanacColors.goldLight,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              const Icon(Icons.chevron_right_rounded, color: MilanacColors.ink),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

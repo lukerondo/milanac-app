@@ -10,6 +10,7 @@ import 'package:milanac/core/auth/notify_prefs.dart';
 import 'package:milanac/core/auth/profile.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/local_flags.dart';
+import 'package:milanac/core/push/local_reminders.dart';
 import 'package:milanac/core/theme.dart';
 import 'package:milanac/features/impostazioni/impostazioni_page.dart';
 import 'package:milanac/features/intro/intro_state.dart';
@@ -129,9 +130,17 @@ void main() {
     expect(
       find.text(
         'Formazione, risultati, carte speciali, regolamento e avvisi del '
-        'Direttivo arrivano sempre.',
+        'Direttivo non si possono spegnere.',
       ),
       findsOneWidget,
+    );
+    // Un telefono senza le notifiche dal server lo dice.
+    expect(
+      alwaysOnHint(localOnly: true),
+      endsWith(
+        'Per ora li vedi quando apri l\'app: ad app chiusa suonano solo i '
+        'promemoria delle presenze.',
+      ),
     );
 
     await tester.tap(find.text('Notizie e aggiornamenti'));

@@ -15,13 +15,15 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/member_photo.dart';
+import '../../shared/ui.dart' show HeroText;
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
-import '../carta/card_colors.dart';
 import '../formazione/formation_repository.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../presenze/evening.dart';
-import '../risultati/result_ui.dart' show ClubCrest, initialsOf;
+import '../risultati/opponent_crest.dart';
+import '../risultati/result_ui.dart' show ClubCrest;
+import '../risultati/versus.dart';
 import '../rosa/member.dart';
 
 /// Nel giorno della partita la card della serata diventa il Match Day: il tabellone con
@@ -65,7 +67,6 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     // Gli orari degli eventi sono in ora italiana.
     final now = italianClock(ref.watch(clockProvider)());
     final kickoff = widget.event.startsAt;
@@ -73,88 +74,64 @@ class _MatchDayHeaderState extends ConsumerState<MatchDayHeader> {
     final headline = matchHeadline(widget.event, widget.team);
     final opponent = headline.opponent ?? widget.event.title;
     final time = DateFormat('HH:mm').format(kickoff);
-    final teamStyle = TextStyle(
-      fontFamily: sportFont,
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-      height: 1.15,
-      color: p.text,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const ClubCrest(size: 40),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                widget.team.label.toUpperCase(),
-                maxLines: 2,
-                style: teamStyle,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                'VS',
-                style: TextStyle(
-                  fontFamily: sportFont,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: p.accentText,
+    // Una locandina sempre scura, anche nel tema chiaro.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Stack(
+        children: [
+          Positioned.fill(child: VersusBackdrop(opponent: opponent)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 16, 10, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Fixture(
+                  home: FixtureSide(
+                    widget.team.label,
+                    const ClubCrest(size: 64),
+                  ),
+                  away: FixtureSide(
+                    opponent,
+                    OpponentCrest(opponent, size: 64),
+                  ),
+                  middle: const Text(
+                    'VS',
+                    style: TextStyle(
+                      fontFamily: sportFont,
+                      fontSize: 30,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      color: HeroText.accent,
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 14),
+                if (left > Duration.zero)
+                  _Countdown(left: left, kickoff: time)
+                else if (-left < matchLength)
+                  _Live(since: time, blink: now.second.isEven)
+                else
+                  const Text(
+                    'Fischio finale: il risultato lo inserisce il Direttivo.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: HeroText.primary, fontSize: 15),
+                  ),
+                if (headline.detail != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    headline.detail!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: HeroText.secondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ],
             ),
-            Expanded(
-              child: Text(
-                opponent.toUpperCase(),
-                maxLines: 2,
-                textAlign: TextAlign.end,
-                style: teamStyle,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: CardColors.portrait,
-              ),
-              child: Text(
-                initialsOf(opponent),
-                style: const TextStyle(
-                  fontFamily: sportFont,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: MilanacColors.ivoryMuted,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        if (left > Duration.zero)
-          _Countdown(left: left, kickoff: time)
-        else if (-left < matchLength)
-          _Live(since: time, blink: now.second.isEven)
-        else
-          Text(
-            'Fischio finale: il risultato lo inserisce il Direttivo.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.textSecondary, fontSize: 15),
-          ),
-        if (headline.detail != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            headline.detail!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.textMuted, fontSize: 14),
           ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -167,7 +144,6 @@ class _Countdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     String two(int n) => n.toString().padLeft(2, '0');
     final parts = [
       two(left.inHours),
@@ -206,7 +182,7 @@ class _Countdown extends StatelessWidget {
           fontFamily: sportFont,
           fontSize: 24,
           fontWeight: FontWeight.w700,
-          color: p.accentText,
+          color: HeroText.accent,
         ),
       ),
     );
@@ -230,7 +206,7 @@ class _Countdown extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'al calcio d\'inizio · $kickoff',
-            style: TextStyle(color: p.textSecondary, fontSize: 14),
+            style: const TextStyle(color: HeroText.primary, fontSize: 14),
           ),
         ],
       ),
@@ -246,7 +222,7 @@ class _Live extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    const p = AppPalette.dark;
     // Su uno schermo stretto "dalle 21:30" va a capo invece di sbordare.
     return Wrap(
       alignment: WrapAlignment.center,
