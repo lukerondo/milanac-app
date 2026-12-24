@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prova tutte le migrazioni su un database PostgreSQL vuoto, poi esegue i controlli di checks.sql.
+# Prova tutte le migrazioni su un database PostgreSQL vuoto, poi esegue i controlli di checks.sql
+# e prova la copia di sicurezza.
 # Uso: PGHOST=... PGUSER=... PGPASSWORD=... tools/db/test/run.sh
 # (in CI usa il PostgreSQL già presente sul runner; in locale qualsiasi PostgreSQL 15+).
 set -euo pipefail
@@ -30,4 +31,7 @@ for f in supabase/migrations/*.sql; do
 done
 echo "→ controlli"
 run -f tools/db/test/checks.sql >/dev/null
+# I controlli hanno lasciato dati in quasi tutte le tabelle: con quelli si prova la copia di sicurezza.
+echo "→ copia e ripristino"
+PGDATABASE="$DB" python3 tools/db/test/copia_test.py
 echo "Migrazioni e controlli OK"

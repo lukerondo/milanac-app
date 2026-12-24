@@ -169,9 +169,9 @@ do $$ begin
     'approvazione del Direttivo';
 end $$;
 
--- Token dei dispositivi: ognuno solo i propri.
+-- Token dei dispositivi: ognuno solo i propri, e si salvano solo con la funzione.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-insert into device_tokens (token, user_id, platform) values ('tok-g', '00000000-0000-0000-0000-00000000000a', 'android');
+select register_device_token('tok-g', 'android');
 select pg_temp.expect_error(
   $q$insert into device_tokens (token, user_id) values ('tok-x', '00000000-0000-0000-0000-00000000000d')$q$,
   'row-level security');
@@ -1807,8 +1807,10 @@ do $$ begin
   assert not exists (select 1 from profiles where id = '00000000-0000-0000-0000-0000000000ad'), 'profilo eliminato';
   assert (select count(*) from storage_cleanup
           where path = '00000000-0000-0000-0000-0000000000ad/foto.jpg') = 1, 'foto in coda per lo Storage';
+  -- Chi l'ha deciso, non il nome di chi se n'è andato (0053).
   assert (select count(*) from messages where meta->>'type' = 'account_deleted'
-          and body like 'Account di estraneo eliminato da %.') = 1, 'traccia nella Sala Direttivo';
+          and body like '% ha eliminato un''iscrizione mai completata.') = 1
+     and not exists (select 1 from messages where body like '%estraneo%'), 'traccia nella Sala Direttivo';
 end $$;
 
 -- Foto del profilo: il Direttivo può toglierla, un giocatore no.

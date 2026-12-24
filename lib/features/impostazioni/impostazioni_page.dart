@@ -220,11 +220,10 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        // Testo lungo: sui telefoni piccoli scorre.
+        scrollable: true,
         title: const Text('Eliminare il tuo account?'),
-        content: const Text(
-          'Verranno cancellati definitivamente il tuo account, il profilo e lo storico '
-          'delle presenze. Per rientrare dovrai registrarti di nuovo.',
-        ),
+        content: const Text(deleteAccountText),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -506,6 +505,15 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     );
   }
 }
+
+/// Che cosa succede eliminando il proprio account: le stesse cose scritte nella privacy e in
+/// `sito/elimina-account.html`, e quelle che fa davvero `erase_account` nel database.
+const deleteAccountText =
+    'Cancelliamo per sempre l\'account, il profilo con la foto e la carta, le presenze e tutto '
+    'quello che hai scritto in chat, foto e vocali compresi. Spariscono anche i messaggi '
+    'automatici su di te.\n\n'
+    'Eventi, risultati e formazioni del club restano, senza dire che li hai creati tu.\n\n'
+    'Per rientrare dovrai iscriverti di nuovo.';
 
 /// Riassunto della carta: "CC · n. 10 · PS5".
 String cardSummary(Member m) => [

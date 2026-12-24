@@ -437,7 +437,7 @@ class SupabaseFinto(BaseHTTPRequestHandler):
             dati = self._corpo()
             if self.headers.get("Content-Type") not in ("image/jpeg", "image/png", "image/webp"):
                 self._rispondi(400, {"statusCode": "415", "error": "invalid_mime_type", "message": "mime"})
-            elif len(dati) > 5 * 1024 * 1024:
+            elif len(dati) > ritaglia.PESO_MAX:
                 self._rispondi(400, {"statusCode": "413", "error": "Payload too large", "message": "size"})
             elif percorso in cls.file:
                 self._rispondi(400, {"statusCode": "409", "error": "Duplicate", "message": "exists"})

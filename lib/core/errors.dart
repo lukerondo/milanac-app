@@ -59,7 +59,13 @@ String friendlyError(Object e, {String action = 'Operazione non riuscita'}) {
     return '$action: ${e.message}';
   }
   if (e is AuthException) return '$action: ${e.message}';
-  if (e is StorageException) return '$action: ${e.message}';
+  if (e is StorageException) {
+    // Un file rifiutato dalle regole: Storage lo dice in inglese.
+    if (e.message.contains('row-level security')) {
+      return '$action: non hai il permesso.';
+    }
+    return '$action: ${e.message}';
+  }
   if (e is FunctionException) {
     return '$action (errore ${e.status}). Riprova.';
   }

@@ -1,5 +1,5 @@
 # Informativa sulla privacy
-Ultimo aggiornamento: 12 ottobre 2026
+Ultimo aggiornamento: 24 dicembre 2026
 
 L'app MILANAC Pro Club è l'app interna del club amatoriale di EA SPORTS FC "MILANAC Pro Club". Non ha scopi commerciali, non mostra pubblicità e non vende dati a terzi.
 
@@ -30,12 +30,20 @@ Non usiamo i dati per profilazione, pubblicità o statistiche di terze parti.
 
 ## Per quanto tempo
 - I dati del tuo account e del profilo: finché l'account è attivo.
+- Un'iscrizione lasciata a metà: dopo 30 giorni l'account si cancella da solo. Se hai chiesto di entrare e aspetti il Direttivo, la tua richiesta resta.
 - Foto e vocali della chat: 60 giorni. Replay della lavagna: 3 giorni. Notizie: 60 giorni.
 - La voce della stanza vocale non viene mai registrata.
+- Copia di sicurezza: una volta a settimana copiamo i dati del club, senza foto né vocali, in un file cifrato che resta su GitHub per 90 giorni. La password per aprirlo ce l'ha solo chi gestisce l'app. Chi elimina l'account può restare in queste copie finché scadono.
 
 ## I tuoi diritti
 Puoi chiedere accesso, correzione o cancellazione dei tuoi dati usando il contatto qui sopra.
-I tuoi dati li cambi da Profilo (la tua foto in alto a destra) → Impostazioni → Dati personali. In fondo alle Impostazioni c'è "Elimina il mio account": cancella in qualsiasi momento account, profilo e presenze; i messaggi e i contenuti del club che hai creato (es. eventi) restano senza il tuo nome.
+I tuoi dati li cambi da Profilo (la tua foto in alto a destra) → Impostazioni → Dati personali.
+In fondo alle Impostazioni c'è "Elimina il mio account": lo puoi fare quando vuoi. Se ti stai iscrivendo o aspetti il Direttivo, lo trovi nella pagina in cui sei. Se non hai più l'app: https://milanacproclub.vercel.app/elimina-account
+Eliminando l'account cancelliamo:
+- account, dati anagrafici, profilo con la foto e la carta, presenze e carte speciali;
+- tutto quello che hai scritto in chat, foto, vocali e replay compresi;
+- i messaggi automatici su di te (per esempio quello di quando sei entrato).
+Eventi, risultati, formazioni e gli altri contenuti del club restano, senza dire che li hai creati tu. Il nome che avevi sulla carta può restare scritto dentro un risultato, per esempio tra i marcatori, o nel testo di un messaggio su altri.
 
 ## Minori
 L'app è destinata ai membri del club. I minori di 14 anni possono usarla solo con il consenso dei genitori.

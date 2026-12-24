@@ -118,7 +118,8 @@ dà a voce a chi entra (migrazione `0037`). Nel database c'è solo cifrata (`app
   iscrizione*. Da lì si possono anche chiudere le iscrizioni. Almeno 8 caratteri.
 - Chi si registra con email la scrive nella schermata di accesso, creando l'account. Chi entra
   con Google, Microsoft, Yahoo o Apple la scrive al primo passo della registrazione.
-- Dopo 5 errori dalla stessa origine si aspettano 15 minuti.
+- Dopo 5 errori dalla stessa origine si aspettano 15 minuti. Se in un'ora ci sono 40 errori in
+  tutto si ferma, al primo errore, solo chi sbaglia: chi ha la password giusta entra lo stesso.
 - Se gira troppo, cambiala: chi ha già l'account non deve riscriverla.
 - Solo in emergenza, dall'SQL Editor: `insert into public.app_config (key, value) values
   ('signup_mode', 'aperte')` toglie il controllo; cancellando quella riga torna.
@@ -128,6 +129,31 @@ La migrazione `0016` svuota presenze, formazioni, eventi, risultati, trofei, tat
 e riporta tutti i profili alla registrazione: ogni membro ripassa dai tre passi e dal regolamento.
 I file nei bucket (foto, clip, trofei) non vengono cancellati: se servono spazio, svuotali da
 **Storage** nel pannello di Supabase.
+
+## 9b. Copia dei dati (GitHub Actions)
+Il piano gratuito di Supabase non fa copie: le fa il workflow **Copia dei dati** ogni domenica notte,
+e **Azzeramento** prima di cancellare. Ogni copia contiene tutte le tabelle e gli account (non le
+foto, i vocali e le clip), è cifrata e resta 90 giorni in fondo alla pagina dell'esecuzione
+(*Artifacts*). La cifratura è obbligatoria perché il repository è pubblico: chiunque può scaricare
+il file, solo chi ha la password lo apre.
+
+**Da fare una volta sola:**
+1. Scegli una password lunga e casuale (almeno 16 caratteri, meglio 30: falla generare al gestore di
+   password) e **conservala fuori da GitHub**. Se si perde, le copie fatte fino a quel momento non
+   si aprono più, e da GitHub non si può rileggere.
+2. Repository → **Settings → Secrets and variables → Actions → New repository secret**, nome
+   `BACKUP_PASSWORD`. Finché manca, la copia (e l'azzeramento) si ferma con un errore.
+3. **Actions → Copia dei dati → Run workflow** per provarla subito.
+
+**Tornare a una copia:** apri l'esecuzione che ti interessa (di *Copia dei dati* o di *Azzeramento*)
+e copia le cifre in fondo al suo indirizzo; poi **Actions → Ripristino → Run workflow**, incolla il
+numero e scrivi `RIPRISTINA`. Prima si salva com'è adesso, poi i dati tornano quelli di quel giorno:
+quello che è stato scritto dopo si perde e chi si era iscritto dopo deve rifarlo. Chi nel frattempo
+aveva eliminato l'account ritorna: va eliminato di nuovo. Le foto e i vocali già cancellati no.
+
+Ogni tanto apri **Actions** e guarda che l'ultima copia sia verde (se fallisce, di solito GitHub
+manda anche un'email). Copia, svuotamento e ripristino si provano a ogni modifica
+(`tools/db/test/copia_test.py`, lanciato da `tools/db/test/run.sh`).
 
 ## 10. Notizie automatiche (GitHub Actions)
 1. Su GitHub apri il repository **milanac-app** → **Settings → Secrets and variables → Actions**
@@ -179,9 +205,12 @@ toglie gli allegati scaduti dai messaggi, mette i file nella tabella `storage_cl
 la funzione `notify` con l'evento `cleanup`, che li elimina dal bucket `chat` con la chiave di
 servizio (nessun segreto in più da configurare). I file dei messaggi eliminati seguono la stessa
 strada. Se una notte la rimozione fallisce, le righe restano in coda e si riprova la notte dopo.
+Dalla `0053`, alle 3:05, il lavoro `pulizia-notturna` mette in coda anche i file delle persone che
+nessuno usa più (foto vecchie, allegati di messaggi mai partiti) e cancella le iscrizioni lasciate
+a metà da 30 giorni.
 Per controllare: SQL Editor → `select * from storage_cleanup;` (vuota = tutto pulito) e
-`select jobname, schedule from cron.job;` (devono esserci `presenze`, `pulizia-cron` e
-`allegati-scaduti`).
+`select jobname, schedule from cron.job;` (devono esserci `presenze`, `pulizia-cron`,
+`pulizia-notturna` e `allegati-scaduti`).
 
 ## 13. Stanza vocale (Agora)
 La voce non passa da Supabase: usa Agora (piano gratuito, 10.000 minuti-partecipante al mese;

@@ -413,8 +413,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'È definitivo: spariscono profilo, carta, foto, presenze e carte '
-            'speciali di $name; i suoi messaggi restano senza nome. Per tornare '
+            'È definitivo: spariscono profilo, carta, foto, presenze, carte '
+            'speciali e messaggi in chat di $name. Per tornare '
             'nel club dovrà registrarsi di nuovo.\n\nSe vuoi solo tenerlo fuori '
             'per un po\', usa "Rimuovi dalla rosa".',
           ),

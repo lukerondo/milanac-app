@@ -61,6 +61,9 @@ Prove manuali: Actions → *Notizie* o *Promemoria presenze* → Run workflow co
    `python3 tools/web/privacy_page.py`; la CI controlla che sia aggiornata. La stessa
    informativa è nell'app: foto in alto a destra → Impostazioni → **Privacy**.
 3. Nell'app è presente **Elimina il mio account** (richiesto da Apple) – Impostazioni → Account.
+   Google Play chiede anche una pagina web per chi non ha più l'app:
+   https://milanacproclub.vercel.app/elimina-account (`sito/elimina-account.html`). Chi scrive da lì
+   si cancella dalla Rosa con "Elimina l'account", entro 30 giorni; poi gli si risponde.
 4. **Servizio in primo piano di tipo microfono** (stanza vocale con lo schermo spento): su Google
    Play va dichiarato in *Play Console → Contenuti dell'app → Servizi in primo piano* scegliendo
    "Microfono" e spiegando l'uso ("chiamata vocale di gruppo avviata dall'utente nella chat del

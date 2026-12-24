@@ -1,0 +1,68 @@
+name: Ripristino
+
+# Riporta il database a una copia fatta dal workflow "Copia dei dati" (tools/db/ripristina.py).
+# Quello che è cambiato dopo la copia si perde; prima si salva com'è adesso, così se la copia
+# scelta era quella sbagliata si torna indietro. Solo a mano. I log mostrano solo tabelle e numeri.
+# Secret: gli stessi della copia. BACKUP_PASSWORD deve essere quella di quando la copia è stata fatta.
+on:
+  workflow_dispatch:
+    inputs:
+      copia:
+        description: "Numero dell'esecuzione di 'Copia dei dati' a cui tornare (le cifre in fondo al suo indirizzo)"
+        required: true
+        type: string
+      conferma:
+        description: "Scrivi RIPRISTINA (in maiuscolo) per confermare"
+        required: true
+        type: string
+
+# Stessa coda del workflow Database: mai insieme alle migrazioni.
+concurrency: database
+
+permissions:
+  contents: read
+
+jobs:
+  conferma:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CONFERMA: ${{ inputs.conferma }}
+        run: |
+          if [ "$CONFERMA" != "RIPRISTINA" ]; then
+            echo "::error::Per partire scrivi esattamente RIPRISTINA nel campo di conferma"
+            exit 1
+          fi
+
+  prima:
+    needs: conferma
+    uses: ./.github/workflows/backup.yml
+    permissions:
+      contents: read
+      actions: write
+    secrets: inherit
+
+  ripristina:
+    needs: prima
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: copia-dei-dati
+          path: ${{ runner.temp }}
+          run-id: ${{ inputs.copia }}
+          github-token: ${{ github.token }}
+      - name: Ripristino
+        env:
+          CONFERMA: ${{ inputs.conferma }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.MILANACAPP }}
+        run: |
+          export SUPABASE_PROJECT_REF=$(python3 -c "import json,re;print(re.search(r'https://([a-z0-9]+)\.supabase\.co', json.load(open('env/prod.json'))['SUPABASE_URL']).group(1))")
+          python3 tools/db/ripristina.py "$RUNNER_TEMP/milanac.copia"

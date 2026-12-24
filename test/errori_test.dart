@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milanac/core/errors.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgrestException, StorageException;
 
 void main() {
   test('limite della tabella superato: il messaggio è in italiano, non quello '
@@ -47,6 +48,30 @@ void main() {
       friendlyError(fk, action: 'Salvataggio non riuscito'),
       'Salvataggio non riuscito: un elemento collegato non esiste più o è '
       'ancora in uso. Aggiorna e riprova.',
+    );
+  });
+
+  test('foto rifiutata dal server: il motivo è in italiano', () {
+    expect(
+      friendlyError(
+        const StorageException(
+          'new row violates row-level security policy',
+          statusCode: '403',
+        ),
+        action: 'Foto non caricata',
+      ),
+      'Foto non caricata: non hai il permesso.',
+    );
+    // Il testo di avatar_upload_ok (0053) si legge di seguito.
+    expect(
+      friendlyError(
+        const StorageException(
+          'hai caricato troppe foto in poco tempo. Riprova domani',
+          statusCode: '500',
+        ),
+        action: 'Foto non caricata',
+      ),
+      'Foto non caricata: hai caricato troppe foto in poco tempo. Riprova domani',
     );
   });
 }
