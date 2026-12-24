@@ -43,53 +43,61 @@ class StadiumBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: DecoratedBox(
-      decoration: const BoxDecoration(color: Scene.fondo),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            Scene.stadio,
-            fit: BoxFit.cover,
-            alignment: alignment,
-            // Di solito è già pronto (vedi [precache]); se arriva dopo, compare piano.
-            frameBuilder: (_, child, frame, ready) => ready
-                ? child
-                : AnimatedOpacity(
-                    opacity: frame == null ? 0 : 1,
-                    duration: const Duration(milliseconds: 300),
-                    child: child,
-                  ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        // Quando sfuma, l'immagine finisce un punto prima della sfumatura: sul bordo di
+        // un'altezza non intera resterebbe una riga scura, ben visibile sul tema chiaro.
+        Padding(
+          padding: EdgeInsets.only(bottom: fadeInto == null ? 0 : 1),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(color: Scene.fondo),
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    MilanacColors.black.withValues(alpha: .7),
+                    MilanacColors.black.withValues(alpha: .34),
+                    MilanacColors.black.withValues(alpha: 0),
+                  ],
+                  stops: const [0, .42, .8],
+                ),
+              ),
+              child: Image.asset(
+                Scene.stadio,
+                fit: BoxFit.cover,
+                alignment: alignment,
+                width: double.infinity,
+                height: double.infinity,
+                // Di solito è già pronto (vedi [precache]); se arriva dopo, compare piano.
+                frameBuilder: (_, child, frame, ready) => ready
+                    ? child
+                    : AnimatedOpacity(
+                        opacity: frame == null ? 0 : 1,
+                        duration: const Duration(milliseconds: 300),
+                        child: child,
+                      ),
+              ),
+            ),
           ),
+        ),
+        if (fadeInto case final color?)
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
                 colors: [
-                  MilanacColors.black.withValues(alpha: .7),
-                  MilanacColors.black.withValues(alpha: .34),
-                  MilanacColors.black.withValues(alpha: 0),
+                  color.withValues(alpha: 0),
+                  color.withValues(alpha: .55),
+                  color,
                 ],
-                stops: const [0, .42, .8],
+                stops: [fadeFrom, fadeFrom + (1 - fadeFrom) * .55, 1],
               ),
             ),
           ),
-          if (fadeInto case final color?)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    color.withValues(alpha: 0),
-                    color.withValues(alpha: .55),
-                    color,
-                  ],
-                  stops: [fadeFrom, fadeFrom + (1 - fadeFrom) * .55, 1],
-                ),
-              ),
-            ),
-        ],
-      ),
+      ],
     ),
   );
 }
