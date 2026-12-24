@@ -778,7 +778,7 @@ class _DayView extends ConsumerWidget {
     final groups = [
       ('Presenti', AttendanceStatus.presente),
       ('In ritardo', AttendanceStatus.ritardo),
-      ('Senza risposta', null),
+      if (event != null) ('Senza risposta', null),
       ('Assenti', AttendanceStatus.assente),
     ];
 
@@ -809,8 +809,8 @@ class _DayView extends ConsumerWidget {
               event: event,
             ),
           ),
-        // Senza serata l'elenco serve solo se qualcuno aveva già risposto.
-        if (event != null || ofDay.isNotEmpty) ...[
+        // Senza serata l'elenco serve solo se qualcuno aveva già risposto; in pausa mai.
+        if (event != null || (pause == null && ofDay.isNotEmpty)) ...[
           const SizedBox(height: 16),
           Semantics(
             label: day == today ? 'Chi c\'è stasera' : 'Chi c\'è',

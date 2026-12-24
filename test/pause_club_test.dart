@@ -10,6 +10,7 @@ import 'package:milanac/features/calendario/club_break.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
 import 'package:milanac/features/direttivo/direttivo_todo.dart';
+import 'package:milanac/features/presenze/attendance_repository.dart';
 import 'package:milanac/features/presenze/evening.dart';
 
 import 'helpers.dart';
@@ -36,10 +37,13 @@ Future<ProviderContainer> _start(
   WidgetTester tester,
   DateTime now, {
   List<ClubBreak> breaks = const [],
+  DemoAttendanceRepository? attendance,
 }) => startAppAt(
   tester,
   now,
   overrides: [
+    if (attendance != null)
+      attendanceRepositoryProvider.overrideWithValue(attendance),
     breaksRepositoryProvider.overrideWithValue(DemoBreaksRepository(breaks)),
     eventsRepositoryProvider.overrideWithValue(
       DemoEventsRepository(now: italyAt(2026, 5, 4, 12)),
@@ -246,6 +250,21 @@ void main() {
     );
     expect(find.bySemanticsLabel(RegExp('Giovedì 24.*pausa')), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Presente'), findsNothing);
+  });
+
+  testWidgets('Presenze: nei giorni in pausa niente elenco, nemmeno con le '
+      'risposte date prima', (tester) async {
+    final day = _day(12, 24);
+    await _start(
+      tester,
+      italyAt(2026, 12, 24, 17),
+      breaks: [natale],
+      attendance: DemoAttendanceRepository(today: day),
+    );
+    await goToSection(tester, 'Presenze');
+    expect(find.text('CLUB IN PAUSA'), findsOneWidget);
+    expect(find.textContaining('SENZA RISPOSTA'), findsNothing);
+    expect(find.textContaining('PRESENTI ·'), findsNothing);
   });
 
   testWidgets(

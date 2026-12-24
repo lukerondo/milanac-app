@@ -263,10 +263,9 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
   @override
   void initState() {
     super.initState();
-    // La formazione la pubblica il Direttivo da un altro telefono: si rilegge quando l'app
-    // torna in primo piano e, per chi la guarda, ogni minuto (anche se la notifica arriva
-    // con la pagina già aperta).
-    _lifecycle = AppLifecycleListener(onResume: _reload);
+    // La formazione la pubblica il Direttivo da un altro telefono: si rilegge da sola quando
+    // l'app torna in primo piano (vedi formationProvider) e, per chi la guarda, ogni minuto.
+    _lifecycle = AppLifecycleListener(onResume: _dropDraft);
     if (!widget.editable) {
       _refresh = Timer.periodic(const Duration(minutes: 1), (_) => _reload());
     }
@@ -293,12 +292,16 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
     super.dispose();
   }
 
-  void _reload() {
-    if (!mounted) return;
-    // Senza salvataggi in corso la bozza locale lascia il posto a quella del server.
+  /// Senza salvataggi in corso la bozza locale lascia il posto a quella del server.
+  void _dropDraft() {
     if (_draft != null && _pendingSaves == 0 && !_publishing) {
       setState(() => _draft = null);
     }
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    _dropDraft();
     ref.invalidate(formationProvider);
   }
 
@@ -398,9 +401,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
   /// Trascinando in giù si rilegge la formazione (senza rete la pagina lo segnala
   /// e continua a riprovare da sola).
   Future<void> _pullToRefresh() async {
-    if (_draft != null && _pendingSaves == 0 && !_publishing) {
-      setState(() => _draft = null);
-    }
+    _dropDraft();
     try {
       await ref
           .refresh(formationProvider(_team).future)

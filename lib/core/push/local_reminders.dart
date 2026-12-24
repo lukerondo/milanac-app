@@ -78,6 +78,20 @@ String attendanceReminderHint() {
       'Le risposte chiudono alle 18:30.';
 }
 
+/// Che cosa arriva sempre, per Impostazioni. Un telefono senza le notifiche dal server
+/// ([localOnly]) non può promettere gli altri avvisi ad app chiusa.
+String alwaysOnHint({bool? localOnly}) {
+  const always =
+      'Formazione, risultati, carte speciali, regolamento e avvisi del Direttivo '
+      'non si possono spegnere.';
+  localOnly ??=
+      LocalReminders.supported && !PushService.instance.serverPushActive;
+  return localOnly
+      ? '$always Per ora li vedi quando apri l\'app: ad app chiusa suonano solo i '
+            'promemoria delle presenze.'
+      : always;
+}
+
 /// Il lunedì e il mercoledì, dopo le partite.
 const resultsReminderTime = (23, 40);
 const resultsReminderDays = {DateTime.monday, DateTime.wednesday};

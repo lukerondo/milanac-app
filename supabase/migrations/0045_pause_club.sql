@@ -6,7 +6,10 @@
 --    promemoria dei risultati;
 --  - un evento messo in calendario vale comunque (una partita durante la pausa si gioca);
 --  - chi è in tutte e due le squadre salta la serata solo se sono ferme tutte e due;
---  - una pausa decisa in ritardo toglie le assenze automatiche già segnate in quei giorni;
+--  - le risposte già date per quei giorni si cancellano quando il giorno si chiude, alle
+--    18:30: non si è giocato, quindi nelle statistiche non contano. Vale anche per una pausa
+--    decisa in ritardo, con le assenze automatiche già segnate;
+--  - una pausa tolta la sera stessa non fa risultare assente chi non poteva rispondere;
 --  - il club lo sa da un messaggio in Comunicazioni (nel canale della squadra, se la pausa
 --    è di una squadra sola).
 
@@ -80,21 +83,37 @@ language sql stable set search_path = public as $$
       || case when btrim(b.reason) = '' then '' else ' (' || btrim(b.reason) || ')' end
 $$;
 
+-- Le risposte di chi, in quei giorni, era in pausa e non aveva la serata.
+create or replace function public.clear_break_answers(p_from date, p_to date) returns void
+language sql security definer set search_path = public as $$
+  delete from attendance a using profiles p
+  where p.id = a.player_id and a.date between p_from and p_to
+    and club_on_break(a.date, p.teams) and not club_evening(a.date, p.teams)
+$$;
+revoke all on function public.clear_break_answers(date, date) from public, anon, authenticated;
+
 create or replace function public.on_club_break() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   b club_breaks := case when tg_op = 'DELETE' then old else new end;
-  oggi date := (app_now() at time zone 'Europe/Rome')::date;
+  t timestamp := app_now() at time zone 'Europe/Rome';
+  oggi date := t::date;
   ch uuid;
   testo text;
 begin
   if tg_op <> 'DELETE' then
-    -- Le assenze automatiche di quei giorni, per chi la serata non ce l'aveva più. Le
-    -- risposte date da un giocatore o scritte dal Direttivo restano.
-    delete from attendance a using profiles p
-    where p.id = a.player_id and a.auto
-      and a.date between new.starts_on and new.ends_on
-      and not club_evening(a.date, p.teams);
+    -- I giorni già chiusi; oggi, prima delle 18:30, e i prossimi li chiude attendance_tick:
+    -- una pausa messa per sbaglio e tolta subito non fa perdere le risposte.
+    perform clear_break_answers(new.starts_on,
+      least(new.ends_on, case when t::time >= time '18:30' then oggi else oggi - 1 end));
+  end if;
+  -- Oggi era in pausa e adesso si gioca: dalle 18:00 non c'è più il tempo di rispondere, quindi
+  -- stasera niente assenze automatiche.
+  if tg_op <> 'INSERT' and t::time >= time '18:00' and oggi between old.starts_on and old.ends_on
+     and not (tg_op = 'UPDATE' and oggi between new.starts_on and new.ends_on
+              and (new.team is null or new.team is not distinct from old.team)) then
+    insert into daily_jobs (day, job, done_at) values (oggi, 'assenze', app_now())
+    on conflict do nothing;
   end if;
   -- L'avviso al club: solo se la pausa riguarda ancora oggi o i prossimi giorni, e non se
   -- cambia soltanto chi l'ha scritta.
@@ -188,3 +207,78 @@ begin
           jsonb_build_object('type', 'results_reminder', 'day', today, 'teams', to_jsonb(missing)));
 end $$;
 revoke all on function public.results_reminder_tick() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- 5) presenze
+-- Come nella 0043, più la chiusura dei giorni di pausa.
+create or replace function public.attendance_tick() returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  t timestamp := app_now() at time zone 'Europe/Rome';
+  today date := t::date;
+  users uuid[];
+begin
+  -- Un giorno di pausa si chiude alle 18:30 come gli altri, ma senza risposte.
+  if t::time >= time '18:30'
+     and exists (select 1 from club_breaks where today between starts_on and ends_on) then
+    perform clear_break_answers(today, today);
+  end if;
+  -- Sabato e domenica senza eventi, o in pausa, non c'è la serata: niente promemoria né
+  -- assenze. Il giorno non si segna, così un evento messo in calendario più tardi conta ancora.
+  if not club_evening(today, array['milanac', 'futuro']) then
+    return;
+  end if;
+  -- 18:00: promemoria a chi non ha ancora risposto per stasera (nel fine settimana solo a
+  -- chi gioca nella squadra dell'evento).
+  if t::time >= time '18:00' and t::time < time '18:30'
+     and not exists (select 1 from daily_jobs where day = today and job = 'promemoria') then
+    insert into daily_jobs (day, job, done_at) values (today, 'promemoria', app_now());
+    select coalesce(array_agg(p.id), '{}') into users
+    from profiles p
+    where p.active and p.club_role <> 'pending'
+      and club_evening(today, p.teams)
+      and not exists (select 1 from attendance a where a.player_id = p.id and a.date = today);
+    if cardinality(users) > 0 then
+      perform notify_push(jsonb_build_object(
+        'kind', 'attendance_reminder', 'day', today, 'users', to_jsonb(users)));
+    end if;
+  end if;
+  -- 18:20: ultima chiamata a chi ancora non ha risposto.
+  if t::time >= time '18:20' and t::time < time '18:30'
+     and exists (select 1 from daily_jobs where day = today and job = 'promemoria'
+                 and done_at <= app_now() - interval '10 minutes')
+     and not exists (select 1 from daily_jobs where day = today and job = 'ultima_chiamata') then
+    insert into daily_jobs (day, job, done_at) values (today, 'ultima_chiamata', app_now());
+    select coalesce(array_agg(p.id), '{}') into users
+    from profiles p
+    where p.active and p.club_role <> 'pending'
+      and club_evening(today, p.teams)
+      and not exists (select 1 from attendance a where a.player_id = p.id and a.date = today);
+    if cardinality(users) > 0 then
+      perform notify_push(jsonb_build_object(
+        'kind', 'attendance_last_call', 'day', today, 'users', to_jsonb(users)));
+    end if;
+  end if;
+  -- 18:30: chi non ha risposto risulta assente (assenza automatica, correggibile dal Direttivo).
+  -- Un evento del fine settimana messo in calendario (o spostato su oggi) dopo la scadenza
+  -- non fa assenze: nessuno ha potuto rispondere.
+  if t::time >= time '18:30'
+     and club_evening(today, array['milanac', 'futuro'], attendance_deadline(today))
+     and not exists (select 1 from daily_jobs where day = today and job = 'assenze') then
+    insert into daily_jobs (day, job) values (today, 'assenze');
+    with ins as (
+      insert into attendance (player_id, date, status, auto)
+      select p.id, today, 'assente', true
+      from profiles p
+      where p.active and p.club_role <> 'pending'
+        and club_evening(today, p.teams, attendance_deadline(today))
+        and not exists (select 1 from attendance a where a.player_id = p.id and a.date = today)
+      returning player_id
+    )
+    select coalesce(array_agg(player_id), '{}') into users from ins;
+    if cardinality(users) > 0 then
+      perform notify_push(jsonb_build_object(
+        'kind', 'attendance_auto_absent', 'day', today, 'users', to_jsonb(users)));
+    end if;
+  end if;
+end $$;
+revoke all on function public.attendance_tick() from public, anon, authenticated;

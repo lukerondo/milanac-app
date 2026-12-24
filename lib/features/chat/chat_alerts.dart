@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/notify_prefs.dart';
 import '../../core/auth/providers.dart';
 import '../../core/push/push_service.dart';
+import '../formazione/formation_repository.dart';
 import '../rosa/rosa_repository.dart';
 import 'chat_repository.dart';
 
@@ -51,6 +52,9 @@ final chatAlertsProvider = Provider<void>((ref) {
   ref.listen(rosaProvider, (_, _) {});
   final repo = ref.watch(chatRepositoryProvider);
   final sub = repo.watchIncoming().listen((m) {
+    // Formazione pubblicata da un altro telefono: la tabella non è nel tempo reale, questo
+    // messaggio sì. Home, Club e Sala Direttivo mostrano subito quella nuova.
+    if (m.systemType == 'formation') ref.invalidate(formationProvider);
     if (m.authorId == me) return;
     // App non in primo piano: ci pensano le notifiche di sistema.
     final life = WidgetsBinding.instance.lifecycleState;

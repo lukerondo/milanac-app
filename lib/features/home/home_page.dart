@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../shared/async_view.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
+import '../../shared/update_card.dart';
 import '../calendario/club_break.dart';
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
@@ -49,6 +50,7 @@ class HomePage extends StatelessWidget {
     children: const [
       // Lo stadio arriva ai bordi; la card della serata sta sul prato.
       HomeHero(child: TonightCard()),
+      UpdateCard(padding: EdgeInsets.fromLTRB(16, 16, 16, 0)),
       Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: NextMatchCard(),

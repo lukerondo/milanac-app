@@ -32,17 +32,21 @@ class OpponentColors {
     OpponentColors(Color(0xFF8A3F8F), Color(0xFFF3DDF2)),
   ];
 
-  /// Un numero stabile dal nome (FNV-1a): `hashCode` può cambiare da una versione
-  /// all'altra e gli scudetti cambierebbero con l'aggiornamento dell'app.
+  /// Un numero stabile dal nome: `hashCode` può cambiare da una versione all'altra. Resta
+  /// sotto 2^53 a ogni passo: nel browser i numeri interi più grandi si arrotondano, e lo
+  /// scudetto sarebbe diverso da quello sul telefono.
   static int _seed(String name) {
-    var h = 0x811C9DC5;
+    var h = 7;
     for (final c in name.trim().toLowerCase().codeUnits) {
-      h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF;
+      h = (h * 31 + c) & 0x3FFFFFFF;
     }
     return h;
   }
 
-  static OpponentColors of(String name) => _all[_seed(name) % _all.length];
+  @visibleForTesting
+  static int indexOf(String name) => _seed(name) % _all.length;
+
+  static OpponentColors of(String name) => _all[indexOf(name)];
 
   static CrestPattern patternOf(String name) =>
       CrestPattern.values[(_seed(name) >> 8) % CrestPattern.values.length];

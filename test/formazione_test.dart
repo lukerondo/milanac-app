@@ -9,6 +9,7 @@ import 'package:milanac/core/teams.dart';
 import 'package:milanac/core/theme.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
+import 'package:milanac/features/chat/chat_repository.dart';
 import 'package:milanac/features/formazione/formation_repository.dart';
 import 'package:milanac/features/formazione/formazione_page.dart';
 import 'package:milanac/features/formazione/modules.dart';
@@ -17,7 +18,7 @@ import 'package:milanac/main.dart';
 import 'package:milanac/shared/ui.dart';
 
 import 'helpers.dart';
-import 'home_test.dart' show startAppAt, todayInItalyAt;
+import 'home_test.dart' show startAppAt, todayInItalyAt, weekdayInItalyAt;
 import 'presenze_test.dart' show testAccountProvider;
 
 /// Formazioni su un server lento: ogni salvataggio resta "in corso" mezzo secondo.
@@ -491,6 +492,63 @@ void main() {
     container.read(testAccountProvider.notifier).enter(null);
     expect((await container.read(milanac.future)).id, isEmpty);
     expect(formations.reads, 2);
+  });
+
+  testWidgets('Home: una formazione pubblicata da un altro telefono si vede '
+      'subito, al messaggio in Comunicazioni', (tester) async {
+    final now = weekdayInItalyAt(17);
+    final formations = _CountingFormations();
+    final chat = DemoChatRepository(clock: () => now);
+    final container = await startAppAt(
+      tester,
+      now,
+      overrides: [
+        formationRepositoryProvider.overrideWithValue(formations),
+        chatRepositoryProvider.overrideWithValue(chat),
+      ],
+    );
+    // Una scheda che la mostra resta aperta (Home, Club, Sala Direttivo).
+    container.listen(formationProvider(Team.milanac), (_, _) {});
+    await tester.pumpAndSettle();
+    final before = formations.reads;
+    chat.receive(
+      ChatMessage(
+        id: 'altro',
+        channelId: 'c-main',
+        authorId: 'demo2',
+        body: 'Ciao',
+        createdAt: now,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(formations.reads, before, reason: 'un messaggio qualunque no');
+    // Anche se l'ha pubblicata questo account, da un altro telefono.
+    chat.receive(
+      ChatMessage(
+        id: 'formazione',
+        channelId: 'c-comunicazioni',
+        authorId: 'demo',
+        isSystem: true,
+        body: 'Formazione MILANAC (4-3-3): POR Rossi',
+        meta: const {'type': 'formation', 'team': 'milanac', 'id': 'demo'},
+        createdAt: now,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(formations.reads, before + 1);
+    // E al ritorno in primo piano, per i messaggi arrivati con l'app chiusa.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(formations.reads, before + 2);
   });
 
   testWidgets('Formazione: chi la guarda vede la pubblicazione fatta da un '

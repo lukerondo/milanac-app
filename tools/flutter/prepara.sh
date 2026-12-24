@@ -14,5 +14,11 @@ if grep -q 'may be left over from an earlier flush, so compute it first' "$file"
   echo "Flutter: correzione già presente."
   exit 0
 fi
-patch -p1 -d "$sdk" < "$here/lettore_schermo.patch"
+if command -v patch >/dev/null 2>&1; then
+  patch -p1 -d "$sdk" < "$here/lettore_schermo.patch"
+else
+  git -C "$sdk" apply "$here/lettore_schermo.patch"
+fi
+# Mai compilare senza accorgersi che la correzione manca.
+grep -q 'may be left over from an earlier flush, so compute it first' "$file"
 echo "Flutter: correzione applicata."
