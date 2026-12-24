@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,6 +102,7 @@ class MainShell extends ConsumerWidget {
           bottomNavigationBar: wide
               ? null
               : NavigationBar(
+                  labelTextStyle: _labelsOnOneLine(context),
                   selectedIndex: shell.currentIndex,
                   onDestinationSelected: open,
                   destinations: [
@@ -116,6 +119,20 @@ class MainShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Le etichette in basso stanno su una riga anche con il testo grande su un telefono stretto:
+/// "Presenze", la più lunga, prende 4,4 volte la grandezza dei suoi caratteri.
+WidgetStateProperty<TextStyle?>? _labelsOnOneLine(BuildContext context) {
+  final style = NavigationBarTheme.of(context).labelTextStyle;
+  final room = MediaQuery.sizeOf(context).width / MainTab.values.length;
+  // Oltre 1,3 la barra non ingrandisce le scritte (le ingrandisce tenendole premute).
+  final scale = math.min(MediaQuery.textScalerOf(context).scale(12) / 12, 1.3);
+  final largest = room / 4.4 / scale;
+  return WidgetStateProperty.resolveWith((states) {
+    final s = style?.resolve(states);
+    return s?.copyWith(fontSize: math.min(s.fontSize ?? 12, largest));
+  });
 }
 
 /// Cornice di una sezione: barra in alto (stemma o freccia indietro, titolo, musica,

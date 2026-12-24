@@ -8,7 +8,10 @@ import 'package:milanac/core/appearance.dart';
 import 'package:milanac/core/theme.dart';
 import 'package:milanac/features/auth/login_page.dart';
 import 'package:milanac/features/impostazioni/impostazioni_page.dart';
+import 'package:milanac/shared/sections.dart';
 import 'package:milanac/shared/ui.dart';
+
+import 'home_test.dart' show italyAt, startAppAt;
 
 /// Testi misurati con i caratteri veri, su un telefono stretto (360 dp).
 void main() {
@@ -62,6 +65,37 @@ void main() {
     expect(before.width, greaterThan(auto.constraints.maxWidth));
     before.dispose();
   });
+
+  testWidgets(
+    'A 320 dp con il testo grande le etichette in basso stanno su una '
+    'riga',
+    (tester) async {
+      await startAppAt(tester, italyAt(2026, 12, 21, 17));
+      tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+      Future<void> check(double scale) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await tester.pumpAndSettle();
+        for (final t in MainTab.values) {
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text(t.label),
+            ),
+          );
+          expect(
+            text.size.height,
+            lessThan(24),
+            reason: '${t.label}, testo $scale',
+          );
+        }
+      }
+
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final scale in [1.0, 1.3, 2.0]) {
+        await check(scale);
+      }
+    },
+  );
 
   testWidgets('"Password dimenticata?", "Mostra" e i suggerimenti in Barlow', (
     tester,
