@@ -14,7 +14,7 @@ import '../../core/haptics.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
-import '../../shared/member_photo.dart';
+import '../../shared/faces.dart';
 import '../../shared/ui.dart' show HeroText;
 import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
@@ -360,7 +360,7 @@ class MatchDayExtras extends ConsumerWidget {
                       'Ancora nessuno: rispondi tu per primo.',
                       style: TextStyle(color: p.textSecondary, fontSize: 14),
                     )
-                  : _Faces(members: ready),
+                  : Faces(ready, what: 'pronti'),
             ),
           ],
         ),
@@ -536,59 +536,6 @@ class _RemindersState extends ConsumerState<_Reminders> {
                 onPressed: _calling ? null : _call,
                 icon: const Icon(Icons.campaign_rounded),
                 label: const Text('Chiama'),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// I volti di chi è pronto, uno sopra l'altro (al massimo sette, poi "+3").
-class _Faces extends StatelessWidget {
-  const _Faces({required this.members});
-  final List<Member> members;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    const max = 7, size = 30.0, step = 21.0;
-    final shown = members.take(max).toList();
-    final extra = members.length - shown.length;
-    return Semantics(
-      label:
-          '${members.length} pronti: '
-          '${members.map((m) => m.displayName).join(', ')}',
-      excludeSemantics: true,
-      child: SizedBox(
-        height: size,
-        child: Stack(
-          children: [
-            for (final (i, m) in shown.indexed)
-              Positioned(
-                left: i * step,
-                child: Container(
-                  padding: const EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: p.surface,
-                  ),
-                  child: MemberAvatar(member: m, radius: size / 2 - 1.5),
-                ),
-              ),
-            if (extra > 0)
-              Positioned(
-                left: shown.length * step + 4,
-                top: 6,
-                child: Text(
-                  '+$extra',
-                  style: TextStyle(
-                    fontFamily: sportFont,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: p.textSecondary,
-                  ),
-                ),
               ),
           ],
         ),

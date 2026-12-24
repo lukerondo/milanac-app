@@ -7,6 +7,7 @@ import '../../core/push/push_service.dart';
 import '../formazione/formation_repository.dart';
 import '../rosa/rosa_repository.dart';
 import 'chat_repository.dart';
+import 'system_messages.dart';
 
 /// Titolo e testo dell'avviso di un messaggio nuovo, come nelle notifiche push (funzione
 /// notify): "#Generale · Luca" e il testo, oppure "📣 Avviso del Direttivo · Luca".
@@ -69,11 +70,7 @@ final chatAlertsProvider = Provider<void>((ref) {
       return;
     }
     final official =
-        m.isAnnouncement ||
-        m.systemType == 'new_member' ||
-        m.systemType == 'results_reminder' ||
-        m.systemType == 'join_request' ||
-        m.systemType == 'club_break';
+        m.isAnnouncement || SystemMessageKind.of(m.systemType).official;
     final prefs = ref.read(profileProvider).value?.notifyPrefs;
     if (!official && !(prefs?.isOn(NotifyCategory.chat) ?? true)) return;
     final author = ref

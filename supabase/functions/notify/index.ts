@@ -405,6 +405,29 @@ async function newsPushes(db: SupabaseClient, newsId: number): Promise<Push[]> {
 
 // ------------------------------------------------------------------ chat
 
+// Le notifiche dei messaggi automatici (meta.type): titolo e pagina che aprono, se diversi
+// da canale e chat; `official` arriva anche a chi ha spento gli avvisi della chat, `silent`
+// non parte (chi deve saperlo riceve già la sua). Gli stessi tipi, con l'icona, sono
+// nell'app: lib/features/chat/system_messages.dart.
+const SYSTEM_PUSHES: Record<
+  string,
+  { title?: string; route?: string; official?: boolean; silent?: boolean }
+> = {
+  new_member: { official: true },
+  results_reminder: {
+    title: "🏁 Risultati di stasera",
+    route: "/partite?scheda=risultati",
+    official: true,
+  },
+  join_request: { title: "🙋 Richiesta d'ingresso", route: "/direttivo/rosa", official: true },
+  club_break: { title: "⏸️ Serate del club", route: "/partite", official: true },
+  event_moved: { title: "📅 Partita spostata", route: "/partite", official: true },
+  event_cancelled: { title: "❌ Partita annullata", route: "/partite", official: true },
+  lobby_call: { silent: true },
+  late_change: { title: "🙅 Cambio di programma", route: "/presenze", official: true },
+  report: { title: "🚩 Segnalazione", route: "/direttivo/segnalazioni", official: true },
+};
+
 async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]> {
   const { data: msg } = await db
     .from("messages")
@@ -428,11 +451,9 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
-  // I messaggi automatici li scrive solo il server (kind "system"): un giocatore che ne imita il
-  // tipo non ottiene il titolo ufficiale.
-  const auto = msg.kind === "system" ? msg.meta?.type : undefined;
-  const official = msg.meta?.type === "announcement" || auto === "new_member" ||
-    auto === "results_reminder" || auto === "join_request" || auto === "club_break";
+  const auto = msg.kind === "system" ? SYSTEM_PUSHES[msg.meta?.type] : undefined;
+  if (auto?.silent) return [];
+  const official = msg.meta?.type === "announcement" || auto?.official === true;
   const text = msg.meta?.type === "replay"
     ? `🎬 Nuovo schema con audio${msg.meta?.title ? `: ${msg.meta.title}` : ""}`
     : msg.meta?.type === "poll"
@@ -445,23 +466,13 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
       // I messaggi automatici contengono già il nome.
       title: msg.meta?.type === "announcement"
         ? `📣 Avviso del Direttivo · ${author}`
-        : auto === "results_reminder"
-        ? "🏁 Risultati di stasera"
-        : auto === "join_request"
-        ? "🙋 Richiesta d'ingresso"
-        : auto === "club_break"
-        ? "⏸️ Serate del club"
-        : msg.kind === "system" ? `#${channel?.name ?? "chat"}` : `#${channel?.name ?? "chat"} · ${author}`,
+        : msg.kind === "system"
+        ? auto?.title ?? `#${channel?.name ?? "chat"}`
+        : `#${channel?.name ?? "chat"} · ${author}`,
       body: text.length > 140 ? text.slice(0, 137) + "…" : text,
       // Il promemoria dei risultati porta dritto dove si inseriscono, la richiesta
       // d'ingresso dove si accetta.
-      route: auto === "results_reminder"
-        ? "/partite?scheda=risultati"
-        : auto === "join_request"
-        ? "/direttivo/rosa"
-        : auto === "club_break"
-        ? "/partite"
-        : `/chat/${channel?.slug ?? ""}`,
+      route: auto?.route ?? `/chat/${channel?.slug ?? ""}`,
       // L'id serve all'app aperta per non avvisare due volte (ha già il tempo reale).
       data: { channel: channel?.slug ?? "", message: msg.id },
       always: official,

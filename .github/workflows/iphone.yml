@@ -189,7 +189,9 @@ jobs:
         if: steps.firma.outputs.firmato == 'true' || steps.api.outputs.firmato == 'true'
         run: |
           xcodebuild -version
-          flutter build ipa --release --no-codesign --dart-define-from-file=env/prod.json
+          # Numero da data e ora, come gli APK (ci.yml): si legge in fondo alle Impostazioni.
+          flutter build ipa --release --no-codesign --build-number="$(tools/numero_build.sh)" \
+            --dart-define-from-file=env/prod.json
           python3 tools/ios/senza_estensioni_agora.py build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
 
       # Certificato di distribuzione gestito da Apple (nessuna chiave privata da conservare) e
@@ -240,7 +242,8 @@ jobs:
         if: steps.firma.outputs.firmato != 'true' && steps.api.outputs.firmato != 'true'
         run: |
           xcodebuild -version
-          flutter build ios --release --no-codesign --dart-define-from-file=env/prod.json
+          flutter build ios --release --no-codesign --build-number="$(tools/numero_build.sh)" \
+            --dart-define-from-file=env/prod.json
           python3 tools/ios/senza_estensioni_agora.py build/ios/iphoneos/Runner.app
           rm -rf Payload && mkdir Payload
           ditto build/ios/iphoneos/Runner.app Payload/Runner.app

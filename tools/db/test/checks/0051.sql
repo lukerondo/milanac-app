@@ -1,0 +1,1 @@
+-- Controlli della migrazione 0051.

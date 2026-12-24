@@ -5,7 +5,7 @@ Due passi, chiamati dal workflow TestFlight:
 
   testflight.py prepara      trova l'app su App Store Connect (bundle com.milanacproclub.milanac,
                              va creata una volta a mano dal sito) e sceglie il numero della build:
-                             uno più dell'ultima caricata. Scrive app e build in $GITHUB_OUTPUT.
+                             data e ora, come gli APK. Scrive app e build in $GITHUB_OUTPUT.
   testflight.py distribuisci aspetta che Apple finisca di elaborare la build caricata, la mette
                              nel gruppo di tester esterni "Club" (lo crea se manca, con il link
                              pubblico attivo) e la manda alla revisione beta di Apple. Se mancano
@@ -20,6 +20,7 @@ BUILD_NUMBER (dati da "prepara").
 """
 from __future__ import annotations
 
+import datetime
 import os
 import sys
 import time
@@ -43,8 +44,9 @@ def find_app(pages: Pages) -> dict:
         "appstoreconnect.apple.com → App → + → Nuova app (vedi docs/PUBBLICAZIONE.md, TestFlight).")
 
 
-def next_build_number(pages: Pages, app_id: str) -> int:
-    """Uno più della build più alta già caricata (Apple rifiuta un numero già usato)."""
+def next_build_number(pages: Pages, app_id: str, now: datetime.datetime | None = None) -> int:
+    """La data e l'ora, come tools/numero_build.sh per tutte le altre versioni. Se è già stato
+    usato, uno più della build più alta caricata (Apple rifiuta un numero già visto)."""
     q = urllib.parse.urlencode({"filter[app]": app_id, "sort": "-uploadedDate", "limit": 200,
                                 "fields[builds]": "version"})
     highest = 0
@@ -52,7 +54,8 @@ def next_build_number(pages: Pages, app_id: str) -> int:
         version = str(b["attributes"].get("version") or "")
         if version.isdigit():
             highest = max(highest, int(version))
-    return highest + 1
+    today = int((now or datetime.datetime.now(datetime.timezone.utc)).strftime("%y%j%H%M"))
+    return max(highest + 1, today)
 
 
 def wait_for_build(pages: Pages, app_id: str, number: str, *, timeout: float = 45 * 60,

@@ -14,6 +14,13 @@
     <!-- Agora li chiede per video e chiamate telefoniche: la stanza vocale non li usa. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
     <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove"/>
+    <!-- Condivisione dello schermo di Agora, mai usata: Google Play chiede un video che la
+         mostri per ogni tipo di servizio in primo piano. Il modulo è escluso anche in
+         build.gradle.kts; la CI controlla che nell'APK non torni (ci.yml). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove"/>
+    <!-- Li chiede la compressione dei video, che però scrive solo nella cartella dell'app. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
     <!-- Promemoria programmati sul telefono (presenze e risultati): dopo un riavvio vanno
          rimessi in calendario. Orari non esatti: niente permesso delle sveglie esatte. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -69,6 +76,12 @@
             android:exported="false"
             android:stopWithTask="true"
             android:foregroundServiceType="microphone"/>
+        <activity
+            android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenCaptureAssistantActivity"
+            tools:node="remove"/>
+        <service
+            android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenSharingService"
+            tools:node="remove"/>
         <!-- Promemoria programmati sul telefono (flutter_local_notifications). -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

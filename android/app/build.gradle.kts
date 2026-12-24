@@ -85,6 +85,12 @@ android {
     }
 }
 
+// La condivisione dello schermo di Agora porta un permesso che Google Play non accetta senza
+// un video che la mostri (vedi AndroidManifest.xml): l'app usa solo la voce.
+configurations.all {
+    exclude(group = "io.agora.rtc", module = "full-screen-sharing")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

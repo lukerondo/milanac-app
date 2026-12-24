@@ -16,7 +16,6 @@ import '../../core/clock.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/push/push_service.dart';
-import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
@@ -28,7 +27,6 @@ import '../../shared/side_menu.dart';
 import '../../shared/ui.dart';
 import '../../shared/wide_layout.dart';
 import '../carte/special_cards_repository.dart';
-import '../formazione/formazione_page.dart' show formationPath;
 import '../lavagna/board_model.dart';
 import '../lavagna/board_painter.dart';
 import '../lavagna/replay_pages.dart';
@@ -38,6 +36,7 @@ import '../voce/voice_room_sheet.dart';
 import 'channel_messages.dart';
 import 'chat_desktop.dart';
 import 'chat_repository.dart';
+import 'system_messages.dart';
 import 'chat_widgets.dart';
 import 'emoji_picker.dart';
 import 'poll.dart';
@@ -1593,32 +1592,11 @@ class _SystemMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final type = message.systemType;
-    final gold = type == 'formation' || type == 'special_cards';
-    final icon = switch (type) {
-      'formation' => Icons.sports_soccer_rounded,
-      'special_cards' => Icons.military_tech_rounded,
-      'new_member' => Icons.person_add_alt_1_rounded,
-      'results_reminder' => Icons.scoreboard_rounded,
-      'join_request' => Icons.how_to_reg_rounded,
-      'club_break' => Icons.pause_circle_outline_rounded,
-      _ => Icons.info_rounded,
-    };
+    final kind = SystemMessageKind.of(message.systemType);
+    final gold = kind.gold;
     // Pagine dentro le schede, mentre la conversazione sta sopra: ci si va con go
     // (push farebbe una seconda copia delle schede).
-    final route = switch (type) {
-      // La formazione della squadra del messaggio (se manca, quella del giocatore).
-      'formation' => formationPath(Team.parse(message.meta['team'])),
-      'special_cards' => '/carte-speciali',
-      'new_member' => '/rosa',
-      // Promemoria del lunedì e del mercoledì: dritti ai risultati.
-      'results_reminder' => '/partite?scheda=risultati',
-      // Richiesta d'ingresso: dove si accetta o si rifiuta.
-      'join_request' => '/direttivo/rosa',
-      // Pausa del club: il calendario con i giorni.
-      'club_break' => '/partite',
-      _ => null,
-    };
+    final route = kind.route?.call(message.meta);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
       child: Center(
@@ -1637,7 +1615,7 @@ class _SystemMessage extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    icon,
+                    kind.icon,
                     size: 18,
                     color: gold ? p.accentText : p.textMuted,
                   ),
