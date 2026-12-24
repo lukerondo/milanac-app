@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:milanac/features/formazione/ghost_pitch.dart';
+import 'package:milanac/features/formazione/empty_pitch.dart';
 
 import 'helpers.dart';
 import 'home_test.dart';
@@ -15,7 +15,7 @@ void main() {
     tester.view.physicalSize = const Size(320 * 3, 640 * 3);
     await goToPath(tester, '/formazione');
     final pitch = find.descendant(
-      of: find.byType(GhostPitch),
+      of: find.byType(EmptyPitch),
       matching: find.byType(AspectRatio),
     );
     final title = find.text('FORMAZIONE IN ARRIVO');

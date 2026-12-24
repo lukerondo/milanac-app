@@ -151,8 +151,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    caricamento + stemma sovrapposti, "Salta" in alto e accanto il pulsante dell'audio (spento
    resta spento, salvato sul telefono; nel browser parte senza audio).
    Durante il video l'app carica sessione e dati. Tap per saltare: l'audio si zittisce.
-2. **Home** – due riquadri. **Mondo Proclub**: ultimo video dei creator, avviso di
-   aggiornamento FC 27 e della propria console, scorciatoie a video e notizie.
+2. **Home** – due riquadri e, nei due giorni dopo l'assegnazione, la striscia **Carte della
+   settimana** (`carte/week_strip.dart`), con la propria per prima; poi restano solo nel
+   Club. **Mondo Proclub**: ultimo video dei creator, avviso di aggiornamento FC 27 e della
+   propria console, scorciatoie a video e notizie.
    **Presenze**: la serata di oggi della propria squadra (allenamento delle 21:30 o l'evento
    del Direttivo), risposta con i tre pulsanti fino alle 18:30, conteggi. Le serate sono dal
    **lunedì al venerdì, 21:30-23:30** (regolamento): sabato e domenica, senza un evento in
@@ -164,8 +166,6 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    devono essere in party come da regolamento, e dieci minuti prima per la lobby, o
    "spenti" con il link alle impostazioni) e, per il Direttivo, *Chiama* la squadra in
    lobby; la partita di stasera non si ripete in "Prossima partita".
-   Nei due giorni dopo l'assegnazione c'è la striscia **Carte della settimana**
-   (`carte/week_strip.dart`), con la propria per prima; poi restano solo nel Club.
 3. **Barra in basso a cinque schede** (sempre visibile, ognuna ricorda dove eri rimasto):
    - *Home* · *Presenze* · *Partite* (Calendario, Risultati, Tornei; da qui Formazione e
      dettaglio partita) · *Chat* (con i non letti sull'icona) · *Club* (Rosa, Carte speciali,

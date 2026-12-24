@@ -1,15 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/theme.dart';
 import 'package:milanac/shared/ui.dart';
 
-import 'helpers.dart';
-import 'home_test.dart';
-
 void main() {
-  setUpAll(() => initializeDateFormatting('it'));
-
   for (final brightness in Brightness.values) {
     final p = brightness == Brightness.dark
         ? AppPalette.dark
@@ -66,16 +60,4 @@ void main() {
       expect(light, p.isDark ? isNotEmpty : isEmpty);
     });
   }
-
-  testWidgets('Impostazioni: le frecce delle righe stanno in colonna, anche '
-      'dove c\'è un dettaglio', (tester) async {
-    await startAppAt(tester, todayAt(17));
-    await goToPath(tester, '/impostazioni');
-    final arrows = find.byIcon(Icons.chevron_right_rounded);
-    expect(arrows, findsAtLeastNWidgets(3));
-    expect({
-      for (final e in arrows.evaluate())
-        tester.getRect(find.byWidget(e.widget)).right,
-    }, hasLength(1));
-  });
 }

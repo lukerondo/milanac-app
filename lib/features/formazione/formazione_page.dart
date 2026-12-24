@@ -28,9 +28,9 @@ import '../carte/special_cards_repository.dart';
 import '../presenze/evening.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'empty_pitch.dart';
 import 'formation_pdf.dart';
 import 'formation_repository.dart';
-import 'ghost_pitch.dart';
 import 'modules.dart';
 import 'perspective_pitch.dart';
 
@@ -509,7 +509,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
             child: Column(
               children: [
-                const GhostPitch(),
+                const EmptyPitch(),
                 const SizedBox(height: 10),
                 Text(
                   'La formazione di ${_team.label} non è ancora stata pubblicata.\n'

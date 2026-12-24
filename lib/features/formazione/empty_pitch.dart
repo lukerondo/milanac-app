@@ -6,8 +6,8 @@ import 'modules.dart';
 import 'perspective_pitch.dart';
 
 /// La formazione che ancora non c'è: il campo con undici carte coperte ("?") e il titolo.
-class GhostPitch extends StatelessWidget {
-  const GhostPitch({super.key});
+class EmptyPitch extends StatelessWidget {
+  const EmptyPitch({super.key});
 
   @override
   Widget build(BuildContext context) => Column(
@@ -18,7 +18,7 @@ class GhostPitch extends StatelessWidget {
           child: RepaintBoundary(
             child: AspectRatio(
               aspectRatio: 1.4,
-              child: CustomPaint(painter: _GhostPitchPainter()),
+              child: CustomPaint(painter: _EmptyPitchPainter()),
             ),
           ),
         ),
@@ -42,8 +42,8 @@ class GhostPitch extends StatelessWidget {
 }
 
 /// Il campo e le undici carte coperte, in piedi sulle posizioni del modulo di partenza.
-class _GhostPitchPainter extends CustomPainter {
-  const _GhostPitchPainter();
+class _EmptyPitchPainter extends CustomPainter {
+  const _EmptyPitchPainter();
 
   /// Sopra gli attaccanti il campo vero lascia posto alle carte grandi: qui non serve.
   static const _cut = 34.0;
@@ -104,5 +104,5 @@ class _GhostPitchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GhostPitchPainter old) => false;
+  bool shouldRepaint(_EmptyPitchPainter old) => false;
 }
