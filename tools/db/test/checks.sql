@@ -3582,3 +3582,13 @@ end $$;
 reset role;
 select pg_temp.as_user(null);
 select set_config('milanac.now', '', false);
+
+-- ================================================================ migrazioni più recenti
+-- Dalla 0046 in poi ogni migrazione ha i suoi controlli in un file con lo stesso numero.
+\ir checks/0046.sql
+\ir checks/0047.sql
+\ir checks/0048.sql
+\ir checks/0049.sql
+\ir checks/0050.sql
+\ir checks/0051.sql
+\ir checks/0052.sql

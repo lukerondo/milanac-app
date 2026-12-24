@@ -9,6 +9,7 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
+import '../../shared/editor_sheet.dart';
 import '../../shared/ui.dart';
 import '../presenze/evening.dart';
 import 'club_break.dart';
@@ -256,10 +257,8 @@ Future<void> showBreakEditor(
   BuildContext context, {
   ClubBreak? pause,
   ClubBreak? initial,
-}) => showModalBottomSheet(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
+}) => showEditorSheet(
+  context,
   builder: (_) => _BreakEditor(pause: pause, initial: initial),
 );
 
@@ -283,6 +282,16 @@ class _BreakEditorState extends ConsumerState<_BreakEditor> {
   late final _reason = TextEditingController(text: _start?.reason);
   bool _saving = false;
   String? _error;
+
+  /// Quello che c'è scritto adesso, per accorgersi di una modifica non salvata.
+  Object _written() => (_days, _team, _reason.text.trim());
+  late final Object _before = _written();
+
+  @override
+  void initState() {
+    super.initState();
+    _before;
+  }
 
   @override
   void dispose() {
@@ -364,117 +373,87 @@ class _BreakEditorState extends ConsumerState<_BreakEditor> {
           (_team == null || e.team == null || e.team == _team);
     }).toList();
     final note = TextStyle(fontSize: 14, color: p.textSecondary);
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          20 + MediaQuery.viewInsetsOf(context).bottom,
+    return EditorSheet(
+      title: widget.pause == null ? 'Nuova pausa' : 'Modifica pausa',
+      changed: () => _written() != _before,
+      saving: _saving,
+      error: _error,
+      fields: [
+        const SectionLabel('Giorni'),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _pickDays,
+          icon: const Icon(Icons.date_range_rounded),
+          label: Text(_capitalized(breakDays(_days.start, _days.end))),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        const SizedBox(height: 16),
+        const SectionLabel('Per chi'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Text(
-              widget.pause == null ? 'NUOVA PAUSA' : 'MODIFICA PAUSA',
-              style: TextStyle(
-                fontFamily: sportFont,
-                fontWeight: FontWeight.w600,
-                fontSize: 22,
-                letterSpacing: .5,
-                color: p.text,
-              ),
+            FilterPill(
+              label: 'Tutto il club',
+              selected: _team == null,
+              onTap: () => setState(() => _team = null),
             ),
-            const SizedBox(height: 16),
-            const SectionLabel('Giorni'),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _pickDays,
-              icon: const Icon(Icons.date_range_rounded),
-              label: Text(_capitalized(breakDays(_days.start, _days.end))),
-            ),
-            const SizedBox(height: 16),
-            const SectionLabel('Per chi'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilterPill(
-                  label: 'Tutto il club',
-                  selected: _team == null,
-                  onTap: () => setState(() => _team = null),
-                ),
-                for (final t in Team.values)
-                  FilterPill(
-                    label: teamTabLabel(t),
-                    selected: _team == t,
-                    onTap: () => setState(() => _team = t),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _reason,
-              maxLength: 40,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Motivo (facoltativo)',
-                hintText: 'es. Natale',
-                counterText: '',
+            for (final t in Team.values)
+              FilterPill(
+                label: teamTabLabel(t),
+                selected: _team == t,
+                onTap: () => setState(() => _team = t),
               ),
-            ),
-            if (_team != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Chi gioca anche nell\'altra squadra ha comunque la serata.',
-                style: note,
-              ),
-            ],
-            if (kept.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                kept.length == 1
-                    ? 'Resta in calendario: ${kept.single.title}, '
-                          '${DateFormat('EEE d MMMM', 'it').format(kept.single.startsAt)}.'
-                    : 'Restano in calendario ${kept.length} eventi di quei giorni.',
-                style: note,
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(fontSize: 15, color: p.danger),
-                ),
-              ),
-            ],
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(widget.pause == null ? 'Metti in pausa' : 'Salva'),
-            ),
-            if (widget.pause != null) ...[
-              const SizedBox(height: 6),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: p.danger),
-                onPressed: _saving
-                    ? null
-                    : () => _run(
-                        () => ref
-                            .read(breaksRepositoryProvider)
-                            .delete(widget.pause!.id),
-                        'Pausa non tolta',
-                      ),
-                child: const Text('Togli la pausa: si gioca'),
-              ),
-            ],
           ],
         ),
-      ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _reason,
+          maxLength: 40,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Motivo (facoltativo)',
+            hintText: 'es. Natale',
+            counterText: '',
+          ),
+        ),
+        if (_team != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Chi gioca anche nell\'altra squadra ha comunque la serata.',
+            style: note,
+          ),
+        ],
+        if (kept.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            kept.length == 1
+                ? 'Resta in calendario: ${kept.single.title}, '
+                      '${DateFormat('EEE d MMMM', 'it').format(kept.single.startsAt)}.'
+                : 'Restano in calendario ${kept.length} eventi di quei giorni.',
+            style: note,
+          ),
+        ],
+      ],
+      actions: [
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(widget.pause == null ? 'Metti in pausa' : 'Salva'),
+        ),
+        if (widget.pause != null)
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: p.danger),
+            onPressed: _saving
+                ? null
+                : () => _run(
+                    () => ref
+                        .read(breaksRepositoryProvider)
+                        .delete(widget.pause!.id),
+                    'Pausa non tolta',
+                  ),
+            child: const Text('Togli la pausa: si gioca'),
+          ),
+      ],
     );
   }
 }
