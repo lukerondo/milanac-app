@@ -227,6 +227,31 @@ void main() {
     await back();
     expect(find.byType(StandingsEditorPage), findsNothing);
 
+    // Tolta, poi se ne corregge un'altra: "Annulla" rimette quella e basta.
+    await tapText(tester, 'Apri');
+    await tester.tap(team);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Togli dalla classifica');
+    await tester.tap(find.text('MILANAC'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Vinte'), '5');
+    await tapText(tester, 'Fatto');
+    await tapText(tester, 'Annulla');
+    expect(team, findsOneWidget);
+    expect(find.text('15'), findsOneWidget);
+
+    // Senza toccarlo, l'avviso se ne va da solo.
+    await tester.tap(team);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Togli dalla classifica');
+    expect(find.text('Annulla'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(find.text('Annulla'), findsNothing);
+    await back();
+    await tapText(tester, 'Esci');
+    expect(find.byType(StandingsEditorPage), findsNothing);
+
     // Una vittoria in più: si chiede, e dopo "SALVA" si esce senza domande.
     await tapText(tester, 'Apri');
     await tester.tap(team);

@@ -927,36 +927,37 @@ class _StandingsEditorPageState extends ConsumerState<StandingsEditorPage> {
     context,
     builder: (_) => _StandingRowEditor(
       row: old,
-      onDone: (row) => setState(
-        () => _rows = [
-          for (final r in _rows)
-            if (r == old)
-              row
-            else
-              // Una sola riga può essere "noi".
-              row.isUs ? r.copyWith(isUs: false) : r,
-          if (old == null) row,
-        ],
-      ),
+      onDone: (row) => _put(row, old == null ? _rows.length : _take(old)),
       onRemove: old == null ? null : () => _remove(old),
     ),
   );
 
+  /// Toglie [row] e dice che posto aveva.
+  int _take(StandingRow row) {
+    final at = _rows.indexOf(row);
+    setState(() => _rows = [..._rows]..removeAt(at));
+    return at;
+  }
+
+  /// Mette [row] al posto [at]. Una sola riga può essere "noi".
+  void _put(StandingRow row, int at) => setState(
+    () =>
+        _rows = [for (final r in _rows) row.isUs ? r.copyWith(isUs: false) : r]
+          ..insert(at.clamp(0, _rows.length), row),
+  );
+
   void _remove(StandingRow row) {
-    final before = _rows;
-    setState(
-      () => _rows = [
-        for (final r in before)
-          if (r != row) r,
-      ],
-    );
+    final at = _take(row);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        // Con il pulsante l'avviso resterebbe finché non lo si tocca.
+        persist: false,
+        duration: const Duration(seconds: 6),
         content: Text('${row.teamName}: tolta dalla classifica.'),
         action: SnackBarAction(
           label: 'Annulla',
           onPressed: () {
-            if (mounted) setState(() => _rows = before);
+            if (mounted) _put(row, at);
           },
         ),
       ),
