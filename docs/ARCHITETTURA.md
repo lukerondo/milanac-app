@@ -161,8 +161,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    caricamento + stemma sovrapposti, "Salta" in alto e accanto il pulsante dell'audio (spento
    resta spento, salvato sul telefono; nel browser parte senza audio).
    Durante il video l'app carica sessione e dati. Tap per saltare: l'audio si zittisce.
-2. **Home** – due riquadri. **Mondo Proclub**: ultimo video dei creator, avviso di
-   aggiornamento FC 27 e della propria console, scorciatoie a video e notizie.
+2. **Home** – due riquadri e, nei due giorni dopo l'assegnazione, la striscia **Carte della
+   settimana** (`carte/week_strip.dart`), con la propria per prima; poi restano solo nel
+   Club. **Mondo Proclub**: ultimo video dei creator, avviso di aggiornamento FC 27 e della
+   propria console, scorciatoie a video e notizie.
    **Presenze**: la serata di oggi della propria squadra (allenamento delle 21:30 o l'evento
    del Direttivo), risposta con i tre pulsanti fino alle 18:30 ("Chiude tra 2 ore" nelle ultime
    tre), "Siamo in 14" con le maglie e i volti di chi c'è. Le serate sono dal
@@ -199,11 +201,14 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    descrizione breve e "Leggi la notizia"; filtri *Aggiornamenti FC 27*, *Console*, *Tornei*,
    *Pro Clubs*, *Ultimate Team*; avviso in evidenza per un nuovo Title Update o un
    aggiornamento della console.
-4. **Rosa completa** – vista predefinita a **mini carte** FUT (foto o sagoma, overall con
-   l'eventuale bonus della carta speciale, ruolo, nome), oppure elenco (foto, gamertag,
-   ruolo nel club, ruolo in campo, numero, data di ingresso). Ricerca per nome, cognome o
-   gamertag; filtri per squadra, reparto (POR/DIF/CEN/ATT) e *Solo Direttivo*. Un tocco apre
-   la carta del giocatore.
+4. **Rosa completa** – vista predefinita a **vetrina** (`rosa_header.dart`): in alto la
+   valutazione della squadra (la media degli overall come si leggono sulle carte, bonus delle
+   speciali compreso; chi non è valutato non conta) e quella di ogni reparto, che si tocca per
+   vedere solo i suoi; sotto le **mini carte** FUT (foto o sagoma, overall, ruolo, nome) divise
+   per reparto, le più forti prima, disegnate solo quando arrivano in vista. Oppure elenco
+   (foto, gamertag, ruolo nel club, ruolo in campo, numero, data di ingresso). Squadre e
+   ricerca (nome, cognome o gamertag) restano in alto mentre si scorre. Un tocco apre la carta
+   del giocatore.
 5. **Formazione** – campo in prospettiva come il menu tattiche di FC (disegnato in Flutter:
    erba a strisce, linee proiettate, la porta avversaria lontana), scelta modulo (4-3-3,
    4-2-3-1, 3-5-2…), 11 mini carte in piedi (overall, ruolo, foto, colori della carta
@@ -244,9 +249,11 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    Per ogni partita il Direttivo allega media in **due modi**:
    - **Link** (YouTube, Twitch, Instagram, TikTok…) → riprodotto/aperto nell'app
    - **Clip caricata**: video **max 15 secondi** (tagliato nell'app) o foto, compressi prima dell'upload
-8. **Albo d'oro** – stagioni a schede (es. 2025/26, 2026/27), targa con il numero di trofei ed
-   elenco dei trofei caricati dal Direttivo (foto o sagoma disegnata); tocco su un trofeo →
-   dettaglio (competizione, data, finale, foto).
+8. **Albo d'oro** – stagioni a schede (es. 2025/26, 2026/27), targa con il numero di trofei e
+   i trofei caricati dal Direttivo (foto o disegno) in piedi sui ripiani, lo stesso mobile
+   della bacheca delle carte (`shared/shelf.dart`); tocco su un trofeo → dettaglio
+   (competizione, data, finale, foto). Una stagione senza trofei mostra le sagome di quelli
+   da vincere e, al Direttivo, il pulsante per aggiungere il primo.
 9. **Regolamento & Storia** – una pagina con due schede, testo formattato modificabile dal Direttivo
    (grassetto con `**testo**`, organigramma a elenco anche sotto la Storia).
 10. **Presenze** – settimana a colpo d'occhio (e mese intero): oggi in oro, sotto ogni giorno la
@@ -283,10 +290,16 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     dal giocatore** sfumata dentro la carta (senza foto la sagoma grigia; sulla propria carta
     l'invito "Carica la tua foto"), nome, le **sei statistiche FUT** in riga (VEL TIR PAS DRI
     DIF FIS; per i portieri TUF PRE RIN RIF VEL PIA) scritte dal giocatore o dal Direttivo
-    (`profiles.fut_stats`, migrazione 0032), bandiera e stemma. Finiture metalliche per
-    livello (bronzo, argento, oro con i raggi; rossonera 85+ a righe strette; grigia senza
-    overall), condivisione come immagine. Le statistiche del club (presenze, puntualità,
-    serate, gol, mesi nel club, % vittorie) stanno sotto la carta. Se il giocatore ha una
+    (`profiles.fut_stats`, migrazione 0032), bandiera e stemma. Finché non ne ha scritta
+    nessuna, al posto di sei trattini ci sono l'archetipo, il motto o la squadra, e la Home e
+    il profilo invitano a *Completa la carta* (caselle vuote da copiare dal proprio Pro).
+    Finiture metalliche per livello (bronzo, argento, oro con i raggi; rossonera 85+ a righe strette; grigia senza
+    overall), condivisione come immagine. Nel profilo la carta sta sul **palco**
+    (`shared/stage.dart`) e sotto ci sono le statistiche del club: tre anelli per presenze,
+    puntualità e vittorie (senza dati un trattino, non 0%), poi serate, gol e mesi nel club.
+    Seguono i traguardi e i **trofei con il club** (`won_trophies.dart`: quelli della squadra
+    con una data da quando il giocatore è entrato; medaglie e stelle sono premi di uno solo e
+    restano nell'Albo d'oro). Se il giocatore ha una
     carta speciale in corso, la carta mostrata è quella (nero/oro come la TOTW, blu elettrico
     a schegge; il bonus sale su overall e statistiche) ovunque: carta, Rosa, mini carte del
     PDF, anello sulla foto in chat.
@@ -405,10 +418,18 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     pubblicata, correggibile nell'editor). Durano 7 giorni; la blu batte la nero/oro.
     Ogni assegnazione aggiorna l'annuncio in *Comunicazioni* ("Carte speciali della Nª
     giornata…"), avvisa la squadra e manda al premiato la notifica che apre la sua carta
-    con il walkout dedicato. La sezione *Carte speciali* mostra la settimana in corso e lo
-    storico per giornata.
-19. **Traguardi** – 11 badge (bronzo, argento, oro, leggenda): presenze, gol, un mese senza
-    ritardi, un anno nel club, overall 85+, carta della settimana, blu elettrico.
+    con il walkout dedicato. La sezione *Carte speciali* mette le carte della settimana su un
+    **palco** (`card_stage.dart`): stadio in penombra e riflettori disegnati in codice
+    (`shared/stage.dart`, usati anche dal profilo), una carta alla volta al centro da
+    scorrere di lato, la blu in mezzo, un riflesso solo quando una carta arriva al centro.
+    Le vecchie stanno in **bacheca** (`card_showcase.dart`), un ripiano per giornata: un
+    tocco le rimette sul palco. Le carte della bacheca hanno l'overall di oggi più il bonus
+    di allora (l'overall di quel giorno non è salvato).
+19. **Traguardi** – 11 medaglie (bronzo, argento, oro, leggenda): presenze, gol, un mese senza
+    ritardi, un anno nel club, overall 85+, carta della settimana, blu elettrico. Prima quelle
+    prese, dalla più rara; quelle da prendere sono spente, con un anello che dice a che punto
+    sono, e in cima c'è la più vicina ("Il prossimo: Bomber, mancano 2 gol"; solo quelle che si
+    raggiungono un passo alla volta).
 20. **Walkout** – apertura del pacchetto come in FUT: la bustina nero oro si apre con un
     tocco (o tirandola in su) e dallo strappo esce la luce del colore della carta; poi lampo,
     San Siro che si accende, fuochi d'artificio (carte speciali e dall'oro in su), bandiera,

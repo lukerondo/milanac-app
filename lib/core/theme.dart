@@ -108,8 +108,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: Color(0xFF151517),
     surfaceHigh: Color(0xFF1E1E21),
     surfaceHigher: Color(0xFF26262A),
-    border: Color(0xFF2B2B2F),
-    borderStrong: Color(0xFF3A3A3F),
+    border: Color(0xFF34343A),
+    borderStrong: Color(0xFF45454C),
     outline: Color(0xFF55555B),
     divider: Color(0xFF26262A),
     text: Color(0xFFF5F1E6),
@@ -440,9 +440,9 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         fontWeight: FontWeight.w600,
       ),
     ),
+    // Senza `textColor`: coprirebbe anche il grigio dei sottotitoli.
     listTileTheme: ListTileThemeData(
       iconColor: p.textMuted,
-      textColor: p.text,
       subtitleTextStyle: TextStyle(
         fontFamily: bodyFont,
         color: p.textMuted,

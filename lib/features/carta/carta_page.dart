@@ -1,8 +1,8 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,15 +10,16 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
 import '../../core/errors.dart';
-import '../../core/haptics.dart';
 import '../../core/local_flags.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
-import '../../shared/app_shell.dart' show WideContentWidth;
+import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
+import '../../shared/stage.dart';
 import '../../shared/ui.dart';
+import '../albo_doro/won_trophies.dart';
 import '../carte/carte_speciali_page.dart' show openSpecialCards;
 import '../carte/special_cards_repository.dart';
 import '../foto/photo_upload.dart';
@@ -29,17 +30,19 @@ import '../rosa/member.dart';
 import '../rosa/member_editor.dart';
 import '../rosa/rosa_repository.dart';
 import '../traguardi/achievements_view.dart';
-import '../walkout/celebrations.dart';
 import '../walkout/walkout_page.dart';
-import 'card_colors.dart';
 import 'card_back.dart';
+import 'card_colors.dart';
+import 'card_editor.dart';
 import 'card_stats.dart';
+import 'club_numbers.dart';
 import 'fut_card.dart';
 import 'fut_card_skin.dart';
-import 'fut_stats.dart';
 import 'live_card.dart';
 import 'mini_card.dart' show cardHeroTag;
 import 'playstyle_ui.dart';
+
+export 'card_editor.dart' show showCardEditor;
 
 /// Statistiche della carta di un membro (presenze degli ultimi 60 giorni e partite).
 final cardStatsProvider = Provider.family<CardStats?, String>((ref, id) {
@@ -75,7 +78,7 @@ void openPlayerCard(BuildContext context, String memberId) => Navigator.of(
 ).push(MaterialPageRoute(builder: (_) => PlayerCardPage(memberId: memberId)));
 
 /// Carta di un compagno, aperta dalla Rosa: come il profilo, con la barra scura che
-/// continua nella testata della carta.
+/// continua nel palco della carta.
 class PlayerCardPage extends StatelessWidget {
   const PlayerCardPage({super.key, required this.memberId});
   final String memberId;
@@ -83,15 +86,14 @@ class PlayerCardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: context.pal.hero,
+      backgroundColor: MilanacColors.black,
       title: const Text('CARTA GIOCATORE'),
       flexibleSpace: const Align(
         alignment: Alignment.topCenter,
         child: GoldRule(),
       ),
     ),
-    // Sugli schermi larghi una colonna leggibile al centro, come il tuo profilo.
-    body: WideContentWidth(child: PlayerCardView(memberId: memberId)),
+    body: PlayerCardView(memberId: memberId),
   );
 }
 
@@ -109,6 +111,24 @@ class _PlayerCardViewState extends ConsumerState<PlayerCardView> {
 
   /// La carta è girata sul retro (i numeri nel club).
   bool _back = false;
+
+  /// "Tocca la carta per girarla": solo le prime volte, poi si sa.
+  bool _hint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _countOpening();
+  }
+
+  Future<void> _countOpening() async {
+    const key = 'carta.aperture', times = 3;
+    final flags = ref.read(localFlagsProvider);
+    final opened = int.tryParse(await flags.getString(key) ?? '') ?? 0;
+    if (opened >= times) return;
+    await flags.setString(key, '${opened + 1}');
+    if (mounted) setState(() => _hint = true);
+  }
 
   Future<void> _share(Member m) async {
     setState(() => _sharing = true);
@@ -223,197 +243,300 @@ class _PlayerCardViewState extends ConsumerState<PlayerCardView> {
     final isDirettivo = me?.isDirettivo ?? false;
     final now = ref.watch(clockProvider)();
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
-      children: [
-        // Testata scura con la carta, come la tavola del profilo.
-        ColoredBox(
-          color: context.pal.hero,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 22),
-            child: Column(
-              children: [
-                Center(
-                  child: SizedBox(
-                    width: FutCard.width + 16,
-                    // Carta viva (riflessi, inclinazione, brillii): i riflessi stanno
-                    // fuori dall'immagine condivisa, che resta la carta pulita.
-                    child: LiveCard(
-                      special: special?.kind,
-                      padding: const EdgeInsets.all(8),
-                      child: Stack(
-                        children: [
-                          RepaintBoundary(
-                            key: _cardKey,
-                            child: Padding(
-                              // Margine per l'alone nell'immagine condivisa.
-                              padding: const EdgeInsets.all(8),
-                              // Dalla Rosa arriva in volo la mini carta.
-                              child: Hero(
-                                tag: cardHeroTag(member.id),
-                                child: Material(
-                                  type: MaterialType.transparency,
-                                  // Un tocco la gira: dietro, i numeri nel club.
-                                  child: FlipCard(
-                                    onFlip: (back) =>
-                                        setState(() => _back = back),
-                                    front: FutCard(
-                                      member: member,
-                                      special: special?.kind,
-                                      bonus: special?.bonus ?? 0,
-                                    ),
-                                    back: FutCardNumbers(
-                                      skin: CardSkin.of(
-                                        special?.kind,
-                                        member.overall,
-                                      ),
-                                      name: member.displayName,
-                                      stats: stats,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Sulla propria carta senza foto: l'invito a caricarla
-                          // (fuori dall'immagine condivisa).
-                          if (isMine && member.avatarPath == null && !_back)
-                            Positioned(
-                              // A destra della colonna di overall e
-                              // PlayStyle+, sopra il nome.
-                              left: 8 + 74,
-                              width: FutCard.photoRect.right - 74,
-                              top: 8 + 150,
-                              child: Center(
-                                child: _UploadPhotoChip(
-                                  onTap: () => changeMemberPhoto(
-                                    context,
-                                    ref,
-                                    memberId: member.id,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Il palco va da un bordo all'altro; il resto è una colonna leggibile al centro.
+        final side = math.max(16.0, (box.maxWidth - ContentWidth.maxWidth) / 2);
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            _CardStage(
+              color: special?.isBlue ?? false
+                  ? CardColors.blueRing
+                  : MilanacColors.gold,
+              card: _card(member, stats, special, isMine: isMine),
+              under: [
+                if (special != null) _SpecialLine(card: special, now: now),
+                if (_hint || _back)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    // La testata è sempre scura.
+                    child: Text(
+                      _back
+                          ? 'Tocca la carta per tornare al davanti'
+                          : 'Tocca la carta per girarla',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppPalette.dark.textMuted,
                       ),
                     ),
                   ),
-                ),
-                if (special != null) ...[
-                  const SizedBox(height: 4),
-                  _SpecialLine(card: special, now: now),
-                ],
-                const SizedBox(height: 4),
-                // La testata è sempre scura.
-                Text(
-                  _back
-                      ? 'Tocca la carta per tornare al davanti'
-                      : 'Tocca la carta per girarla',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppPalette.dark.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(
+                OutlinedButton.icon(
                   // La testata è sempre scura: bordo e scritta d'oro anche nel chiaro.
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
                     foregroundColor: MilanacColors.goldLight,
+                    backgroundColor: MilanacColors.black.withValues(alpha: .5),
                     side: BorderSide(
                       color: AppPalette.dark.chipBorder,
                       width: 1.5,
                     ),
                     textStyle: const TextStyle(
                       fontFamily: bodyFont,
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   onPressed: () => _walkout(member, stats, special),
-                  child: Text(
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: Text(
                     isMine ? 'Rivedi il walkout' : 'Guarda il walkout',
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-        const GoldFadeLine(color: MilanacColors.goldDeep),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (isMine && member.overall == null) ...[
-                AppCard(
-                  important: true,
-                  child: Text(
-                    'Il Direttivo non ha ancora assegnato il tuo overall: '
-                    'intanto scegli ruolo e stile di gioco.',
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (isMine) ..._toComplete(member),
+                  const _SectionTitle('STATISTICHE'),
+                  ClubNumbers(stats: stats),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Presenze, puntualità e serate degli ultimi 60 giorni; gol e '
+                    'vittorie delle partite delle ${isMine ? 'tue' : 'sue'} '
+                    'squadre.',
                     style: TextStyle(
-                      fontSize: 15,
-                      color: context.pal.textSecondary,
+                      fontSize: 13,
+                      color: context.pal.textMuted,
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-              ],
-              _InfoCard(member: member),
-              const SizedBox(height: 14),
-              ArchetypeCard(
-                playStyle: member.playStyle,
-                codes: member.playStyles,
-              ),
-              _ActionsCard(
-                actions: [
-                  if (isMine || isDirettivo)
-                    (
-                      Icons.edit_rounded,
-                      isMine ? 'Modifica la mia carta' : 'Modifica carta',
-                      'Ruolo, statistiche, archetipo e PlayStyle',
-                      () => showCardEditor(context, member),
-                    ),
-                  if (isMine)
-                    (
-                      Icons.photo_camera_rounded,
-                      member.avatarPath == null
-                          ? 'Carica la tua foto'
-                          : 'Cambia la foto',
-                      'Dalla galleria, inquadrata sulla carta',
-                      () => changeMemberPhoto(
-                        context,
-                        ref,
-                        memberId: member.id,
-                        previous: member.avatarPath,
+                  const SizedBox(height: 24),
+                  AchievementsGrid(memberId: member.id),
+                  WonTrophies(joinedAt: member.joinedAt),
+                  const SizedBox(height: 24),
+                  _ActionsCard(
+                    actions: [
+                      if (isMine || isDirettivo)
+                        (
+                          Icons.edit_rounded,
+                          isMine ? 'Modifica la mia carta' : 'Modifica carta',
+                          'Ruolo, statistiche, archetipo e PlayStyle',
+                          () => showCardEditor(context, member),
+                        ),
+                      if (isMine)
+                        (
+                          Icons.photo_camera_rounded,
+                          member.avatarPath == null
+                              ? 'Carica la tua foto'
+                              : 'Cambia la foto',
+                          'Dalla galleria, inquadrata sulla carta',
+                          () => changeMemberPhoto(
+                            context,
+                            ref,
+                            memberId: member.id,
+                            previous: member.avatarPath,
+                          ),
+                        ),
+                      (
+                        Icons.ios_share_rounded,
+                        'Condividi la carta',
+                        "Come immagine, nelle chat o sui social",
+                        _sharing ? null : () => _share(member),
                       ),
-                    ),
-                  (
-                    Icons.ios_share_rounded,
-                    'Condividi la carta',
-                    "Come immagine, nelle chat o sui social",
-                    _sharing ? null : () => _share(member),
+                      if (isDirettivo && !isMine)
+                        (
+                          Icons.manage_accounts_rounded,
+                          'Dati del membro',
+                          'Squadre, ruolo nel club, gamertag',
+                          () => showMemberEditor(context, member),
+                        ),
+                    ],
                   ),
-                  if (isDirettivo && !isMine)
-                    (
-                      Icons.manage_accounts_rounded,
-                      'Dati del membro',
-                      'Squadre, ruolo nel club, gamertag',
-                      () => showMemberEditor(context, member),
-                    ),
+                  const SizedBox(height: 14),
+                  ArchetypeCard(
+                    playStyle: member.playStyle,
+                    codes: member.playStyles,
+                  ),
+                  _InfoCard(member: member),
                 ],
               ),
-              const SizedBox(height: 24),
-              _StatsSection(stats: stats),
-              const SizedBox(height: 24),
-              AchievementsGrid(memberId: member.id),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
+
+  /// La carta che si gira, viva (riflessi, inclinazione, brillii). I riflessi e l'invito
+  /// alla foto stanno fuori dall'immagine condivisa, che resta la carta pulita.
+  Widget _card(
+    Member member,
+    CardStats stats,
+    SpecialCard? special, {
+    required bool isMine,
+  }) => LiveCard(
+    special: special?.kind,
+    padding: const EdgeInsets.all(8),
+    child: Stack(
+      children: [
+        RepaintBoundary(
+          key: _cardKey,
+          child: Padding(
+            // Margine per l'alone nell'immagine condivisa.
+            padding: const EdgeInsets.all(8),
+            // Dalla Rosa arriva in volo la mini carta.
+            child: Hero(
+              tag: cardHeroTag(member.id),
+              child: Material(
+                type: MaterialType.transparency,
+                // Un tocco la gira: dietro, i numeri nel club.
+                child: FlipCard(
+                  onFlip: (back) => setState(() => _back = back),
+                  front: FutCard(
+                    member: member,
+                    special: special?.kind,
+                    bonus: special?.bonus ?? 0,
+                  ),
+                  back: FutCardNumbers(
+                    skin: CardSkin.of(special?.kind, member.overall),
+                    name: member.displayName,
+                    stats: stats,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (isMine && member.avatarPath == null && !_back)
+          Positioned(
+            // A destra della colonna di overall e PlayStyle+, sopra il nome.
+            left: 8 + 74,
+            width: FutCard.photoRect.right - 74,
+            top: 8 + 150,
+            child: Center(
+              child: _UploadPhotoChip(
+                onTap: () =>
+                    changeMemberPhoto(context, ref, memberId: member.id),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// Sulla propria carta, quello che manca: le statistiche da copiare dal gioco e
+  /// l'overall, che assegna il Direttivo.
+  List<Widget> _toComplete(Member member) {
+    final p = context.pal;
+    final missing = !member.futStats.hasAnyFor(member.fieldPosition);
+    if (!missing && member.overall != null) return const [];
+    return [
+      AppCard(
+        important: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              [
+                if (missing)
+                  'Sulla carta mancano le statistiche: copiale dal tuo Pro.',
+                if (member.overall == null)
+                  'L\'overall lo assegna il Direttivo.',
+              ].join(' '),
+              style: TextStyle(fontSize: 15, color: p.textSecondary),
+            ),
+            if (missing) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => showCardEditor(context, member),
+                child: const Text('Completa la carta'),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+    ];
+  }
+}
+
+/// La carta sul palco: lo stadio in penombra, i riflettori e la pedana. Sotto, quello che
+/// si può farne. Scuro in tutti e due i temi, come la carta.
+class _CardStage extends StatelessWidget {
+  const _CardStage({
+    required this.color,
+    required this.card,
+    required this.under,
+  });
+
+  /// Colore della luce: blu per la blu elettrico, oro per le altre.
+  final Color color;
+  final Widget card;
+  final List<Widget> under;
+
+  static const _size = Size(FutCard.width, FutCard.height);
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      const Positioned.fill(child: StageBackdrop()),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 22),
+        child: Column(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: _size.height + 24,
+              child: CustomPaint(
+                painter: StageLightPainter(
+                  color: color,
+                  object: _size,
+                  rise: 40,
+                ),
+                child: Center(
+                  child: SizedBox(width: _size.width + 16, child: card),
+                ),
+              ),
+            ),
+            const SizedBox(height: 26),
+            ...under,
+          ],
+        ),
+      ),
+      const Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: GoldFadeLine(color: MilanacColors.goldDeep),
+      ),
+    ],
+  );
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontFamily: sportFont,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          letterSpacing: .9,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Sotto la carta: "Carta della settimana · scade tra 5 giorni" (porta alle Carte
@@ -569,425 +692,6 @@ class _ActionsCard extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// I numeri della carta (dai dati del club), con la loro spiegazione.
-class _StatsSection extends StatelessWidget {
-  const _StatsSection({required this.stats});
-  final CardStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    String pct(int? v) => v == null ? '–' : '$v%';
-    final cells = [
-      (pct(stats.presence), 'Presenze'),
-      (pct(stats.punctuality), 'Puntualità'),
-      ('${stats.nights}', 'Serate'),
-      ('${stats.goals}', 'Gol'),
-      ('${stats.months}', 'Mesi nel club'),
-      (pct(stats.winRate), 'Vittorie'),
-    ];
-    Widget cell((String, String) c) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Column(
-          children: [
-            Text(
-              c.$1,
-              style: const TextStyle(
-                fontFamily: sportFont,
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(
-              c.$2,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: p.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'STATISTICHE',
-          style: TextStyle(
-            fontFamily: sportFont,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            letterSpacing: .9,
-          ),
-        ),
-        const SizedBox(height: 10),
-        AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Column(
-            children: [
-              Row(children: [for (final c in cells.take(3)) cell(c)]),
-              const Divider(),
-              Row(children: [for (final c in cells.skip(3)) cell(c)]),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Presenze, puntualità e serate degli ultimi 60 giorni; gol e vittorie '
-          'delle partite delle sue squadre.',
-          style: TextStyle(fontSize: 13, color: p.textMuted),
-        ),
-      ],
-    );
-  }
-}
-
-Future<void> showCardEditor(BuildContext context, Member member) =>
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _CardEditor(member: member),
-    );
-
-class _CardEditor extends ConsumerStatefulWidget {
-  const _CardEditor({required this.member});
-  final Member member;
-
-  @override
-  ConsumerState<_CardEditor> createState() => _CardEditorState();
-}
-
-class _CardEditorState extends ConsumerState<_CardEditor> {
-  late int _overall = widget.member.overall ?? 70;
-  late final _style = TextEditingController(text: widget.member.playStyle);
-  late final _number = TextEditingController(
-    text: widget.member.shirtNumber?.toString(),
-  );
-  late String? _position = widget.member.fieldPosition;
-  late GamePlatform? _platform = widget.member.platform;
-  late var _styles = [...widget.member.playStyles];
-  late final _stats = {
-    for (final s in FutStat.values)
-      s: TextEditingController(text: widget.member.futStats[s]?.toString()),
-  };
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    // L'archetipo scelto si accende anche scrivendolo a mano.
-    _style.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _style.dispose();
-    _number.dispose();
-    for (final c in _stats.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  /// Le statistiche scritte (vuote = non indicate; quelle dell'altro ruolo restano).
-  FutStats get _futStats {
-    var stats = FutStats.empty;
-    for (final e in _stats.entries) {
-      final v = int.tryParse(e.value.text.trim());
-      if (v != null && v >= FutStats.min) stats = stats.withValue(e.key, v);
-    }
-    return stats;
-  }
-
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    final style = _style.text.trim();
-    // Numero, stile e piattaforma lasciati vuoti si cancellano davvero.
-    final updated = widget.member.copyWith(
-      fieldPosition: _position,
-      shirtNumber: int.tryParse(_number.text.trim()),
-      overall: _overall,
-      playStyle: style.isEmpty ? null : style,
-      playStyles: _styles,
-      platform: _platform,
-      futStats: _futStats,
-    );
-    try {
-      final rootContext = Navigator.of(context, rootNavigator: true).context;
-      final messenger = ScaffoldMessenger.of(context);
-      final before = widget.member.overall;
-      final repo = ref.read(rosaRepositoryProvider);
-      // L'overall lo decide il Direttivo: solo lui lo salva.
-      if ((ref.read(profileProvider).value?.isDirettivo ?? false) &&
-          _overall != before) {
-        await repo.save(updated);
-      } else {
-        await repo.saveCard(updated);
-      }
-      Haptics.confirm();
-      if (mounted) Navigator.of(context).pop();
-      final missing = [
-        if (_styles.isNotEmpty && repo.missingColumns.contains('play_styles'))
-          'i PlayStyle',
-        if (!updated.futStats.isEmpty &&
-            repo.missingColumns.contains('fut_stats'))
-          'le statistiche',
-      ];
-      if (missing.isNotEmpty) {
-        messenger.showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 8),
-            content: Text(
-              'Carta salvata, ma senza ${missing.join(' e ')}: il server del '
-              'club non è ancora aggiornato. Inseriscili di nuovo più tardi.',
-            ),
-          ),
-        );
-      }
-      // Overall salito: walkout subito (e segnato come visto su questo telefono).
-      if (before != null && _overall > before && rootContext.mounted) {
-        final me = ref.read(profileProvider).value;
-        if (me?.id == updated.id) {
-          await ref
-              .read(localFlagsProvider)
-              .setString(walkoutKey(updated.id), '$_overall');
-        }
-        final stats = ref.read(cardStatsProvider(updated.id));
-        if (stats != null && rootContext.mounted) {
-          await showWalkout(
-            rootContext,
-            member: updated,
-            stats: stats,
-            previousOverall: before,
-          );
-        }
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(friendlyError(e, action: 'Salvataggio non riuscito')),
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDirettivo = ref.watch(profileProvider).value?.isDirettivo ?? false;
-    final p = context.pal;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('La carta', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            if (!isDirettivo)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'L\'overall lo assegna il Direttivo.',
-                  style: TextStyle(fontSize: 14, color: p.textMuted),
-                ),
-              ),
-            if (isDirettivo)
-              Row(
-                children: [
-                  Text(
-                    '$_overall',
-                    style: TextStyle(
-                      fontFamily: sportFont,
-                      fontSize: 34,
-                      fontWeight: FontWeight.w600,
-                      color: p.text,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Il colore del livello, come il bordo della carta.
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: CardColors.tier(tierOf(_overall)),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'OVERALL',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.3,
-                      color: p.textMuted,
-                    ),
-                  ),
-                  Expanded(
-                    child: Slider(
-                      value: _overall.toDouble(),
-                      min: overallMin.toDouble(),
-                      max: overallMax.toDouble(),
-                      divisions: overallMax - overallMin,
-                      label: '$_overall',
-                      onChanged: (v) => setState(() => _overall = v.round()),
-                    ),
-                  ),
-                ],
-              ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _position,
-                    decoration: const InputDecoration(labelText: 'Ruolo'),
-                    items: [
-                      for (final p in fieldPositions)
-                        DropdownMenuItem(value: p, child: Text(p)),
-                    ],
-                    onChanged: (v) => setState(() => _position = v),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 100,
-                  child: TextField(
-                    controller: _number,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    decoration: const InputDecoration(labelText: 'Numero'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _StatsEditor(position: _position, controllers: _stats),
-            const SizedBox(height: 12),
-            Text('Archetipo', style: Theme.of(context).textTheme.titleSmall),
-            ArchetypePicker(
-              selected: _style.text,
-              onChanged: (name) => _style.text = name ?? '',
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _style,
-              maxLength: 24,
-              decoration: const InputDecoration(
-                labelText: 'Stile di gioco',
-                hintText: 'Un archetipo qui sopra, o scrivi il tuo',
-              ),
-            ),
-            PlayStylePicker(
-              codes: _styles,
-              onChanged: (codes) => setState(() => _styles = codes),
-            ),
-            const SizedBox(height: 12),
-            const Text('Piattaforma'),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final p in GamePlatform.values)
-                  ChoiceChip(
-                    label: Text(p.label),
-                    selected: _platform == p,
-                    onSelected: (on) =>
-                        setState(() => _platform = on ? p : null),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Salva la carta'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Le sei statistiche FUT da scrivere come nel gioco (quelle da portiere per il POR).
-class _StatsEditor extends StatelessWidget {
-  const _StatsEditor({required this.position, required this.controllers});
-  final String? position;
-  final Map<FutStat, TextEditingController> controllers;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final stats = FutStat.forPosition(position);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          position == 'POR' ? 'Statistiche da portiere' : 'Statistiche',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Da 1 a 99, come sul tuo Pro in FC. Vuote non compaiono.',
-          style: TextStyle(fontSize: 14, color: p.textMuted),
-        ),
-        const SizedBox(height: 8),
-        // Tre per riga, alti quanto serve (etichetta, valore e aiuto), anche con il
-        // testo grande del telefono.
-        LayoutBuilder(
-          builder: (context, box) {
-            final width = ((box.maxWidth - 2 * 10) / 3).floorToDouble();
-            return Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                for (final s in stats)
-                  SizedBox(
-                    width: width,
-                    child: TextField(
-                      key: ValueKey('statistica-${s.key}'),
-                      controller: controllers[s],
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(2),
-                      ],
-                      style: const TextStyle(
-                        fontFamily: sportFont,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: s.short,
-                        helperText: s.label,
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
     );
   }
 }

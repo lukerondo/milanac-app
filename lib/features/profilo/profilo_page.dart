@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
-import '../../shared/app_shell.dart';
 import '../../shared/ui.dart';
 import '../carta/carta_page.dart';
 
@@ -21,8 +20,8 @@ class ProfiloPage extends StatelessWidget {
     },
     child: Scaffold(
       appBar: AppBar(
-        // Un solo blocco con la testata della carta (tavola 23).
-        backgroundColor: context.pal.hero,
+        // Un solo blocco con il palco della carta.
+        backgroundColor: MilanacColors.black,
         leading: IconButton(
           tooltip: 'Indietro',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -42,7 +41,7 @@ class ProfiloPage extends StatelessWidget {
           child: GoldRule(),
         ),
       ),
-      body: const ContentWidth(child: MyCardPage()),
+      body: const MyCardPage(),
     ),
   );
 }

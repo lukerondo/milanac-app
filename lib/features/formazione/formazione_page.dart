@@ -33,6 +33,7 @@ import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
+import 'empty_pitch.dart';
 import 'formation_pdf.dart';
 import 'formation_repository.dart';
 import 'lineup_news.dart';
@@ -562,11 +563,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
             child: Column(
               children: [
-                Icon(
-                  Icons.hourglass_empty_rounded,
-                  size: 40,
-                  color: p.textMuted,
-                ),
+                const EmptyPitch(),
                 const SizedBox(height: 10),
                 Text(
                   'La formazione di ${team.label} non è ancora stata pubblicata.\n'

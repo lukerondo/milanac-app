@@ -4,38 +4,54 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/haptics.dart';
 import '../../core/theme.dart';
 import '../../shared/gold_loader.dart';
+import '../../shared/ring.dart';
+import '../../shared/ui.dart';
 import '../carta/card_colors.dart';
 import 'achievements.dart';
 
-/// Badge tondo di un traguardo: metallo del livello (i leggendari neri e oro), o
-/// grigio con il lucchetto se non è ancora sbloccato.
+/// Medaglia tonda di un traguardo: metallo del livello (i leggendari neri e oro). Se è
+/// ancora da prendere resta spenta, con un anello che dice a che punto è.
 class BadgeIcon extends StatelessWidget {
   const BadgeIcon({
     super.key,
     required this.achievement,
     this.unlocked = true,
+    this.fraction = 0,
     this.size = 52,
   });
   final Achievement achievement;
   final bool unlocked;
+
+  /// Quanto manca, da 0 a 1 (solo da prendere).
+  final double fraction;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     if (!unlocked) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: p.surfaceHigh,
-          border: Border.all(color: p.borderStrong, width: size / 26),
-        ),
-        child: Icon(
-          Icons.lock_rounded,
-          size: size * .45,
-          color: p.textDisabled,
+      final stroke = size / 13;
+      return SizedBox.square(
+        dimension: size,
+        child: CustomPaint(
+          painter: RingPainter(
+            value: fraction,
+            stroke: stroke,
+            color: p.accentText,
+            track: p.border,
+          ),
+          child: Container(
+            margin: EdgeInsets.all(stroke * 1.6),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: p.surfaceHigh,
+            ),
+            child: Icon(
+              achievement.icon,
+              size: size * .44,
+              color: p.text.withValues(alpha: .45),
+            ),
+          ),
         ),
       );
     }
@@ -78,12 +94,8 @@ class BadgeIcon extends StatelessWidget {
   }
 }
 
-/// Altezza delle tessere dei traguardi (cresce con il testo grande del telefono).
-double _tileHeight(BuildContext context) =>
-    60 + 52 * MediaQuery.textScalerOf(context).scale(1);
-
-/// Sezione "Traguardi" del profilo: "TRAGUARDI · N DI 11" e le tessere, nere e oro
-/// quelle sbloccate (come le carte), con il lucchetto le altre.
+/// Sezione "Traguardi" del profilo: "TRAGUARDI · N DI 11", il prossimo da prendere e le
+/// medaglie, prima quelle prese.
 class AchievementsGrid extends ConsumerWidget {
   const AchievementsGrid({super.key, required this.memberId});
   final String memberId;
@@ -94,9 +106,11 @@ class AchievementsGrid extends ConsumerWidget {
     if (list == null) {
       return const Padding(padding: EdgeInsets.all(16), child: GoldBar());
     }
+    final p = context.pal;
     final unlocked = list.where((p) => p.unlocked).length;
+    final next = nextAchievement(list);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           'TRAGUARDI · $unlocked DI ${list.length}',
@@ -107,27 +121,41 @@ class AchievementsGrid extends ConsumerWidget {
             letterSpacing: .9,
           ),
         ),
-        const SizedBox(height: 10),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            mainAxisExtent: _tileHeight(context),
+        if (next != null)
+          Text(
+            'Il prossimo: $next',
+            style: TextStyle(fontSize: 15, color: p.textSecondary),
           ),
-          itemCount: list.length,
-          itemBuilder: (context, i) => _AchievementTile(progress: list[i]),
+        const SizedBox(height: 10),
+        AppCard(
+          padding: const EdgeInsets.all(8),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Con il testo grande due per riga: i nomi non si spezzano.
+              final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+              final perRow = large
+                  ? 2
+                  : (box.maxWidth / 110).floor().clamp(3, 6);
+              return Wrap(
+                children: [
+                  for (final a in sortedForShow(list))
+                    SizedBox(
+                      width: (box.maxWidth / perRow).floorToDouble(),
+                      child: _Medal(progress: a),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
   }
 }
 
-class _AchievementTile extends StatelessWidget {
-  const _AchievementTile({required this.progress});
+/// Una medaglia con il suo nome; da prendere, anche a che punto è. Un tocco spiega come.
+class _Medal extends StatelessWidget {
+  const _Medal({required this.progress});
   final AchievementProgress progress;
 
   @override
@@ -135,49 +163,42 @@ class _AchievementTile extends StatelessWidget {
     final p = context.pal;
     final a = progress.achievement;
     final on = progress.unlocked;
-    final target = a.target;
-    return Material(
-      color: on ? CardColors.neroOro : p.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: on ? CardColors.gold : p.border),
+    final state = on
+        ? 'Sbloccato'
+        : a.target > 1
+        ? '${progress.value.clamp(0, a.target)}/${a.target}'
+        : 'Da sbloccare';
+    final title = Text(
+      a.title,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        height: 1.2,
+        color: on ? p.text : p.textSecondary,
       ),
-      clipBehavior: Clip.antiAlias,
+    );
+    return MergeSemantics(
       child: InkWell(
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _details(context, progress),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
           child: Column(
             children: [
-              Icon(
-                on ? a.icon : Icons.lock_rounded,
-                size: 28,
-                color: on ? CardColors.goldText : p.textDisabled,
+              BadgeIcon(
+                achievement: a,
+                unlocked: on,
+                fraction: progress.fraction,
+                size: 58,
               ),
-              const SizedBox(height: 6),
-              Text(
-                a.title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                  color: on ? CardColors.goldText : p.text,
-                ),
-              ),
-              if (!on) ...[
-                const SizedBox(height: 4),
-                Text(
-                  target > 1
-                      ? '${progress.value.clamp(0, target)}/$target'
-                      : 'Da sbloccare',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: p.textMuted),
-                ),
-              ],
+              const SizedBox(height: 8),
+              // Un nome di una parola sola (Capocannoniere) si stringe invece di spezzarsi.
+              a.title.contains(' ')
+                  ? title
+                  : FittedBox(fit: BoxFit.scaleDown, child: title),
+              const SizedBox(height: 2),
+              Text(state, style: TextStyle(fontSize: 13, color: p.textMuted)),
             ],
           ),
         ),
@@ -189,7 +210,15 @@ class _AchievementTile extends StatelessWidget {
 void _details(BuildContext context, AchievementProgress p) => showDialog<void>(
   context: context,
   builder: (c) => AlertDialog(
-    icon: BadgeIcon(achievement: p.achievement, unlocked: p.unlocked, size: 72),
+    icon: Center(
+      heightFactor: 1,
+      child: BadgeIcon(
+        achievement: p.achievement,
+        unlocked: p.unlocked,
+        fraction: p.fraction,
+        size: 72,
+      ),
+    ),
     title: Text(p.achievement.title),
     content: Text(
       p.unlocked

@@ -93,13 +93,52 @@ class AppCard extends StatelessWidget {
       ),
     );
     final content = Padding(padding: padding, child: child);
-    return Material(
+    final card = Material(
       color: color ?? (hero ? p.hero : p.surface),
       shape: shape,
       clipBehavior: Clip.antiAlias,
-      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      child: CustomPaint(
+        painter: p.isDark ? const _TopLight() : null,
+        child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      ),
+    );
+    if (p.isDark) return card;
+    return DecoratedBox(
+      decoration: ShapeDecoration(shape: shape, shadows: _shadows),
+      child: card,
     );
   }
+
+  /// Nel tema chiaro le schede si staccano dal fondo con un'ombra leggera.
+  static const _shadows = [
+    BoxShadow(color: Color(0x14000000), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 2, offset: Offset(0, 1)),
+  ];
+}
+
+/// Nel tema scuro la luce arriva dall'alto: un velo chiaro sul bordo superiore della scheda,
+/// appena percepibile.
+class _TopLight extends CustomPainter {
+  const _TopLight();
+
+  static const _height = 64.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = Rect.fromLTWH(0, 0, size.width, _height);
+    canvas.drawRect(
+      area,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x0CFFFFFF), Color(0x00FFFFFF)],
+        ).createShader(area),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TopLight old) => false;
 }
 
 /// Testo sopra una card "hero": sempre avorio, con l'oro per i numeri.
@@ -108,6 +147,13 @@ class HeroText {
   static const secondary = MilanacColors.ivoryMuted;
   static const accent = MilanacColors.goldLight;
 }
+
+/// Il pulsante pieno sopra una scena scura: oro anche nel tema chiaro, dove quello di
+/// serie è nero e non si vedrebbe.
+final heroButtonStyle = FilledButton.styleFrom(
+  backgroundColor: AppPalette.dark.accent,
+  foregroundColor: AppPalette.dark.onAccent,
+);
 
 /// Selettore a schede in stile nero oro (scheda attiva con la pillola dorata).
 class SegmentedTabs extends StatelessWidget {

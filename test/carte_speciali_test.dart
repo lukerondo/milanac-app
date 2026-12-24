@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/teams.dart';
-import 'package:milanac/features/carte/carte_speciali_page.dart';
+import 'package:milanac/features/carta/mini_card.dart';
+import 'package:milanac/features/carte/card_showcase.dart';
 import 'package:milanac/features/carte/special_cards_repository.dart';
 
 import 'helpers.dart';
@@ -58,25 +59,39 @@ void main() {
       find.text('MILANAC 3 – 1 Dinamo Pixel · scadono tra 5 giorni'),
       findsOneWidget,
     );
-    // La blu elettrico del portiere, poi le nero/oro per reparto.
+    // Sul palco la blu elettrico del portiere, con una nero/oro per lato.
+    expect(find.text('ANDREA NERI'), findsOneWidget);
     expect(find.text('BLU ELETTRICO · POR'), findsOneWidget);
-    expect(find.text('Andrea Neri'), findsOneWidget);
     expect(find.text('Tre partite di fila senza subire gol'), findsOneWidget);
-    expect(find.text('NERO/ORO DELLA SETTIMANA'), findsOneWidget);
-    expect(find.text('Marco Rossi'), findsOneWidget);
-    expect(find.text('Demo Direttivo'), findsOneWidget);
+    expect(find.text('DEMO DIRETTIVO'), findsOneWidget);
+    expect(find.text('LUCA BIANCHI'), findsOneWidget);
+    // Scorrendo di lato arriva quella accanto, con la sua didascalia.
+    await tester.drag(find.byType(PageView), const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('NERO/ORO · DIF'), findsOneWidget);
+    expect(find.text('Scelto dal Direttivo per la difesa'), findsOneWidget);
+    expect(find.text('BLU ELETTRICO · POR'), findsNothing);
+    // In bacheca quelle della settimana scorsa: un tocco le rimette sul palco.
     await tester.scrollUntilVisible(
-      find.text('STORICO'),
-      300,
+      find.text('ATT +5'),
+      200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    expect(find.text('STORICO'), findsOneWidget);
     expect(find.text('1ª giornata · Sporting Joypad 0 – 1'), findsOneWidget);
-    expect(find.text('1 carta: Marco Rossi, ATT +5'), findsOneWidget);
-    // La giornata dello storico si apre con un tocco.
-    await tester.tap(find.text('1ª giornata · Sporting Joypad 0 – 1'));
+    expect(find.text('Rossi'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ShowcaseShelf),
+        matching: find.byType(MiniCard),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(SpecialCardRow), findsOneWidget);
+    expect(find.text('1ª GIORNATA · SPORTING JOYPAD 0 – 1'), findsOneWidget);
+    expect(find.text('NERO/ORO · ATT'), findsOneWidget);
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
 
     // La mia carta: overall 82 + 5 e la carta della settimana sotto.
     await goToSection(tester, 'La mia carta');

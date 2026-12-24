@@ -530,7 +530,9 @@ void main() {
     expect(rossiNow().fieldPosition, 'ATT');
   });
 
-  testWidgets('Rosa: mini carte in ordine di overall', (tester) async {
+  testWidgets('Rosa: in ogni reparto le mini carte più forti prima', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -546,10 +548,16 @@ void main() {
     await tester.pumpAndSettle();
     await goToSection(tester, 'Rosa completa');
 
-    // Prima la carta con l'overall più alto (Rossi, 86 e il +5 della nero/oro).
-    final first = tester.widgetList<MiniCard>(find.byType(MiniCard)).first;
-    expect(first.member.displayName, 'Marco Rossi');
-    expect(find.text('91'), findsOneWidget);
+    // Prima l'attacco (Rossi, 86 e il +5 della nero/oro), poi il centrocampo.
+    final cards = tester.widgetList<MiniCard>(find.byType(MiniCard));
+    expect(
+      [for (final c in cards.take(3)) c.member.displayName],
+      ['Marco Rossi', 'Demo Direttivo', 'Paolo Verdi'],
+    );
+    expect(
+      find.descendant(of: find.byType(MiniCard), matching: find.text('91')),
+      findsOneWidget,
+    );
     expect(find.text('+5'), findsWidgets);
   });
 }
