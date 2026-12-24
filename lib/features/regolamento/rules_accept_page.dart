@@ -13,6 +13,7 @@ import '../../core/push/device_tokens.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
 import '../../shared/ui.dart';
+import '../auth/delete_account.dart';
 import '../auth/gate_ui.dart';
 import '../walkout/celebrations.dart';
 import 'rules_reader.dart';
@@ -218,12 +219,24 @@ class _RulesAcceptPageState extends ConsumerState<RulesAcceptPage> {
           child: Image.asset('assets/images/stemma_256.png', width: 30),
         ),
         actions: [
-          if (!AppConfig.isDemo)
-            IconButton(
-              tooltip: 'Esci dall\'account',
-              icon: const Icon(Icons.logout_rounded),
-              color: AppPalette.dark.textSecondary,
-              onPressed: () => logout(ref),
+          if (ref.watch(hasAccountProvider))
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'Il tuo account',
+              icon: Icon(
+                Icons.more_vert_rounded,
+                color: AppPalette.dark.textSecondary,
+              ),
+              onSelected: (action) => action(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: () => logout(ref),
+                  child: const Text('Esci dall\'account'),
+                ),
+                PopupMenuItem(
+                  value: () => deleteMyAccount(context),
+                  child: const Text('Elimina il mio account'),
+                ),
+              ],
             ),
         ],
       ),

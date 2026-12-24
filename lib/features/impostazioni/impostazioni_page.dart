@@ -12,7 +12,6 @@ import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
 import '../../core/auth/terms.dart';
 import '../../core/clock.dart';
-import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/push/browser_notifications.dart';
@@ -25,6 +24,7 @@ import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../../shared/update_card.dart';
+import '../auth/delete_account.dart';
 import '../auth/gate_ui.dart';
 import '../carta/carta_page.dart';
 import '../foto/photo_upload.dart';
@@ -50,7 +50,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
 
   /// Preferenze appena toccate, mostrate subito mentre si salvano.
   NotifyPrefs? _pendingPrefs;
-  bool _deleting = false;
 
   /// L'interruttore delle notifiche nel browser è appena stato toccato.
   bool _browserBusy = false;
@@ -179,6 +178,19 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     }
   }
 
+  Future<void> _setBrowserPush(bool on) async {
+    // Senza attese prima: il browser mostra la richiesta del permesso solo dentro al clic.
+    final notifications = ref.read(browserNotificationsProvider.notifier);
+    final change = on
+        ? notifications.turnOn()
+        : notifications.turnOff().then<String?>((_) => null);
+    setState(() => _browserBusy = true);
+    final error = await change;
+    if (!mounted) return;
+    setState(() => _browserBusy = false);
+    if (error != null) showAppMessage(error);
+  }
+
   /// Approvazione dei nuovi iscritti: spegnendola si entra con le sole password, anche nel
   /// Direttivo.
   Future<void> _setApproval(bool on) async {
@@ -219,58 +231,6 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
     } catch (e) {
       if (mounted) _toast(friendlyRegistrationError(e));
     }
-  }
-
-  Future<void> _deleteAccount() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Eliminare il tuo account?'),
-        content: const Text(
-          'Verranno cancellati definitivamente il tuo account, il profilo e lo storico '
-          'delle presenze. Per rientrare dovrai registrarti di nuovo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Annulla'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-              foregroundColor: Theme.of(c).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Elimina'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _deleting = true);
-    try {
-      // Dopo l'eliminazione la sessione si chiude e il router porta al login.
-      await ref.read(authRepositoryProvider).deleteAccount();
-    } catch (e) {
-      if (mounted) {
-        _toast(friendlyError(e, action: 'Eliminazione non riuscita'));
-      }
-    } finally {
-      if (mounted) setState(() => _deleting = false);
-    }
-  }
-
-  Future<void> _setBrowserPush(bool on) async {
-    // Senza attese prima: il browser mostra la richiesta del permesso solo dentro al clic.
-    final notifications = ref.read(browserNotificationsProvider.notifier);
-    final change = on
-        ? notifications.turnOn()
-        : notifications.turnOff().then<String?>((_) => null);
-    setState(() => _browserBusy = true);
-    final error = await change;
-    if (!mounted) return;
-    setState(() => _browserBusy = false);
-    if (error != null) showAppMessage(error);
   }
 
   @override
@@ -484,24 +444,11 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                     ),
                   ],
                 ),
-                // In demo non c'è un account da cui uscire.
-                if (!AppConfig.isDemo) ...[
+                if (ref.watch(hasAccountProvider)) ...[
                   const SizedBox(height: 16),
                   const LogoutTile(),
                   const SizedBox(height: 6),
-                  Center(
-                    child: TextButton(
-                      onPressed: _deleting ? null : _deleteAccount,
-                      style: TextButton.styleFrom(foregroundColor: p.danger),
-                      child: _deleting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: GoldLoader(size: 18),
-                            )
-                          : const Text('Elimina il mio account'),
-                    ),
-                  ),
+                  const DeleteAccountButton(),
                 ],
                 const UpdateCard(padding: EdgeInsets.only(top: 16)),
                 if (ref.watch(appVersionProvider) case final version?)

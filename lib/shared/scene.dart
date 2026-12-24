@@ -20,14 +20,15 @@ abstract final class Scene {
   static const fondo = Color(0xFF14110D);
 }
 
-/// Lo stadio di notte dietro una testata: più scuro a sinistra, dove sta il testo, e in
-/// basso sfuma nel colore della pagina ([fadeInto]).
+/// Lo stadio di notte dietro una testata: più scuro a sinistra, dove sta il testo (o al
+/// centro, con [centered]), e in basso sfuma nel colore della pagina ([fadeInto]).
 class StadiumBackdrop extends StatelessWidget {
   const StadiumBackdrop({
     super.key,
     this.fadeInto,
     this.fadeFrom = .62,
     this.alignment = Alignment.center,
+    this.centered = false,
   });
 
   /// Prepara lo stadio prima che si apra la Home (durante l'intro).
@@ -40,6 +41,15 @@ class StadiumBackdrop extends StatelessWidget {
   /// Da dove comincia a sfumare (frazione dell'altezza).
   final double fadeFrom;
   final Alignment alignment;
+
+  /// Il contenuto sta al centro (la copertina dell'accesso).
+  final bool centered;
+
+  static final _veil = [
+    MilanacColors.black.withValues(alpha: .7),
+    MilanacColors.black.withValues(alpha: .34),
+    MilanacColors.black.withValues(alpha: 0),
+  ];
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -55,14 +65,9 @@ class StadiumBackdrop extends StatelessWidget {
             child: DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    MilanacColors.black.withValues(alpha: .7),
-                    MilanacColors.black.withValues(alpha: .34),
-                    MilanacColors.black.withValues(alpha: 0),
-                  ],
-                  stops: const [0, .42, .8],
-                ),
+                gradient: centered
+                    ? RadialGradient(radius: 1, colors: _veil)
+                    : LinearGradient(colors: _veil, stops: const [0, .42, .8]),
               ),
               child: Image.asset(
                 Scene.stadio,

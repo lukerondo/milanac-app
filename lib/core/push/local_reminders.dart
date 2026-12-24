@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../features/auth/entry_alerts.dart';
 import '../../features/calendario/club_break.dart';
 import '../../features/calendario/club_event.dart';
 import '../../features/calendario/events_repository.dart';
@@ -113,6 +114,8 @@ List<LocalReminder> plannedReminders({
   required List<AttendanceEntry> attendance,
   required List<ClubMatch> matches,
 }) {
+  // Chi aspetta il Direttivo: solo il promemoria di tornare a guardare.
+  if (profile.awaitingApproval) return [entryReminder(now)];
   if (!profile.isApproved) return const [];
   final clock = italianClock(now);
   final today = DateTime(clock.year, clock.month, clock.day);
@@ -343,6 +346,11 @@ final localRemindersProvider = Provider<void>((ref) {
     return;
   }
   final me = profile.value;
+  // A chi aspetta il Direttivo il permesso si chiede solo dal suo pulsante.
+  if ((me?.awaitingApproval ?? false) &&
+      ref.watch(entryReminderProvider).value != true) {
+    return;
+  }
   final events = ref.watch(eventsProvider).value;
   final breaks = ref.watch(clubBreaksProvider);
   final attendance = ref.watch(attendanceProvider).value;

@@ -20,6 +20,8 @@ import '../../shared/member_photo.dart';
 import '../../shared/silhouette.dart';
 import '../../shared/ui.dart';
 import '../../shared/wide_layout.dart';
+import '../auth/delete_account.dart';
+import '../auth/entry_request.dart';
 import '../auth/gate_ui.dart';
 import '../auth/terms_checkbox.dart';
 import '../carta/card_colors.dart';
@@ -281,7 +283,10 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     if (AppConfig.isDemo) context.go('/regolamento/accetta');
   }
 
-  void _retryProfile() => ref.invalidate(profileProvider);
+  void _retryProfile() {
+    ref.invalidate(profileProvider);
+    ref.invalidate(entryRefusedProvider);
+  }
 
   /// Profilo non ancora caricato: spinner, oppure l'errore con Riprova (anche mentre si
   /// riprova da soli) invece di uno spinner senza fine.
@@ -295,9 +300,12 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         onRetry: _retryProfile,
       );
     }
-    if (state.isLoading) {
+    final refused = ref.watch(entryRefusedProvider);
+    if (state.isLoading || refused.isLoading) {
       return const Center(child: GoldLoader());
     }
+    // Il profilo manca perché il Direttivo ha detto di no.
+    if (refused.value ?? false) return const EntryRefused();
     return ErrorRetry(
       message: 'Profilo non trovato: riprova, oppure esci e rientra.',
       onRetry: _retryProfile,
@@ -310,7 +318,8 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     final profile = profileState.value;
     if (profile != null) _prefill(profile);
     final waiting =
-        profile == null && (!AppConfig.isDemo || profileState.hasError);
+        profile == null &&
+        (ref.watch(hasAccountProvider) || profileState.hasError);
 
     // Indietro di Android: al passo precedente (dal primo esce come sempre).
     return PopScope(
@@ -498,6 +507,7 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
       const _Help(
         'Poi la tua foto e il tuo giocatore: in fondo ti aspetta la tua carta.',
       ),
+      const DeleteAccountButton(),
     ]);
   }
 
