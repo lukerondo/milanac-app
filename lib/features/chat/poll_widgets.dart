@@ -5,6 +5,7 @@ import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/haptics.dart';
 import '../../core/theme.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
 import '../rosa/member.dart';
@@ -18,12 +19,7 @@ typedef PollDraft = ({String question, List<String> options, bool multiple});
 
 /// Il foglio per creare un sondaggio: domanda, da 2 a 10 risposte, una o più scelte.
 Future<PollDraft?> showPollComposer(BuildContext context) =>
-    showModalBottomSheet<PollDraft>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => const _PollComposer(),
-    );
+    showEditorSheet<PollDraft>(context, builder: (_) => const _PollComposer());
 
 class _PollComposer extends StatefulWidget {
   const _PollComposer();
@@ -79,112 +75,80 @@ class _PollComposerState extends State<_PollComposer> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.poll_rounded, color: p.accentText, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'NUOVO SONDAGGIO',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: sportFont,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 22,
-                        letterSpacing: .5,
-                        color: p.text,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('sondaggio-domanda'),
-                controller: _question,
-                autofocus: true,
-                minLines: 1,
-                maxLines: 3,
-                maxLength: ChatPoll.maxQuestionLength,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Domanda',
-                  hintText: "Es. Quando giochiamo l'amichevole?",
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final (i, c) in _options.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: ValueKey('sondaggio-risposta-$i'),
-                          controller: c,
-                          maxLength: ChatPoll.maxOptionLength,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: InputDecoration(
-                            labelText: 'Risposta ${i + 1}',
-                            counterText: '',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      if (_options.length > ChatPoll.minOptions)
-                        IconButton(
-                          tooltip: 'Togli la risposta ${i + 1}',
-                          onPressed: () => _remove(i),
-                          icon: Icon(Icons.close_rounded, color: p.textMuted),
-                        ),
-                    ],
-                  ),
-                ),
-              if (_options.length < ChatPoll.maxOptions)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _add,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Aggiungi una risposta'),
-                  ),
-                ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _multiple,
-                onChanged: (v) => setState(() => _multiple = v),
-                title: const Text('Più risposte'),
-                subtitle: const Text('Ognuno può sceglierne più di una.'),
-              ),
-              if (_problem != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    _problem!,
-                    style: TextStyle(color: p.danger, fontSize: 14),
-                  ),
-                ),
-              const SizedBox(height: 4),
-              FilledButton.icon(
-                onPressed: _create,
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('Crea il sondaggio'),
-              ),
-            ],
+    return EditorSheet(
+      title: 'Nuovo sondaggio',
+      changed: () =>
+          [_question, ..._options].any((c) => c.text.trim().isNotEmpty),
+      error: _problem,
+      fields: [
+        // Il bordo con l'etichetta non tocca il titolo.
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('sondaggio-domanda'),
+          controller: _question,
+          autofocus: true,
+          minLines: 1,
+          maxLines: 3,
+          maxLength: ChatPoll.maxQuestionLength,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Domanda',
+            hintText: "Es. Quando giochiamo l'amichevole?",
+            counterText: '',
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        for (final (i, c) in _options.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: ValueKey('sondaggio-risposta-$i'),
+                    controller: c,
+                    maxLength: ChatPoll.maxOptionLength,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      labelText: 'Risposta ${i + 1}',
+                      counterText: '',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                if (_options.length > ChatPoll.minOptions)
+                  IconButton(
+                    tooltip: 'Togli la risposta ${i + 1}',
+                    onPressed: () => _remove(i),
+                    icon: Icon(Icons.close_rounded, color: p.textMuted),
+                  ),
+              ],
+            ),
+          ),
+        if (_options.length < ChatPoll.maxOptions)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _add,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Aggiungi una risposta'),
+            ),
+          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _multiple,
+          onChanged: (v) => setState(() => _multiple = v),
+          title: const Text('Più risposte'),
+          subtitle: const Text('Ognuno può sceglierne più di una.'),
+        ),
+      ],
+      actions: [
+        FilledButton.icon(
+          onPressed: _create,
+          icon: const Icon(Icons.send_rounded),
+          label: const Text('Crea il sondaggio'),
+        ),
+      ],
     );
   }
 }
