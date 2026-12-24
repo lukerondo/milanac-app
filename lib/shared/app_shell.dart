@@ -99,18 +99,25 @@ class MainShell extends ConsumerWidget {
           ),
           bottomNavigationBar: wide
               ? null
-              : NavigationBar(
-                  selectedIndex: shell.currentIndex,
-                  onDestinationSelected: open,
-                  destinations: [
-                    for (final t in MainTab.values)
-                      NavigationDestination(
-                        icon: icon(t, t.icon),
-                        selectedIcon: icon(t, t.selectedIcon),
-                        label: t.label,
-                        tooltip: tabTooltip(t, badge(t)),
-                      ),
-                  ],
+              // Con il testo grande "Presenze" resta su una riga e il numero dei messaggi
+              // non copre l'icona.
+              : MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: MediaQuery.sizeOf(context).width < 360
+                      ? 1.2
+                      : 1.3,
+                  child: NavigationBar(
+                    selectedIndex: shell.currentIndex,
+                    onDestinationSelected: open,
+                    destinations: [
+                      for (final t in MainTab.values)
+                        NavigationDestination(
+                          icon: icon(t, t.icon),
+                          selectedIcon: icon(t, t.selectedIcon),
+                          label: t.label,
+                          tooltip: tabTooltip(t, badge(t)),
+                        ),
+                    ],
+                  ),
                 ),
         ),
       ),

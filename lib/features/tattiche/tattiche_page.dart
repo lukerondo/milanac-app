@@ -74,10 +74,9 @@ class _TattichePageState extends ConsumerState<TattichePage> {
             const SectionLabel('Schemi del club'),
             const SizedBox(height: 10),
             if (modules.length > 1) ...[
-              SizedBox(
-                height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
                   children: [
                     FilterPill(
                       label: 'Tutti',

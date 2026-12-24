@@ -8,6 +8,7 @@ import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/editor_sheet.dart';
 import '../lavagna/full_page.dart' show dangerButtonStyle;
 import 'member.dart';
@@ -114,31 +115,26 @@ class _MemberEditorState extends ConsumerState<_MemberEditor>
           decoration: const InputDecoration(labelText: 'Gamertag'),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _position,
-                decoration: const InputDecoration(labelText: 'Ruolo in campo'),
-                items: [
-                  for (final p in fieldPositions)
-                    DropdownMenuItem(value: p, child: Text(p)),
-                ],
-                onChanged: (v) => setState(() => _position = v),
-              ),
+        FieldRow(
+          flex: const [5, 3],
+          fields: [
+            DropdownButtonFormField<String>(
+              initialValue: _position,
+              decoration: const InputDecoration(labelText: 'Ruolo in campo'),
+              items: [
+                for (final p in fieldPositions)
+                  DropdownMenuItem(value: p, child: Text(p)),
+              ],
+              onChanged: (v) => setState(() => _position = v),
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 100,
-              child: TextField(
-                controller: _number,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(2),
-                ],
-                decoration: const InputDecoration(labelText: 'Numero'),
-              ),
+            TextField(
+              controller: _number,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(2),
+              ],
+              decoration: const InputDecoration(labelText: 'Numero'),
             ),
           ],
         ),
@@ -146,9 +142,16 @@ class _MemberEditorState extends ConsumerState<_MemberEditor>
         const Text('Ruolo nel club'),
         const SizedBox(height: 8),
         SegmentedButton<ClubRole>(
-          segments: const [
-            ButtonSegment(value: ClubRole.giocatore, label: Text('Giocatore')),
-            ButtonSegment(value: ClubRole.direttivo, label: Text('Direttivo')),
+          segments: [
+            for (final (role, name) in const [
+              (ClubRole.giocatore, 'Giocatore'),
+              (ClubRole.direttivo, 'Direttivo'),
+            ])
+              ButtonSegment(
+                value: role,
+                // Con il testo grande si stringe invece di spezzarsi.
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(name)),
+              ),
           ],
           selected: {_role == ClubRole.pending ? ClubRole.giocatore : _role},
           onSelectionChanged: (s) => setState(() {
