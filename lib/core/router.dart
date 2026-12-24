@@ -17,6 +17,7 @@ import '../features/impostazioni/impostazioni_page.dart';
 import '../features/intro/intro_page.dart';
 import '../features/intro/intro_state.dart';
 import '../features/lavagna/board_page.dart';
+import '../features/moderazione/reports_page.dart';
 import '../features/mondo/mondo_page.dart';
 import '../features/partite/partite_page.dart';
 import '../features/musica/musica_page.dart';
@@ -280,6 +281,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/direttivo/rosa',
                 builder: (_, _) => const RosaManagementPage(),
+              ),
+              // Le segnalazioni dei membri (dal messaggio automatico e dalla notifica).
+              GoRoute(
+                path: '/direttivo/segnalazioni',
+                builder: (_, _) => const ReportsPage(),
               ),
             ],
           ),

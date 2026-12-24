@@ -25,7 +25,9 @@ import '../../shared/ui.dart';
 import '../../shared/update_card.dart';
 import '../auth/gate_ui.dart';
 import '../carta/carta_page.dart';
+import '../chat/chat_repository.dart' show blockedMembersProvider;
 import '../foto/photo_upload.dart';
+import '../moderazione/blocked_page.dart';
 import '../privacy/privacy_page.dart';
 import '../registrazione/registration_repository.dart';
 import '../rosa/member.dart';
@@ -459,6 +461,24 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                           onChanged: _setApproval,
                         ),
                     ],
+                    _Row(
+                      title: 'Persone bloccate',
+                      trailing: switch (ref
+                          .watch(blockedMembersProvider)
+                          .value
+                          ?.length) {
+                        null || 0 => null,
+                        final n => Text(
+                          '$n',
+                          style: TextStyle(fontSize: 14, color: p.textMuted),
+                        ),
+                      },
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BlockedMembersPage(),
+                        ),
+                      ),
+                    ),
                     _Row(
                       title: 'Privacy',
                       onTap: () => Navigator.of(context).push(

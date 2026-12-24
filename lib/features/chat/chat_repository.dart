@@ -6,12 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/auth/private_data.dart' show isMissingTable;
 import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/teams.dart';
 import '../lavagna/board_model.dart';
+import '../rosa/rosa_repository.dart' show serverNotUpdated;
 import 'poll.dart';
 
 const chatBucket = 'chat';
@@ -212,6 +214,11 @@ class ChatMessage {
 
   /// Sondaggio con le opzioni (vedi [ChatPoll.of]).
   bool get isPoll => meta['type'] == 'poll';
+
+  /// Da non mostrare a chi ha bloccato l'autore ([blocked]: le persone bloccate). Gli
+  /// avvisi ufficiali restano per tutti, come sul server.
+  bool hiddenFor(Set<String> blocked) =>
+      !isSystem && !isAnnouncement && blocked.contains(authorId);
 
   /// Reazioni al messaggio (meta.reactions): id di chi ha reagito → la sua emoji, una
   /// a testa. Quello che non è un testo si ignora.
@@ -453,6 +460,10 @@ abstract class ChatRepository {
   Future<DateTime?> lastReadAt(String channelId);
   Future<Set<String>> mutedChannels();
   Future<void> setMuted(String channelId, bool muted);
+
+  /// Le persone bloccate da chi è collegato (nessun altro le vede).
+  Future<Set<String>> blockedMembers();
+  Future<void> setBlocked(String memberId, bool blocked);
   Future<String> imageUrl(String path);
   Future<String> audioUrl(String path);
 
@@ -485,7 +496,7 @@ abstract class ChatRepository {
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final repo = AppConfig.isDemo
       ? DemoChatRepository(clock: ref.read(clockProvider))
-      : _SupabaseChatRepository(ref);
+      : SupabaseChatRepository(ref);
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -516,6 +527,12 @@ final chatUnreadProvider = Provider<int>(
 final mutedChannelsProvider = FutureProvider<Set<String>>((ref) async {
   if (ref.watch(currentUserIdProvider) == null) return const {};
   return ref.watch(chatRepositoryProvider).mutedChannels();
+});
+
+/// Le persone bloccate: i loro messaggi non si vedono (vedi [ChatMessage.hiddenFor]).
+final blockedMembersProvider = FutureProvider<Set<String>>((ref) async {
+  if (ref.watch(currentUserIdProvider) == null) return const {};
+  return ref.watch(chatRepositoryProvider).blockedMembers();
 });
 
 /// Link firmato di una foto: resta in memoria finché serve (scorrendo la chat non si
@@ -599,8 +616,8 @@ final chatSearchProvider = FutureProvider.autoDispose
       return ref.watch(chatRepositoryProvider).searchMessages(query);
     });
 
-class _SupabaseChatRepository extends ChatRepository {
-  _SupabaseChatRepository(this._ref);
+class SupabaseChatRepository extends ChatRepository {
+  SupabaseChatRepository(this._ref);
   final Ref _ref;
   final _refreshOverview = StreamController<void>.broadcast();
   late final _deletions = StreamController<String>.broadcast(
@@ -1000,6 +1017,38 @@ class _SupabaseChatRepository extends ChatRepository {
   }
 
   @override
+  Future<Set<String>> blockedMembers() async {
+    try {
+      final rows = await _client.from('member_blocks').select('blocked_id');
+      return {for (final r in rows) r['blocked_id'] as String};
+    } catch (e) {
+      // Prima della migrazione 0051 nessuno ha bloccato nessuno.
+      if (isMissingTable(e)) return const {};
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setBlocked(String memberId, bool blocked) async {
+    final blocks = _client.from('member_blocks');
+    try {
+      blocked
+          ? await blocks.upsert({
+              'blocked_id': memberId,
+            }, ignoreDuplicates: true)
+          : await blocks
+                .delete()
+                .eq('blocker_id', _client.auth.currentUser!.id)
+                .eq('blocked_id', memberId);
+    } catch (e) {
+      if (isMissingTable(e)) throw const AppError(serverNotUpdated);
+      rethrow;
+    }
+    // I non letti e l'ultimo messaggio li conta il server, senza chi è bloccato.
+    if (!_refreshOverview.isClosed) _refreshOverview.add(null);
+  }
+
+  @override
   Future<String> imageUrl(String path) =>
       _client.storage.from(chatBucket).createSignedUrl(path, 60 * 60 * 6);
 
@@ -1213,6 +1262,7 @@ class DemoChatRepository extends ChatRepository {
   final _messages = <ChatMessage>[];
   final _reads = <String, DateTime>{};
   final _muted = <String>{};
+  final _blocked = <String>{};
 
   /// Voti dei sondaggi: id del messaggio → chi ha votato → opzioni scelte.
   final _votes = <String, Map<String, Set<int>>>{};
@@ -1299,7 +1349,7 @@ class DemoChatRepository extends ChatRepository {
   Map<String, ChannelOverview> _overview() => {
     for (final c in _channels)
       c.id: () {
-        final list = _of(c.id);
+        final list = _of(c.id).where((m) => !m.hiddenFor(_blocked)).toList();
         final read = _reads[c.id];
         final last = list.firstOrNull;
         return ChannelOverview(
@@ -1514,6 +1564,15 @@ class DemoChatRepository extends ChatRepository {
   @override
   Future<void> setMuted(String channelId, bool muted) async =>
       muted ? _muted.add(channelId) : _muted.remove(channelId);
+
+  @override
+  Future<Set<String>> blockedMembers() async => Set.of(_blocked);
+
+  @override
+  Future<void> setBlocked(String memberId, bool blocked) async {
+    blocked ? _blocked.add(memberId) : _blocked.remove(memberId);
+    _changed();
+  }
 
   @override
   Future<String> imageUrl(String path) async => '';

@@ -8,9 +8,13 @@ import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/errors.dart';
 import 'package:milanac/features/albo_doro/trophies_repository.dart';
 import 'package:milanac/features/albo_doro/trophy.dart';
+import 'package:milanac/features/chat/chat_repository.dart';
 import 'package:milanac/features/formazione/formation_repository.dart';
 import 'package:milanac/features/formazione/modules.dart';
+import 'package:milanac/features/moderazione/moderation_repository.dart';
 import 'package:milanac/features/risultati/matches_repository.dart';
+import 'package:milanac/features/rosa/rosa_repository.dart'
+    show serverNotUpdated;
 import 'package:milanac/features/tornei/tournaments_repository.dart';
 import 'package:milanac/shared/club_links.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -419,6 +423,121 @@ void main() {
       expect(server.bodies['DELETE /storage/v1/object/tournaments'], {
         'prefixes': ['tr1/vecchia.jpg'],
       });
+    });
+  });
+
+  group('segnalazioni e blocchi (migrazione 0051)', () {
+    /// La tabella non c'è ancora.
+    const missingTable = (
+      404,
+      {
+        'code': 'PGRST205',
+        'details': null,
+        'hint': null,
+        'message': "Could not find the table in the schema cache",
+      },
+    );
+    final notUpdated = throwsA(
+      isA<AppError>().having((e) => e.message, 'testo', serverNotUpdated),
+    );
+
+    test('una segnalazione porta motivo, messaggio e nota', () async {
+      const rpc = 'POST /rest/v1/rpc/report_content';
+      server.responses[rpc] = (204, null);
+      await server
+          .repository(SupabaseModerationRepository.new)
+          .report(
+            memberId: 'autore',
+            reason: ReportReason.datiPrivati,
+            message: ChatMessage(
+              id: 'm1',
+              channelId: 'c',
+              authorId: 'autore',
+              createdAt: DateTime(2026, 11, 17),
+            ),
+            note: 'C\'è il mio numero',
+          );
+      expect(server.bodies[rpc], {
+        'p_reason': 'dati_privati',
+        'p_message': 'm1',
+        'p_member': 'autore',
+        'p_note': 'C\'è il mio numero',
+      });
+    });
+
+    test('le segnalazioni si leggono e si decidono', () async {
+      server.responses['GET /rest/v1/content_reports'] = (
+        200,
+        [
+          {
+            'id': 's1',
+            'reporter_id': null,
+            'member_id': 'p2',
+            'message_id': null,
+            'channel_id': 'c',
+            'message_at': '2026-11-17T20:00:00Z',
+            'content': '📷 Foto',
+            'reason': 'motivo di domani',
+            'note': '',
+            'created_at': '2026-11-17T20:05:00Z',
+            'outcome': 'sospendi',
+            'handled_by': 'd',
+            'handled_at': '2026-11-17T21:00:00Z',
+          },
+        ],
+      );
+      server.responses['POST /rest/v1/rpc/resolve_report'] = (204, null);
+      final repo = server.repository(SupabaseModerationRepository.new);
+      final report = (await repo.reports()).single;
+      // Un motivo che questa app non conosce ancora si legge come "Altro".
+      expect(report.reason, ReportReason.altro);
+      expect(report.outcome, ReportAction.sospendi);
+      expect(report.isOpen, isFalse);
+      expect(report.aboutMessage, isTrue);
+      await repo.resolve('s1', ReportAction.elimina);
+      expect(server.bodies['POST /rest/v1/rpc/resolve_report'], {
+        'p_report': 's1',
+        'p_action': 'elimina',
+      });
+    });
+
+    test('bloccare e sbloccare: si toccano solo le proprie righe', () async {
+      server.responses
+        ..['GET /rest/v1/member_blocks'] = (
+          200,
+          [
+            {'blocked_id': 'p3'},
+          ],
+        )
+        ..['POST /rest/v1/member_blocks'] = (201, null);
+      final repo = server.repository(SupabaseChatRepository.new);
+      expect(await repo.blockedMembers(), {'p3'});
+      await repo.setBlocked('p2', true);
+      expect(server.bodies['POST /rest/v1/member_blocks'], {
+        'blocked_id': 'p2',
+      });
+    });
+
+    test('con un server non aggiornato la chat funziona e chi segnala o blocca '
+        'lo sa', () async {
+      server.responses
+        ..['GET /rest/v1/member_blocks'] = missingTable
+        ..['POST /rest/v1/member_blocks'] = missingTable
+        ..['GET /rest/v1/content_reports'] = missingTable
+        ..['POST /rest/v1/rpc/banned_words'] = _missingFunction('banned_words')
+        ..['POST /rest/v1/rpc/report_content'] = _missingFunction(
+          'report_content',
+        );
+      final chat = server.repository(SupabaseChatRepository.new);
+      expect(await chat.blockedMembers(), isEmpty);
+      await expectLater(chat.setBlocked('p2', true), notUpdated);
+      final moderation = server.repository(SupabaseModerationRepository.new);
+      expect(await moderation.reports(), isEmpty);
+      expect(await moderation.bannedWords(), isNull);
+      await expectLater(
+        moderation.report(memberId: 'p2', reason: ReportReason.altro),
+        notUpdated,
+      );
     });
   });
 }

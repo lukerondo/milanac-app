@@ -30,6 +30,7 @@ import '../carte/special_cards_repository.dart';
 import '../lavagna/board_model.dart';
 import '../lavagna/board_painter.dart';
 import '../lavagna/replay_pages.dart';
+import '../moderazione/report_sheet.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 import '../voce/voice_room_sheet.dart';
@@ -703,6 +704,12 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         _notice('Il messaggio a cui rispondevi è stato eliminato.');
       }
     });
+    // Chi scriveva è stato bloccato: via anche la risposta a un suo messaggio.
+    ref.listen(blockedMembersProvider, (_, next) {
+      if (_replyTo?.hiddenFor(next.value ?? const {}) ?? false) {
+        setState(() => _replyTo = null);
+      }
+    });
     final muted =
         ref.watch(mutedChannelsProvider).value?.contains(channel.id) ?? false;
     final canWrite =
@@ -848,6 +855,8 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         m.id: m,
     };
     final provider = messagesProvider(c.id);
+    final blocks = ref.watch(blockedMembersProvider);
+    final blocked = blocks.value ?? const <String>{};
     // Anche se il tempo reale cade per un momento la conversazione resta (con la
     // striscia "Connessione persa"), senza perdere il punto in cui si era.
     return AsyncView<ChannelHistory>(
@@ -855,7 +864,15 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       onRetry: () => ref.invalidate(provider),
       action: 'Messaggi non caricati',
       data: (history) {
-        final list = history.messages;
+        // Finché non si sa chi è bloccato non si mostra niente: i suoi messaggi
+        // comparirebbero per un attimo. Se l'elenco non arriva si legge lo stesso.
+        if (blocks.isLoading && !blocks.hasValue && !blocks.hasError) {
+          return const Center(child: GoldLoader());
+        }
+        final list = [
+          for (final m in history.messages)
+            if (!m.hiddenFor(blocked)) m,
+        ];
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           _markRead(history);
@@ -873,7 +890,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
             ),
           );
         }
-        final byId = {for (final m in list) m.id: m};
+        final byId = {for (final m in history.messages) m.id: m};
         // Il primo messaggio nuovo: il più vecchio tra quelli (di altri) arrivati dopo
         // l'ultima lettura. I messaggi sono dal più recente al più vecchio. Se l'ultima
         // lettura è prima di tutti quelli caricati il separatore aspetta le pagine
@@ -882,8 +899,8 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         final readBefore = _readBefore;
         if (readBefore != null &&
             (!history.hasMore ||
-                (list.isNotEmpty &&
-                    !list.last.createdAt.isAfter(readBefore)))) {
+                (history.messages.isNotEmpty &&
+                    !history.messages.last.createdAt.isAfter(readBefore)))) {
           for (var i = 0; i < list.length; i++) {
             if (!list[i].createdAt.isAfter(readBefore)) break;
             if (list[i].authorId != me?.id && !list[i].isLocal) firstNew = i;
@@ -923,6 +940,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                   !older.isSystem &&
                   m.createdAt.difference(older.createdAt).inMinutes < 5;
               final mine = m.authorId == me?.id;
+              final author = members[m.authorId];
               final replyTo = m.replyTo;
               final openPoll =
                   m.isPoll && !m.isLocal && !(ChatPoll.of(m)?.closed ?? true);
@@ -934,7 +952,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                       ? _SystemMessage(message: m)
                       : _Bubble(
                           message: m,
-                          author: members[m.authorId],
+                          author: author,
                           authorName: nameOf(m.authorId),
                           mine: mine,
                           showAuthor: !sameAuthor,
@@ -949,6 +967,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                                   messageId: replyTo,
                                   loaded: byId[replyTo],
                                   deleted: history.deleted.contains(replyTo),
+                                  blocked: blocked,
                                   nameOf: quotedName,
                                 ),
                           canDelete:
@@ -958,6 +977,24 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                               ? () => setState(() => _replyTo = m)
                               : null,
                           onDelete: () => _confirmDelete(m),
+                          // Di un altro, e con l'account: chi l'ha cancellato non si
+                          // può né segnalare né bloccare.
+                          onReport: mine || author == null
+                              ? null
+                              : () => showReport(
+                                  this.context,
+                                  memberId: author.id,
+                                  name: author.displayName,
+                                  message: m,
+                                ),
+                          onBlock: mine || author == null
+                              ? null
+                              : () => confirmBlock(
+                                  this.context,
+                                  memberId: author.id,
+                                  name: author.displayName,
+                                  message: m,
+                                ),
                           onClosePoll:
                               openPoll && (mine || (me?.isDirettivo ?? false))
                               ? () => _closePoll(m)
@@ -1659,6 +1696,8 @@ class _Bubble extends ConsumerWidget {
     this.myId,
     this.onReact,
     this.onClosePoll,
+    this.onReport,
+    this.onBlock,
     this.quote,
   });
   final ChatMessage message;
@@ -1680,6 +1719,11 @@ class _Bubble extends ConsumerWidget {
   /// Sondaggio aperto, di chi scrive (o per il Direttivo): "Chiudi il sondaggio".
   final VoidCallback? onClosePoll;
 
+  /// Messaggio di un altro membro: si segnala al Direttivo e si può bloccare chi l'ha
+  /// scritto.
+  final VoidCallback? onReport;
+  final VoidCallback? onBlock;
+
   /// Il messaggio citato (se risponde a un altro).
   final Widget? quote;
 
@@ -1699,64 +1743,85 @@ class _Bubble extends ConsumerWidget {
     final canCopy = message.hasText;
     final canRemove = failed || canDelete;
     final closePoll = onClosePoll;
+    final report = onReport;
+    final block = onBlock;
     if (!failed &&
         !canReply &&
         !canCopy &&
         !canRemove &&
         closePoll == null &&
+        report == null &&
         react == null) {
       return;
     }
     final mineNow = message.reactions[myId];
     final action = await showModalBottomSheet<String>(
       context: context,
+      // Alto quanto serve: con tutte le voci, su un telefono piccolo, il mezzo schermo di
+      // serie non basta.
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (react != null)
-              _QuickReactions(
-                selected: mineNow,
-                onPick: (emoji) => Navigator.pop(c, 'react:$emoji'),
-                onMore: () => Navigator.pop(c, 'react-more'),
-              ),
-            if (failed)
-              ListTile(
-                leading: const Icon(Icons.refresh_rounded),
-                title: const Text('Riprova'),
-                onTap: () => Navigator.pop(c, 'retry'),
-              ),
-            if (canReply)
-              ListTile(
-                leading: const Icon(Icons.reply_rounded),
-                title: const Text('Rispondi'),
-                onTap: () => Navigator.pop(c, 'reply'),
-              ),
-            if (canCopy)
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Copia testo'),
-                onTap: () => Navigator.pop(c, 'copy'),
-              ),
-            if (closePoll != null)
-              ListTile(
-                leading: const Icon(Icons.lock_rounded),
-                title: const Text('Chiudi il sondaggio'),
-                onTap: () => Navigator.pop(c, 'close-poll'),
-              ),
-            if (canRemove)
-              ListTile(
-                leading: Icon(
-                  Icons.delete_outline_rounded,
-                  color: c.pal.danger,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (react != null)
+                _QuickReactions(
+                  selected: mineNow,
+                  onPick: (emoji) => Navigator.pop(c, 'react:$emoji'),
+                  onMore: () => Navigator.pop(c, 'react-more'),
                 ),
-                title: Text(
-                  'Elimina messaggio',
-                  style: TextStyle(color: c.pal.danger),
+              if (failed)
+                ListTile(
+                  leading: const Icon(Icons.refresh_rounded),
+                  title: const Text('Riprova'),
+                  onTap: () => Navigator.pop(c, 'retry'),
                 ),
-                onTap: () => Navigator.pop(c, 'delete'),
-              ),
-          ],
+              if (canReply)
+                ListTile(
+                  leading: const Icon(Icons.reply_rounded),
+                  title: const Text('Rispondi'),
+                  onTap: () => Navigator.pop(c, 'reply'),
+                ),
+              if (canCopy)
+                ListTile(
+                  leading: const Icon(Icons.copy_rounded),
+                  title: const Text('Copia testo'),
+                  onTap: () => Navigator.pop(c, 'copy'),
+                ),
+              if (closePoll != null)
+                ListTile(
+                  leading: const Icon(Icons.lock_rounded),
+                  title: const Text('Chiudi il sondaggio'),
+                  onTap: () => Navigator.pop(c, 'close-poll'),
+                ),
+              if (report != null)
+                ListTile(
+                  leading: const Icon(Icons.flag_rounded),
+                  title: const Text('Segnala'),
+                  onTap: () => Navigator.pop(c, 'report'),
+                ),
+              if (block != null)
+                ListTile(
+                  leading: const Icon(Icons.block_rounded),
+                  title: Text('Blocca $authorName'),
+                  onTap: () => Navigator.pop(c, 'block'),
+                ),
+              if (canRemove)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: c.pal.danger,
+                  ),
+                  title: Text(
+                    'Elimina messaggio',
+                    style: TextStyle(color: c.pal.danger),
+                  ),
+                  onTap: () => Navigator.pop(c, 'delete'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1769,6 +1834,10 @@ class _Bubble extends ConsumerWidget {
         await Clipboard.setData(ClipboardData(text: message.body!));
       case 'close-poll':
         closePoll?.call();
+      case 'report':
+        report?.call();
+      case 'block':
+        block?.call();
       case 'delete':
         // Un messaggio non partito c'è solo qui: si toglie senza chiedere.
         failed ? onDiscard() : onDelete();
@@ -2250,11 +2319,15 @@ class _Quote extends ConsumerWidget {
     required this.messageId,
     required this.loaded,
     required this.deleted,
+    required this.blocked,
     required this.nameOf,
   });
   final String messageId;
   final ChatMessage? loaded;
   final bool deleted;
+
+  /// Le persone bloccate: quello che scrivono non si legge nemmeno citato da altri.
+  final Set<String> blocked;
   final String Function(String? authorId) nameOf;
 
   @override
@@ -2268,6 +2341,10 @@ class _Quote extends ConsumerWidget {
       if (!fetched.hasValue) {
         text = fetched.hasError ? 'Citazione non caricata' : '…';
       }
+    }
+    if (quoted?.hiddenFor(blocked) ?? false) {
+      quoted = null;
+      text = 'Messaggio di una persona che hai bloccato';
     }
     return Container(
       margin: const EdgeInsets.only(bottom: 6),

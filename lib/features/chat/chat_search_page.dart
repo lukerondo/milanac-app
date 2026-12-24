@@ -161,16 +161,18 @@ class _ChatSearchPageState extends ConsumerState<ChatSearchPage> {
         : id == me
         ? 'Tu'
         : members[id] ?? 'Ex membro';
+    final blocked = ref.watch(blockedMembersProvider).value ?? const <String>{};
     final provider = chatSearchProvider(q);
     return AsyncView<List<ChatMessage>>(
       value: ref.watch(provider),
       onRetry: () => ref.invalidate(provider),
       action: 'Ricerca non riuscita',
       data: (found) {
-        // Solo i canali che si vedono (le regole del database fanno già così).
+        // Solo i canali che si vedono (le regole del database fanno già così) e niente
+        // di chi è bloccato.
         final shown = [
           for (final m in found)
-            if (channels.containsKey(m.channelId)) m,
+            if (channels.containsKey(m.channelId) && !m.hiddenFor(blocked)) m,
         ];
         if (shown.isEmpty) {
           return _SearchNote(

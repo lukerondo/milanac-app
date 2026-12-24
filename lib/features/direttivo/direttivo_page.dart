@@ -22,6 +22,7 @@ import '../calendario/event_editor.dart';
 import '../calendario/events_repository.dart';
 import '../chat/chat_repository.dart';
 import '../formazione/formazione_page.dart';
+import '../moderazione/reports_page.dart';
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
 import '../presenze/attendance_ui.dart';
@@ -81,6 +82,15 @@ class DirettivoPage extends ConsumerWidget {
                       : 'Richieste d\'ingresso',
                   subtitle: 'Accetta o rifiuta i nuovi iscritti',
                   onTap: () => push(const RosaManagementPage()),
+                ),
+                const Divider(indent: 74),
+              ],
+              if (todo.reports > 0) ...[
+                _TodoRow(
+                  value: todo.reports,
+                  title: todo.reports == 1 ? 'Segnalazione' : 'Segnalazioni',
+                  subtitle: 'Leggi e decidi: elimina, sospendi o archivia',
+                  onTap: () => push(const ReportsPage()),
                 ),
                 const Divider(indent: 74),
               ],
