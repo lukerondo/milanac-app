@@ -462,16 +462,16 @@ class SoundtrackController extends Notifier<SoundtrackState> {
         // Salvato prima della colonna sonora del club: chi aveva scelto un file lo ritrova.
         _ => path != null ? SoundtrackSource.file : null,
       };
-      final club = source != null || await _hasClubTrack();
+      final known = source != null || await _hasClubTrack();
       if (!ref.mounted) return;
       state = state.copyWith(
         volume: volume,
         autoplay: autoplay,
         source:
-            source ?? (club ? SoundtrackSource.club : SoundtrackSource.none),
+            source ?? (known ? SoundtrackSource.club : SoundtrackSource.none),
         // Chi l'aveva già messa in muto (telefono nuovo, dati ripresi dalla copia) ha già
         // risposto.
-        toAsk: !club && saved['muted'] != true,
+        toAsk: !known && saved['muted'] != true,
       );
       _listenToPhone(phone);
       if (state.source != SoundtrackSource.file) return;

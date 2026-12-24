@@ -20,8 +20,8 @@ const _newsKey = 'novita_vista';
 
 /// Il foglio che si apre da solo quando si entra nell'app, al massimo uno per apertura: le
 /// novità dopo un aggiornamento, poi la domanda sulla musica del club. Sta attorno alle
-/// schede, quindi mai sopra l'intro; mai se si è arrivati da una notifica, e mai il giorno in
-/// cui si entra nel club, che è della propria carta.
+/// schede, quindi mai sopra l'intro; mai se si è arrivati da una notifica, e mai alla prima
+/// apertura, che è della propria carta.
 class StartupSheets extends ConsumerStatefulWidget {
   const StartupSheets({super.key, required this.child});
   final Widget child;

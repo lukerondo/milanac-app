@@ -2,7 +2,7 @@
 -- Android e uno per iPhone. Di serie non c'è, e quindi non ferma nessuno.
 --
 -- Sta in app_config (min_build_android, min_build_ios) e si imposta dall'editor SQL: vedi
--- docs/PUBBLICAZIONE.md. L'app lo legge all'avvio, anche prima dell'accesso, e se è più
+-- docs/SETUP_SUPABASE.md. L'app lo legge all'avvio, anche prima dell'accesso, e se è più
 -- vecchia mostra "Aggiorna l'app" (lib/core/app_version.dart).
 
 -- Solo quel numero: app_config resta chiusa alle app. Un valore scritto male vale "nessun

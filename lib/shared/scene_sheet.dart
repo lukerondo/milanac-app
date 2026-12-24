@@ -51,17 +51,13 @@ class SceneSheet extends StatelessWidget {
                     image: DecorationImage(
                       image: AssetImage(scene),
                       fit: BoxFit.cover,
-                      // Il titolo sta in basso: lì l'immagine si scurisce.
-                      colorFilter: ColorFilter.mode(
-                        MilanacColors.black.withValues(alpha: .25),
-                        BlendMode.darken,
-                      ),
                     ),
                   ),
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 150),
                     alignment: Alignment.bottomLeft,
                     padding: const EdgeInsets.fromLTRB(20, 60, 20, 14),
+                    // Il titolo sta in basso: lì l'immagine si scurisce.
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,

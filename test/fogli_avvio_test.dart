@@ -110,19 +110,16 @@ void main() {
     expect(music.values['source'], 'none');
   });
 
-  testWidgets(
-    'nessun foglio il giorno in cui si entra nel club, né arrivando da '
-    'una notifica',
-    (tester) async {
-      await open(tester, known: false);
-      expect(find.byType(BottomSheet), findsNothing);
-      await open(tester, fromNotification: true);
-      expect(find.byType(BottomSheet), findsNothing);
-      // Nessuna risposta data: si chiede alla prossima apertura.
-      await open(tester);
-      expect(find.text(_music), findsOneWidget);
-    },
-  );
+  testWidgets('nessun foglio alla prima apertura (è della propria carta), né arrivando da '
+      'una notifica', (tester) async {
+    await open(tester, known: false);
+    expect(find.byType(BottomSheet), findsNothing);
+    await open(tester, fromNotification: true);
+    expect(find.byType(BottomSheet), findsNothing);
+    // Nessuna risposta data: si chiede alla prossima apertura.
+    await open(tester);
+    expect(find.text(_music), findsOneWidget);
+  });
 
   testWidgets('il foglio non copre quello che c\'è già sopra la Home', (
     tester,
