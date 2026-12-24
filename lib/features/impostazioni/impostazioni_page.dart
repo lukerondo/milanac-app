@@ -26,6 +26,8 @@ import '../../shared/update_card.dart';
 import '../auth/gate_ui.dart';
 import '../carta/carta_page.dart';
 import '../foto/photo_upload.dart';
+import '../intro/intro_settings.dart';
+import '../intro/intro_state.dart';
 import '../privacy/privacy_page.dart';
 import '../registrazione/registration_repository.dart';
 import '../rosa/member.dart';
@@ -422,6 +424,11 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                       onChanged: (on) =>
                           ref.read(vibrationsProvider.notifier).set(on),
                     ),
+                    _Row(
+                      title: 'Intro del club',
+                      detail: ref.watch(introFrequencyProvider).value?.label,
+                      onTap: () => showIntroSettings(context, ref),
+                    ),
                   ],
                 ),
                 const _GroupLabel('Account'),
@@ -595,7 +602,12 @@ class _Row extends StatelessWidget {
               ),
               if (detail != null && detail!.isNotEmpty) ...[
                 const SizedBox(width: 12),
-                Flexible(
+                // Largo quanto serve: il resto della riga è del titolo, e la freccetta
+                // resta sul bordo.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .4,
+                  ),
                   child: Text(
                     detail!,
                     maxLines: 2,

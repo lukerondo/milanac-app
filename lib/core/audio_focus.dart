@@ -16,6 +16,9 @@ enum AudioUse {
 
   /// Stanza vocale.
   chiamata,
+
+  /// L'intro rivista dalle Impostazioni.
+  intro,
 }
 
 /// Coordina le sorgenti audio dell'app:
