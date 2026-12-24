@@ -45,7 +45,11 @@ class ClubPage extends ConsumerWidget {
             children: [
               // Per chi ne fa parte la Sala Direttivo viene prima di tutto.
               if (isDirettivo) ...[
-                const _DirettivoBar(),
+                Semantics(
+                  container: true,
+                  button: true,
+                  child: const _DirettivoBar(),
+                ),
                 const SizedBox(height: 14),
               ],
               GridView(
@@ -85,23 +89,26 @@ class ClubPage extends ConsumerWidget {
               ),
               if ((links.value?.isNotEmpty ?? false) || isDirettivo) ...[
                 const SizedBox(height: 22),
-                SectionLabel(
-                  'Seguici',
-                  trailing: isDirettivo && links.hasValue
-                      ? IconButton(
-                          tooltip: 'Modifica contatti',
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(Icons.edit_rounded, color: p.accentText),
-                          onPressed: () =>
-                              Navigator.of(context, rootNavigator: true).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => ClubLinksEditorPage(
-                                    initial: links.requireValue,
+                Semantics(
+                  container: true,
+                  child: SectionLabel(
+                    'Seguici',
+                    trailing: isDirettivo && links.hasValue
+                        ? IconButton(
+                            tooltip: 'Modifica contatti',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.edit_rounded, color: p.accentText),
+                            onPressed: () =>
+                                Navigator.of(context, rootNavigator: true).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ClubLinksEditorPage(
+                                      initial: links.requireValue,
+                                    ),
                                   ),
                                 ),
-                              ),
-                        )
-                      : null,
+                          )
+                        : null,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -270,8 +277,11 @@ class _DirettivoBar extends ConsumerWidget {
                   label: '${todo.open} cose da fare',
                   excludeSemantics: true,
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 26),
-                    height: 26,
+                    // Cresce con il testo grande.
+                    constraints: const BoxConstraints(
+                      minWidth: 26,
+                      minHeight: 26,
+                    ),
                     margin: const EdgeInsets.symmetric(horizontal: 4),
                     padding: const EdgeInsets.symmetric(horizontal: 7),
                     alignment: Alignment.center,

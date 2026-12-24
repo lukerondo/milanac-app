@@ -86,7 +86,9 @@ class HomeHero extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: child,
+          // Una voce a parte per il lettore di schermo: la domanda della serata resta
+          // attaccata ai suoi pulsanti, non alla data della testata.
+          child: Semantics(container: true, child: child),
         ),
       ],
     );
@@ -133,13 +135,16 @@ class _Greeting extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(
-        date,
-        style: const TextStyle(
-          color: HeroText.secondary,
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          shadows: _shadow,
+      Semantics(
+        container: true,
+        child: Text(
+          date,
+          style: const TextStyle(
+            color: HeroText.secondary,
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            shadows: _shadow,
+          ),
         ),
       ),
       const SizedBox(height: 4),
@@ -221,7 +226,7 @@ class HeroPill extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 14, 6),
               child: Row(

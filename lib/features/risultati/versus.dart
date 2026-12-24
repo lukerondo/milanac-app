@@ -54,7 +54,7 @@ class Fixture extends StatelessWidget {
           Text(
             s.name.toUpperCase(),
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: posterName,
           ),
