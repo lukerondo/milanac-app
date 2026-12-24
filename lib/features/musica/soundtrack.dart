@@ -32,8 +32,8 @@ enum SoundtrackSource {
 ///
 /// Di partenza suona la colonna sonora del club ([ClubTrack]): il telefono la scarica
 /// una volta e poi la suona dal file. In alternativa ognuno sceglie un file audio dal
-/// proprio telefono (es. una compilation di canzoni FIFA scaricata): l'app ne tiene
-/// una copia privata. La musica va in loop e si mette in pausa con il pulsante muto.
+/// proprio telefono: l'app ne tiene una copia privata. La musica va in loop e si mette in
+/// pausa con il pulsante muto.
 class SoundtrackState {
   const SoundtrackState({
     this.trackName,
@@ -298,7 +298,7 @@ class MemorySoundtrackStore implements SoundtrackStore {
   Future<void> write(Map<String, Object?> v) async => values.addAll(v);
   @override
   Future<(String, String)?> importTrack() async =>
-      ('/demo/fifa.mp3', 'Canzoni iconiche FIFA.mp3');
+      ('/demo/riscaldamento.mp3', 'Riscaldamento.mp3');
   @override
   Future<void> deleteTrack(String path) async {}
   @override

@@ -87,7 +87,7 @@ class MusicaPage extends ConsumerWidget {
         context,
         category: LinkCategory.musica,
         link: link,
-        titleHint: 'es. FIFA 07 – colonna sonora',
+        titleHint: 'es. La carica prima della partita',
       );
       if (result == null) return;
       try {
@@ -364,8 +364,7 @@ class _PlayerCardState extends ConsumerState<_PlayerCard> {
             const SizedBox(height: 6),
             const Text(
               'Rimetti la colonna sonora del club, le nostre canzoni '
-              'strumentali, o scegli un file audio dal tuo telefono (per esempio '
-              'la compilation di canzoni FIFA che hai nei Download).',
+              'strumentali, o scegli un file audio dal tuo telefono.',
               textAlign: TextAlign.center,
               style: body,
             ),

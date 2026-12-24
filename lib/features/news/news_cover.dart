@@ -7,7 +7,7 @@ import '../carta/card_colors.dart';
 import 'news_item.dart';
 
 /// Immagine della notizia: la foto della fonte se disponibile, altrimenti una
-/// copertina "EA SPORTS FC 27" disegnata, nera e oro, con l'icona della categoria.
+/// copertina del club disegnata, nera e oro, con la categoria e la sua icona.
 class NewsImage extends StatelessWidget {
   const NewsImage({
     super.key,
@@ -75,26 +75,7 @@ class NewsCover extends StatelessWidget {
         child: CustomPaint(
           painter: _CoverPainter(),
           child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 24, color: CardColors.goldText),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'FC 27',
-                    style: TextStyle(
-                      fontFamily: sportFont,
-                      color: MilanacColors.ivory,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                      height: 1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: Icon(icon, size: 32, color: CardColors.goldText),
           ),
         ),
       );
@@ -114,7 +95,7 @@ class NewsCover extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Text(
-                      'EA SPORTS',
+                      'MONDO PROCLUB',
                       style: TextStyle(
                         color: MilanacColors.ivoryMuted,
                         fontWeight: FontWeight.w700,
@@ -122,35 +103,18 @@ class NewsCover extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
-                    const FittedBox(
-                      child: Text(
-                        'FC 27',
-                        style: TextStyle(
-                          fontFamily: sportFont,
-                          color: MilanacColors.ivory,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 54,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: MilanacColors.gold,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
                       child: Text(
                         label,
                         style: const TextStyle(
-                          color: MilanacColors.ink,
+                          fontFamily: sportFont,
+                          color: MilanacColors.ivory,
                           fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                          letterSpacing: 1.2,
+                          fontSize: 38,
+                          height: 1.1,
                         ),
                       ),
                     ),

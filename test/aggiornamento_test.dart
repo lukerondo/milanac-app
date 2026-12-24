@@ -41,6 +41,8 @@ void main() {
       300,
     );
     expect(find.text(_title), findsOneWidget);
+    // Gli store chiedono che si capisca: non è l'app di una squadra o di un gioco.
+    expect(find.textContaining('Non siamo affiliati'), findsOneWidget);
   });
 
   testWidgets('Nessun avviso con l\'ultima versione', (tester) async {
