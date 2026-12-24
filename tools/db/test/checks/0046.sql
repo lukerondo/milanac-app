@@ -69,9 +69,8 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
 select pg_temp.expect_error($q$select remind_attendance()$q$, 'Solo il Direttivo');
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select set_config('milanac.now', '2030-04-01 16:00 Europe/Rome', false);
-do $$ declare r jsonb := remind_attendance(); begin
-  assert (r->>'missing')::int = pg_temp.membri(null) - 1, 'manca chi non ha risposto (uno aveva già risposto)';
-  assert (r->>'reachable')::int = 1, 'solo uno riceve le notifiche';
+do $$ begin
+  assert remind_attendance() = 1, 'solo uno di chi manca riceve le notifiche';
 end $$;
 select set_config('milanac.now', '2030-04-01 16:14 Europe/Rome', false);
 select pg_temp.expect_error($q$select remind_attendance()$q$, 'un quarto d''ora');
@@ -81,7 +80,8 @@ select set_config('milanac.now', '2030-04-01 18:30 Europe/Rome', false);
 select pg_temp.expect_error($q$select remind_attendance()$q$, 'si sono chiuse alle 18:30');
 reset role;
 do $$ begin
-  assert (select count(*) from net.calls where body->>'kind' = 'attendance_reminder') = 2, 'due solleciti';
+  assert (select array_agg(jsonb_array_length(body->'users')) from net.calls where body->>'kind' = 'attendance_reminder')
+         = array[pg_temp.membri(null) - 1, pg_temp.membri(null) - 1], 'due solleciti a chi manca (uno aveva già risposto)';
   assert not (select body->'users' ? '00000000-0000-0000-0000-0000000044a4' from net.calls
               where body->>'kind' = 'attendance_reminder' limit 1), 'non a chi ha già risposto';
   assert not (select body->'users' ? '00000000-0000-0000-0000-0000000044a5' from net.calls
@@ -92,12 +92,12 @@ update profiles set notify_prefs = '{"presenze": false}' where id = '00000000-00
 set role authenticated;
 select set_config('milanac.now', '2030-04-02 12:00 Europe/Rome', false);
 do $$ begin
-  assert (remind_attendance()->>'reachable')::int = 0, 'notifiche spente: non lo raggiunge';
+  assert remind_attendance() = 0, 'notifiche spente: non lo raggiunge';
 end $$;
 -- Sabato senza eventi: nessuno da sollecitare, e il quarto d'ora non parte.
 select set_config('milanac.now', '2030-04-06 12:00 Europe/Rome', false);
 do $$ begin
-  assert (remind_attendance()->>'missing')::int = 0, 'niente serata: nessuno da sollecitare';
+  assert remind_attendance() is null, 'niente serata: nessuno da sollecitare';
 end $$;
 reset role;
 do $$ begin

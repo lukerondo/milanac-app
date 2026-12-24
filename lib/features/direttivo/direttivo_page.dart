@@ -26,8 +26,7 @@ import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
 import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
-import '../presenze/presenze_page.dart'
-    show answerAttendance, describeAttendance;
+import '../presenze/answer.dart';
 import '../risultati/match_editor.dart';
 import '../rosa/member.dart';
 import '../rosa/member_editor.dart';
@@ -1111,7 +1110,6 @@ class _EditSheet extends StatelessWidget {
             const SizedBox(height: 8),
             AttendanceButtons(
               selected: entry?.status,
-              inline: true,
               onAnswer: (s) => Navigator.pop(context, s),
             ),
           ],

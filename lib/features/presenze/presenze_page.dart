@@ -4,15 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:table_calendar/table_calendar.dart';
 
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
-import '../../core/config.dart';
-import '../../core/errors.dart';
-import '../../core/haptics.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
@@ -24,34 +20,12 @@ import '../calendario/club_event.dart';
 import '../calendario/events_repository.dart';
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
-import 'answer_stamp.dart';
+import 'answer.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
 import 'attendance_ui.dart';
 import 'evening.dart';
-
-export 'attendance_ui.dart' show AttendanceStatusButton;
-
-String describeAttendance(AttendanceEntry e) =>
-    switch (e.status) {
-      AttendanceStatus.presente => 'Presente',
-      AttendanceStatus.ritardo => 'In ritardo, arrivo alle ${e.arrivalTime}',
-      AttendanceStatus.assente =>
-        e.auto ? 'Assente, non ha risposto' : 'Assente',
-    } +
-    (e.note == null || e.note!.isEmpty ? '' : ' · ${e.note}');
-
-/// Il dettaglio di una risposta in un elenco che ne dice già lo stato: orario e motivo
-/// del ritardo, motivo dell'assenza o "non ha risposto".
-String? attendanceDetail(AttendanceEntry e) {
-  final note = e.note == null || e.note!.isEmpty ? null : e.note;
-  return switch (e.status) {
-    AttendanceStatus.presente => note,
-    AttendanceStatus.ritardo =>
-      'Arrivo alle ${e.arrivalTime}${note == null ? '' : ' · $note'}',
-    AttendanceStatus.assente => e.auto ? 'Non ha risposto' : note,
-  };
-}
+import 'my_answer.dart';
 
 String _capitalized(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
@@ -736,7 +710,6 @@ class _DayView extends ConsumerWidget {
     final event = this.event;
     // Oggi e scadenza in ora italiana, come sul server.
     final today = italianDay(now);
-    final open = answersOpen(day, now);
     final ofDay = {
       for (final e in entries.where((e) => e.date == day)) e.playerId: e,
     };
@@ -765,6 +738,7 @@ class _DayView extends ConsumerWidget {
         onSetStatus: isDirettivo && m.id != me?.id && event != null
             ? (s) => answer(
                 playerId: m.id,
+                playerName: m.displayName,
                 day: day,
                 status: s,
                 current: entry,
@@ -794,20 +768,9 @@ class _DayView extends ConsumerWidget {
             event: event,
             team: team,
             day: day,
-            isToday: day == today,
-            past: day.isBefore(today),
-            open: open,
-            isMember: isMember,
+            now: now,
+            myId: isMember ? me.id : null,
             mine: mine,
-            onAnswer: (s) => answerAttendance(
-              context,
-              ref,
-              playerId: me!.id,
-              day: day,
-              status: s,
-              current: mine,
-              event: event,
-            ),
           ),
         // Senza serata l'elenco serve solo se qualcuno aveva già risposto; in pausa mai.
         if (event != null || (pause == null && ofDay.isNotEmpty)) ...[
@@ -921,27 +884,28 @@ class _EveningCard extends StatelessWidget {
     required this.event,
     required this.team,
     required this.day,
-    required this.isToday,
-    required this.past,
-    required this.open,
-    required this.isMember,
+    required this.now,
+    required this.myId,
     required this.mine,
-    required this.onAnswer,
   });
   final ClubEvent event;
   final Team team;
   final DateTime day;
-  final bool isToday;
-  final bool past;
-  final bool open;
-  final bool isMember;
+  final DateTime now;
+
+  /// Chi guarda, se gioca in questa squadra (null = niente risposta da dare).
+  final String? myId;
   final AttendanceEntry? mine;
-  final ValueChanged<AttendanceStatus> onAnswer;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final mine = this.mine;
+    final today = italianDay(now);
+    final isToday = day == today;
+    final past = day.isBefore(today);
+    final open = answersOpen(day, now);
+    final tooFar = open && !canAnswer(day, now);
     final label = isToday
         ? 'Oggi · ${team.label}'
         : '${DateFormat('EEEE d MMMM', 'it').format(day)} · ${team.label}';
@@ -949,14 +913,22 @@ class _EveningCard extends StatelessWidget {
         ? 'La tua risposta: ${describeAttendance(mine)}'
         : past
         ? 'Non hai risposto.'
+        : tooFar
+        ? 'Per questa serata è presto: si risponde per i prossimi '
+              '$answerDaysAhead giorni.'
         : open
         ? 'La tua risposta, entro le $attendanceDeadlineLabel'
         : 'Non hai risposto entro le $attendanceDeadlineLabel: risulti assente.';
     final note = past
         ? 'Le serate passate non si modificano.'
+        : tooFar
+        ? null
         : open
-        ? 'Per il ritardo ti chiediamo il motivo. Dopo le '
-              '$attendanceDeadlineLabel corregge solo il Direttivo.'
+        ? 'Puoi cambiarla fino alle $attendanceDeadlineLabel. Per il ritardo '
+              'ti chiediamo il motivo.'
+        : lateChangeOpen(day, now) && (mine?.isPresent ?? false)
+        ? 'Risposte chiuse alle $attendanceDeadlineLabel. Se è cambiato '
+              'qualcosa avvisa da qui: il Direttivo lo sa subito.'
         : 'Risposte chiuse alle $attendanceDeadlineLabel. Per un errore, '
               'avvisa il Direttivo.';
     return AppCard(
@@ -982,245 +954,29 @@ class _EveningCard extends StatelessWidget {
               event.title,
               style: TextStyle(color: p.textSecondary, fontSize: 15),
             ),
-          if (isMember) ...[
+          if (myId case final me?) ...[
             const SizedBox(height: 2),
             Text(
               status,
               style: TextStyle(color: p.textSecondary, fontSize: 15),
             ),
             const SizedBox(height: 12),
-            AttendanceButtons(
-              selected: mine?.status,
-              inline: true,
-              onAnswer: open ? onAnswer : null,
+            MyAnswer(
+              playerId: me,
+              day: day,
+              now: now,
+              event: event,
+              mine: mine,
             ),
-            const SizedBox(height: 12),
-            Text(note, style: TextStyle(color: p.textMuted, fontSize: 14)),
+            if (note != null) ...[
+              const SizedBox(height: 12),
+              Text(note, style: TextStyle(color: p.textMuted, fontSize: 14)),
+            ],
           ],
         ],
       ),
     );
   }
-}
-
-/// Risposta (propria, o di un giocatore per mano del Direttivo): chiede orario e nota
-/// quando servono, poi salva.
-Future<void> answerAttendance(
-  BuildContext context,
-  WidgetRef ref, {
-  required String playerId,
-  required DateTime day,
-  required AttendanceStatus status,
-  AttendanceEntry? current,
-  ClubEvent? event,
-}) => AttendanceAnswer(context, ref)(
-  playerId: playerId,
-  day: day,
-  status: status,
-  current: current,
-  event: event,
-);
-
-/// Salva le risposte. Repository, avvisi e navigatore si prendono subito, quando nasce:
-/// mentre i dialoghi sono aperti la riga che li ha aperti può sparire (alle 18:30
-/// l'assenza automatica la sposta in un altro elenco) senza che la risposta si perda.
-class AttendanceAnswer {
-  AttendanceAnswer(BuildContext context, WidgetRef ref)
-    : _repository = ref.read(attendanceRepositoryProvider),
-      _myId = ref.read(currentUserIdProvider),
-      _entries = ref.read(attendanceProvider).value ?? const [],
-      _today = italianDay(ref.read(clockProvider)()),
-      _messenger = ScaffoldMessenger.of(context),
-      _navigator = Navigator.of(context, rootNavigator: true);
-
-  final AttendanceRepository _repository;
-  final String? _myId;
-
-  /// Le risposte di prima e oggi: servono per le serate di fila.
-  final List<AttendanceEntry> _entries;
-  final DateTime _today;
-  final ScaffoldMessengerState _messenger;
-  final NavigatorState _navigator;
-
-  Future<void> call({
-    required String playerId,
-    required DateTime day,
-    required AttendanceStatus status,
-    AttendanceEntry? current,
-    ClubEvent? event,
-  }) async {
-    final input = await editAttendance(
-      _navigator.context,
-      status: status,
-      initialTime: current?.arrivalTime,
-      initialNote: current?.note,
-      eventStart: event?.startsAt,
-    );
-    if (input == null) return;
-    final entry = AttendanceEntry(
-      playerId: playerId,
-      date: day,
-      status: status,
-      arrivalTime: input.time,
-      note: input.note,
-    );
-    try {
-      await _repository.save(entry);
-      Haptics.confirm();
-      // La propria risposta si festeggia; quella data per un altro no.
-      if (playerId == _myId && _navigator.mounted) {
-        showAnswerStamp(
-          _navigator.overlay!,
-          status: status,
-          arrivalTime: input.time,
-          // Solo per stasera: rispondere per un altro giorno non allunga la serie di oggi.
-          streak: day != _today
-              ? 0
-              : attendanceStreak(playerId, [
-                  ..._entries.where(
-                    (e) => e.playerId == playerId && e.date != day,
-                  ),
-                  entry,
-                ], _today),
-        );
-      }
-    } catch (e) {
-      _messenger.showSnackBar(
-        SnackBar(content: Text(answerErrorText(e, mine: playerId == _myId))),
-      );
-    }
-  }
-}
-
-/// Testo per una risposta non salvata. Chi risponde per sé dopo le 18:30 italiane viene
-/// fermato dalle regole del database (42501): glielo si dice in chiaro.
-String answerErrorText(Object e, {required bool mine}) =>
-    mine && e is PostgrestException && e.code == '42501'
-    ? 'Le risposte per stasera si sono chiuse alle $attendanceDeadlineLabel '
-          '(ora italiana).'
-    : friendlyError(e, action: 'Risposta non salvata');
-
-class AttendanceInput {
-  const AttendanceInput(this.time, this.note);
-  final String time;
-  final String? note;
-}
-
-/// Chiede l'orario di arrivo e la nota (obbligatoria) per il ritardo,
-/// una nota facoltativa per l'assenza; niente per la presenza.
-Future<AttendanceInput?> editAttendance(
-  BuildContext context, {
-  required AttendanceStatus status,
-  String? initialTime,
-  String? initialNote,
-  DateTime? eventStart,
-}) async {
-  final start = eventStart == null
-      ? AppConfig.defaultArrivalTime
-      : DateFormat('HH:mm').format(eventStart);
-  if (status == AttendanceStatus.presente) {
-    return AttendanceInput(start, null);
-  }
-  var time = start;
-  if (status == AttendanceStatus.ritardo) {
-    final base = initialTime == null || initialTime == start
-        ? (eventStart ?? DateTime(2000, 1, 1, 21, 30)).add(
-            const Duration(minutes: 30),
-          )
-        : DateTime(
-            2000,
-            1,
-            1,
-            int.parse(initialTime.split(':')[0]),
-            int.parse(initialTime.split(':')[1]),
-          );
-    final picked = await showTimePicker(
-      context: context,
-      helpText: 'A che ora arrivi?',
-      initialTime: TimeOfDay(hour: base.hour, minute: base.minute),
-      builder: (c, child) => MediaQuery(
-        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (picked == null) return null;
-    time =
-        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-  }
-  if (!context.mounted) return null;
-  final note = await showDialog<String>(
-    context: context,
-    builder: (_) => _NoteDialog(
-      title: status == AttendanceStatus.ritardo
-          ? 'Arrivo alle $time'
-          : 'Segna assenza',
-      initial: initialNote,
-      required: status == AttendanceStatus.ritardo,
-    ),
-  );
-  if (note == null) return null;
-  return AttendanceInput(time, note.isEmpty ? null : note);
-}
-
-/// Dialogo per la nota; restituisce il testo (anche vuoto, se facoltativa) o null se annullato.
-class _NoteDialog extends StatefulWidget {
-  const _NoteDialog({
-    required this.title,
-    required this.required,
-    this.initial,
-  });
-  final String title;
-  final bool required;
-  final String? initial;
-
-  @override
-  State<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends State<_NoteDialog> {
-  late final _note = TextEditingController(text: widget.initial);
-  String? _error;
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  void _confirm() {
-    final text = _note.text.trim();
-    if (widget.required && text.isEmpty) {
-      setState(() => _error = 'Scrivi il motivo del ritardo.');
-      return;
-    }
-    Navigator.pop(context, text);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
-      controller: _note,
-      autofocus: true,
-      maxLength: 200,
-      textCapitalization: TextCapitalization.sentences,
-      decoration: InputDecoration(
-        labelText: widget.required
-            ? 'Motivo (obbligatorio)'
-            : 'Nota (facoltativa)',
-        hintText: widget.required ? 'es. Esco tardi da lavoro' : 'Motivo…',
-        errorText: _error,
-      ),
-      onSubmitted: (_) => _confirm(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annulla'),
-      ),
-      FilledButton(onPressed: _confirm, child: const Text('Conferma')),
-    ],
-  );
 }
 
 // ------------------------------------------------------------------ statistiche
@@ -1467,7 +1223,6 @@ class _HistorySheet extends StatelessWidget {
             const SizedBox(height: 10),
             AttendanceButtons(
               selected: null,
-              inline: true,
               onAnswer: (s) async {
                 await onSetStatus!(s);
                 if (context.mounted) Navigator.of(context).pop();

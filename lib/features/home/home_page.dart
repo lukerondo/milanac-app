@@ -23,9 +23,8 @@ import '../news/news_page.dart';
 import '../news/news_repository.dart';
 import '../presenze/attendance.dart';
 import '../presenze/attendance_repository.dart';
-import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
-import '../presenze/presenze_page.dart';
+import '../presenze/my_answer.dart';
 import '../risultati/match.dart';
 import '../risultati/match_detail_page.dart';
 import '../risultati/matches_repository.dart';
@@ -166,7 +165,7 @@ class TonightCard extends ConsumerWidget {
                       members: members,
                       tonight: tonight,
                       today: today,
-                      open: answersOpen(today, now),
+                      now: now,
                       event: event,
                     ),
                     if (matchDay)
@@ -275,28 +274,29 @@ class _NoEvening extends StatelessWidget {
 }
 
 /// La propria risposta per stasera e i conteggi della squadra.
-class _Tonight extends ConsumerWidget {
+class _Tonight extends StatelessWidget {
   const _Tonight({
     required this.me,
     required this.members,
     required this.tonight,
     required this.today,
-    required this.open,
+    required this.now,
     required this.event,
   });
   final Profile? me;
   final List<Member> members;
   final Map<String, AttendanceEntry> tonight;
   final DateTime today;
-  final bool open;
+  final DateTime now;
   final ClubEvent event;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final p = context.pal;
     final me = this.me;
     final mine = me == null ? null : tonight[me.id];
     final isMember = me != null && members.any((m) => m.id == me.id);
+    final open = answersOpen(today, now);
     final counts = DayCounts(members.map((m) => m.id), tonight);
 
     final status = !isMember
@@ -320,19 +320,12 @@ class _Tonight extends ConsumerWidget {
           Text(status, style: TextStyle(color: p.textSecondary, fontSize: 15)),
         if (isMember) ...[
           const SizedBox(height: 14),
-          AttendanceButtons(
-            selected: mine?.status,
-            onAnswer: open
-                ? (s) => answerAttendance(
-                    context,
-                    ref,
-                    playerId: me.id,
-                    day: today,
-                    status: s,
-                    current: mine,
-                    event: event,
-                  )
-                : null,
+          MyAnswer(
+            playerId: me.id,
+            day: today,
+            now: now,
+            event: event,
+            mine: mine,
           ),
         ],
         const SizedBox(height: 14),

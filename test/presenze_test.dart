@@ -8,10 +8,10 @@ import 'package:milanac/core/italian_time.dart';
 import 'package:milanac/core/router.dart';
 import 'package:milanac/features/calendario/club_event.dart';
 import 'package:milanac/features/calendario/events_repository.dart';
+import 'package:milanac/features/presenze/answer.dart';
 import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/presenze/attendance_repository.dart';
 import 'package:milanac/features/presenze/attendance_ui.dart';
-import 'package:milanac/features/presenze/presenze_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'helpers.dart';
@@ -145,26 +145,27 @@ void main() {
   ) async {
     await openPresenze(tester, weekdayInItalyAt(17));
 
-    await scrollTo(tester, find.widgetWithText(OutlinedButton, 'Ritardo'));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Ritardo').first);
+    await scrollTo(tester, find.widgetWithText(OutlinedButton, 'In ritardo'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'In ritardo').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK')); // orario proposto: 22:00
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Conferma'));
+    await tester.tap(find.text('Conferma')); // orario proposto: 22:00
     await tester.pumpAndSettle();
     expect(find.text('Scrivi il motivo del ritardo.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Lavoro');
+    await tester.enterText(find.byType(TextField), 'Esco tardi');
     await tester.tap(find.text('Conferma'));
     await tester.pumpAndSettle();
     expect(
-      find.text('La tua risposta: In ritardo, arrivo alle 22:00 · Lavoro'),
+      find.text('La tua risposta: In ritardo, arrivo alle 22:00 · Esco tardi'),
       findsOneWidget,
     );
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Assente').first);
     await tester.pumpAndSettle();
+    expect(find.text('La tua risposta: Assente'), findsOneWidget);
+    await tester.tap(find.text('Aggiungi il motivo'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Febbre');
-    await tester.tap(find.text('Conferma'));
+    await tester.tap(find.text('Salva il motivo'));
     await tester.pumpAndSettle();
     expect(find.text('La tua risposta: Assente · Febbre'), findsOneWidget);
 
@@ -325,8 +326,6 @@ void main() {
 
     await scrollTo(tester, find.widgetWithText(OutlinedButton, 'Assente'));
     await tester.tap(find.widgetWithText(OutlinedButton, 'Assente').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Conferma'));
     await tester.pumpAndSettle();
     expect(find.text('La tua risposta: Assente'), findsOneWidget);
 

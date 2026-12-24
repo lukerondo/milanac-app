@@ -81,9 +81,9 @@ grant execute on function public.late_change(text, time) to authenticated;
 
 -- ---------------------------------------------------------------- 3) sollecitare chi manca
 -- Il promemoria delle 18:00, quando lo decide il Direttivo: a chi stasera ha la serata e non ha
--- ancora risposto, al massimo uno ogni quarto d'ora per tutto il Direttivo. Torna anche a quanti
--- arriva davvero una notifica, così l'app può dire la verità.
-create or replace function public.remind_attendance() returns jsonb
+-- ancora risposto, al massimo uno ogni quarto d'ora per tutto il Direttivo. Torna a quanti arriva
+-- davvero una notifica, così l'app dice la verità; null se hanno già risposto tutti.
+create or replace function public.remind_attendance() returns int
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   t timestamp := app_now() at time zone 'Europe/Rome';
@@ -101,22 +101,21 @@ begin
   where p.active and p.club_role <> 'pending'
     and club_evening(oggi, p.teams)
     and not exists (select 1 from attendance a where a.player_id = p.id and a.date = oggi);
-  if cardinality(chi) > 0 then
-    insert into daily_jobs (day, job, done_at) values (oggi, 'sollecito', app_now())
-    on conflict (day, job) do update set done_at = excluded.done_at
-      where daily_jobs.done_at <= app_now() - interval '15 minutes';
-    if not found then
-      raise exception 'Il Direttivo ha già sollecitato da poco: aspetta un quarto d''ora';
-    end if;
-    perform notify_push(jsonb_build_object(
-      'kind', 'attendance_reminder', 'day', oggi, 'users', to_jsonb(chi)));
+  if cardinality(chi) = 0 then
+    return null;
   end if;
-  return jsonb_build_object(
-    'missing', cardinality(chi),
-    'reachable', (select count(*) from profiles p
-                  where p.id = any(chi) and p.notify_prefs->>'presenze' is distinct from 'false'
-                    and (exists (select 1 from device_tokens d where d.user_id = p.id)
-                         or exists (select 1 from web_push_subscriptions w where w.user_id = p.id))));
+  insert into daily_jobs (day, job, done_at) values (oggi, 'sollecito', app_now())
+  on conflict (day, job) do update set done_at = excluded.done_at
+    where daily_jobs.done_at <= app_now() - interval '15 minutes';
+  if not found then
+    raise exception 'Il Direttivo ha già sollecitato da poco: aspetta un quarto d''ora';
+  end if;
+  perform notify_push(jsonb_build_object(
+    'kind', 'attendance_reminder', 'day', oggi, 'users', to_jsonb(chi)));
+  return (select count(*) from profiles p
+          where p.id = any(chi) and p.notify_prefs->>'presenze' is distinct from 'false'
+            and (exists (select 1 from device_tokens d where d.user_id = p.id)
+                 or exists (select 1 from web_push_subscriptions w where w.user_id = p.id)));
 end $$;
 revoke all on function public.remind_attendance() from public, anon;
 grant execute on function public.remind_attendance() to authenticated;
