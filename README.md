@@ -139,6 +139,14 @@ e link nella tabella `news` e cancella quelle più vecchie di 60 giorni.
 - Prova manuale: Actions → *Notizie* → *Run workflow* (spunta "Prova senza salvare" per un test).
 - Aggiungere/togliere fonti: modifica `sources.json` (RSS o Atom; le fonti che non rispondono vengono saltate).
 
+## Copia dei dati
+
+Il workflow **Copia dei dati** (`.github/workflows/backup.yml`) salva ogni domenica tutte le tabelle
+in un file cifrato; il workflow **Ripristino** riporta il database a una di quelle copie.
+
+- Serve il secret **`BACKUP_PASSWORD`**, da conservare anche fuori da GitHub: finché manca non si
+  copia niente (vedi `docs/SETUP_SUPABASE.md`, § 9b).
+
 ## App per Mac
 
 Versione di prova per Mac (macOS 12 o successivo), ricompilata a ogni modifica di `main`:

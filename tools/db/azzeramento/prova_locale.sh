@@ -38,6 +38,9 @@ run -f tools/db/test/checks.sql >/dev/null
 
 echo "→ parti di Supabase in più e una riga in ogni tabella"
 run >/dev/null <<'SQL'
+-- Iscrizioni aperte: qui si provano gli account, non la password del club (0037).
+insert into public.app_config (key, value) values ('signup_mode', 'aperte'), ('signup_approval', 'off')
+on conflict (key) do update set value = excluded.value;
 -- Tabelle di Supabase Auth che gli stub non hanno (ridotte, con le stesse cascate).
 create table auth.identities (id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users on delete cascade, provider text not null);
@@ -85,6 +88,8 @@ insert into public.match_media (match_id, type, storage_path, uploaded_by)
 values ('00000000-0000-0000-0000-00000000b0b0', 'photo', '00000000-0000-0000-0000-00000000b0b0/foto.jpg',
         '00000000-0000-0000-0000-00000000000d');
 insert into public.direttivo_password_attempts (user_id) values ('00000000-0000-0000-0000-00000000000b');
+insert into public.cutout_failures (avatar_path) values ('00000000-0000-0000-0000-0000000000b0/foto_1.jpg');
+insert into public.club_breaks (starts_on, ends_on, reason) values (current_date + 10, current_date + 20, 'Pausa di prova');
 insert into public.shared_links (category, title, url, status, created_by) values
   ('video', 'Proposta di un membro', 'https://example.com/proposta', 'proposto', '00000000-0000-0000-0000-0000000000a1'),
   ('video', 'Video pubblicato', 'https://example.com/video', 'pubblicato', '00000000-0000-0000-0000-0000000000a1'),
@@ -112,16 +117,6 @@ insert into auth.mfa_factors (user_id) values ('00000000-0000-0000-0000-00000000
 insert into auth.one_time_tokens (user_id, token_hash) values ('00000000-0000-0000-0000-0000000000a1', 'x');
 insert into auth.flow_state (user_id, auth_code) values ('00000000-0000-0000-0000-0000000000a1', 'codice');
 insert into auth.audit_log_entries (payload) values ('{"action": "login", "actor_username": "g@example.com"}');
-
-do $$
-declare t text; n bigint;
-begin
-  for t in select format('%I.%I', schemaname, tablename) from pg_tables
-           where schemaname in ('public', 'auth') loop
-    execute format('select count(*) from %s', t) into n;
-    if n = 0 then raise exception 'Tabella vuota prima della prova: %', t; end if;
-  end loop;
-end $$;
 
 -- Fotografie del database: righe e impronta di ogni tabella (senza le colonne che puntano
 -- agli account, che l'azzeramento svuota con "set null") e valori delle sequenze.
@@ -159,18 +154,21 @@ create function prova.diverse(a text, b text) returns setof text language sql as
   order by 1
 $$;
 
--- Categoria di ogni tabella di public (la prova si ferma se ne compare una nuova).
+-- Categoria di ogni tabella di public (la prova si ferma se ne compare una nuova o se è vuota).
 create table prova.categorie (tabella text primary key, categoria text not null);
 insert into prova.categorie values
   ('public.profiles', 'ACCOUNT'), ('public.profile_private', 'ACCOUNT'),
   ('public.device_tokens', 'ACCOUNT'), ('public.channel_reads', 'ACCOUNT'),
   ('public.channel_mutes', 'ACCOUNT'), ('public.direttivo_password_attempts', 'ACCOUNT'),
+  ('public.signup_password_attempts', 'ACCOUNT'), ('public.signup_approvals', 'ACCOUNT'),
+  ('public.cutout_failures', 'ACCOUNT'),
   ('public.messages', 'MEMBER_CONTENT'), ('public.poll_votes', 'MEMBER_CONTENT'),
   ('public.attendance', 'MEMBER_CONTENT'), ('public.special_cards', 'MEMBER_CONTENT'),
   ('public.formations', 'MEMBER_CONTENT'), ('public.formation_slots', 'MEMBER_CONTENT'),
   ('public.voice_rooms', 'MEMBER_CONTENT'), ('public.voice_sessions', 'MEMBER_CONTENT'),
   ('public.event_reminders', 'MEMBER_CONTENT'), ('public.storage_cleanup', 'MEMBER_CONTENT'),
   ('public.matches', 'DECIDE'), ('public.match_media', 'DECIDE'), ('public.events', 'DECIDE'),
+  ('public.club_breaks', 'DECIDE'),
   ('public.tournaments', 'DECIDE'), ('public.tournament_standings', 'DECIDE'),
   ('public.news', 'DECIDE'), ('public.tactics', 'DECIDE'), ('public.shared_links', 'DECIDE'),
   ('public.pages', 'CLUB_CONTENT'), ('public.club_links', 'CLUB_CONTENT'),
@@ -178,8 +176,24 @@ insert into prova.categorie values
   ('public.rules_articles', 'CLUB_CONTENT'), ('public.rules_versions', 'CLUB_CONTENT'),
   ('public.channels', 'SETTINGS'), ('public.app_config', 'SETTINGS'), ('public.daily_jobs', 'SETTINGS');
 do $$
-declare t text;
+declare t text; n bigint;
 begin
+  for t in select tabella from prova.categorie
+           union select format('auth.%I', tablename) from pg_tables where schemaname = 'auth' loop
+    execute format('select count(*) from %s', t) into n;
+    if n = 0 then raise exception 'Tabella vuota prima della prova: %', t; end if;
+  end loop;
+  -- Le tabelle in cui ogni riga è di una persona si svuotano con gli account (come in azzera.sql):
+  -- non serve elencarle, nemmeno quelle delle prossime migrazioni.
+  insert into prova.categorie
+    select format('%I.%I', n.nspname, t.relname), 'ACCOUNT'
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    where n.nspname = 'public' and c.contype = 'f' and c.confdeltype = 'c' and a.attnotnull
+      and c.confrelid in ('public.profiles'::regclass, 'auth.users'::regclass)
+  on conflict do nothing;
   for t in select format('public.%I', tablename) from pg_tables where schemaname = 'public'
            except select tabella from prova.categorie loop
     raise exception 'Tabella di public senza categoria nella prova: %', t;
@@ -196,7 +210,7 @@ print(' '.join(b.nome for b in blocchi.leggi(blocchi.FILE_SQL.read_text(encoding
 presente() { [[ " ${DECIDERE[*]} " == *" $1 "* ]]; }
 declare -A TABELLE=(
   [partite]="public.matches public.match_media"
-  [calendario]="public.events"
+  [calendario]="public.events public.club_breaks"
   [tornei]="public.tournaments public.tournament_standings"
   [notizie]="public.news"
   [link_condivisi]=""

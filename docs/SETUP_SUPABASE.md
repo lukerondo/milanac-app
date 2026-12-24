@@ -151,8 +151,9 @@ numero e scrivi `RIPRISTINA`. Prima si salva com'è adesso, poi i dati tornano q
 quello che è stato scritto dopo si perde e chi si era iscritto dopo deve rifarlo. Chi nel frattempo
 aveva eliminato l'account ritorna: va eliminato di nuovo. Le foto e i vocali già cancellati no.
 
-Se un'esecuzione fallisce GitHub manda un'email. Copia, svuotamento e ripristino si provano a ogni
-modifica (`tools/db/test/copia_test.py`, lanciato da `tools/db/test/run.sh`).
+Ogni tanto apri **Actions** e guarda che l'ultima copia sia verde (se fallisce, di solito GitHub
+manda anche un'email). Copia, svuotamento e ripristino si provano a ogni modifica
+(`tools/db/test/copia_test.py`, lanciato da `tools/db/test/run.sh`).
 
 ## 10. Notizie automatiche (GitHub Actions)
 1. Su GitHub apri il repository **milanac-app** → **Settings → Secrets and variables → Actions**

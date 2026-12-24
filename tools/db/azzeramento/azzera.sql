@@ -62,7 +62,8 @@ end $$;
 
 -- ==== BLOCCO account · obbligatorio · file: avatars, chat
 -- Account e dati personali: profili, dati anagrafici, token dei telefoni, canali letti e
--- silenziati, tentativi con la password del Direttivo, accessi di Supabase Auth.
+-- silenziati, tentativi con le password del club, via libera per iscriversi, foto che non si
+-- riescono a ritagliare, accessi di Supabase Auth.
 -- Contenuti dei membri: tutta la chat (anche messaggi di sistema, sondaggi e voti, replay),
 -- presenze, carte speciali (e quindi i traguardi), formazioni, stanze vocali con i minuti
 -- (il conto del mese riparte da zero), promemoria inviati, video proposti e mai pubblicati.
@@ -73,7 +74,20 @@ insert into _azz_svuotate values
   ('public.messages', true), ('public.poll_votes', true), ('public.attendance', true),
   ('public.special_cards', true), ('public.formations', true), ('public.formation_slots', true),
   ('public.voice_rooms', true), ('public.voice_sessions', true), ('public.event_reminders', true),
+  ('public.signup_password_attempts', true), ('public.signup_approvals', true),
+  ('public.cutout_failures', true),
   ('public.shared_links', false), ('public.storage_cleanup', false)
+on conflict do nothing;
+-- Le altre tabelle in cui ogni riga è di una persona si svuotano da sole con gli account: anche
+-- quelle che aggiungeranno le prossime migrazioni.
+insert into _azz_svuotate
+  select format('%I.%I', n.nspname, t.relname), true
+  from pg_constraint c
+  join pg_class t on t.oid = c.conrelid
+  join pg_namespace n on n.oid = t.relnamespace
+  join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+  where n.nspname = 'public' and c.contype = 'f' and c.confdeltype = 'c' and a.attnotnull
+    and c.confrelid in ('public.profiles'::regclass, 'auth.users'::regclass)
 on conflict do nothing;
 
 -- Prima i contenuti, dai figli ai genitori.
@@ -95,7 +109,9 @@ delete from public.storage_cleanup where bucket in ('avatars', 'chat');
 -- Poi gli account.
 delete from public.device_tokens;
 delete from public.profile_private;
-truncate public.direttivo_password_attempts restart identity;
+delete from public.signup_approvals;
+delete from public.cutout_failures;
+truncate public.direttivo_password_attempts, public.signup_password_attempts restart identity;
 
 -- Nelle versioni di Supabase in cui il proprietario di un file dello Storage è legato
 -- all'account (chiave esterna verso auth.users) il proprietario si svuota prima: i file non
@@ -149,10 +165,12 @@ delete from public.matches;
 -- ==== FINE partite
 
 -- ==== BLOCCO calendario · da decidere
--- Calendario: tutti gli eventi (partite in programma, allenamenti, riunioni), anche futuri.
--- Le partite già giocate restano, senza il legame con l'evento.
-insert into _azz_svuotate values ('public.events', true) on conflict do nothing;
+-- Calendario: tutti gli eventi (partite in programma, allenamenti, riunioni), anche futuri, e le
+-- pause del club. Le partite già giocate restano, senza il legame con l'evento.
+insert into _azz_svuotate values ('public.events', true), ('public.club_breaks', true)
+on conflict do nothing;
 delete from public.events;
+delete from public.club_breaks;
 -- ==== FINE calendario
 
 -- ==== BLOCCO tornei · da decidere · file: tournaments
