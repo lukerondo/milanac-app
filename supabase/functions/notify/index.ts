@@ -5,7 +5,8 @@
 // Eventi gestiti:
 //   { kind: "formation", id }               → ai membri della squadra: titolare (con ruolo e le palle
 //                                             inattive che batte, se c'è posto) o panchina
-//   { kind: "chat_message", id }            → ai membri del canale, escluso l'autore e chi l'ha silenziato
+//   { kind: "chat_message", id }            → ai membri del canale, escluso l'autore, chi l'ha silenziato
+//                                             e chi ha bloccato l'autore
 //                                             (un replay della lavagna: "Nuovo schema con audio";
 //                                             nella Sala Direttivo anche l'avviso di un nuovo ingresso)
 //   { kind: "match_result", id }            → ai giocatori della squadra: risultato e marcatori
@@ -449,6 +450,12 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
   const { data: mutes } = await db
     .from("channel_mutes").select("user_id").eq("channel_id", msg.channel_id);
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
+  // Chi ha bloccato l'autore non riceve i suoi messaggi; gli avvisi ufficiali sì.
+  if (msg.kind === "user" && msg.meta?.type !== "announcement" && msg.author_id) {
+    const { data: blocks } = await db
+      .from("member_blocks").select("blocker_id").eq("blocked_id", msg.author_id);
+    for (const b of blocks ?? []) muted.add(b.blocker_id);
+  }
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
   const auto = msg.kind === "system" ? SYSTEM_PUSHES[msg.meta?.type] : undefined;
