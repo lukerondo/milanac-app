@@ -41,6 +41,9 @@ abstract class RosaRepository {
   /// Elimina definitivamente l'account di un altro membro (solo Direttivo).
   Future<void> deleteAccount(String id);
 
+  /// Accetta nel club chi ha chiesto di entrare (solo Direttivo, migrazione 0044).
+  Future<void> approve(String id);
+
   /// Toglie la foto del profilo di un membro (moderazione del Direttivo).
   Future<void> removePhoto(Member member);
 }
@@ -246,6 +249,18 @@ class _SupabaseRosaRepository implements RosaRepository {
     }
   }
 
+  @override
+  Future<void> approve(String id) async {
+    try {
+      await _ref
+          .read(supabaseProvider)
+          .rpc('approve_member', params: {'p_member': id});
+    } catch (e) {
+      if (isMissingFunction(e)) throw const AppError(serverNotUpdated);
+      rethrow;
+    }
+  }
+
   /// Prima il riferimento nel profilo, poi il file: se lo Storage non lo permette
   /// ancora (migrazione 0026 non applicata) il file resta, ma non si vede più.
   @override
@@ -276,7 +291,10 @@ class _SupabaseRosaRepository implements RosaRepository {
 
 /// Dati di esempio in memoria per la modalità demo e i test.
 class DemoRosaRepository implements RosaRepository {
-  DemoRosaRepository({this._viewer}) {
+  /// [extraMembers]: membri in più oltre alla rosa della demo (nei test, per esempio
+  /// chi ha chiesto di entrare).
+  DemoRosaRepository({this._viewer, List<Member> extraMembers = const []}) {
+    _members.addAll(extraMembers);
     _changes = StreamController<void>.broadcast(
       onListen: () => _changes.add(null),
     );
@@ -453,6 +471,27 @@ class DemoRosaRepository implements RosaRepository {
       );
     }
     _members.removeWhere((m) => m.id == id);
+    _emit();
+  }
+
+  /// Come `approve_member`: solo il Direttivo, solo chi ha chiesto di entrare.
+  @override
+  Future<void> approve(String id) async {
+    final me = _viewer?.call();
+    if (me != null && !me.isDirettivo) {
+      throw const AppError('Solo il Direttivo può accettare un nuovo membro');
+    }
+    final i = _members.indexWhere((m) => m.id == id);
+    if (i < 0) throw const AppError('Membro non trovato');
+    final m = _members[i];
+    if (m.role != ClubRole.pending) return;
+    if (!m.entryRequested) {
+      throw const AppError(
+        'Non ha ancora chiesto di entrare: deve finire la registrazione e '
+        'accettare il regolamento',
+      );
+    }
+    _members[i] = m.copyWith(role: m.requestedRole);
     _emit();
   }
 

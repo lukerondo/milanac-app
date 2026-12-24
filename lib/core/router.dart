@@ -276,6 +276,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/direttivo/stasera',
                 builder: (_, _) => const TonightAttendancePage(),
               ),
+              // Rosa e squadre, con le richieste d'ingresso (dalle notifiche).
+              GoRoute(
+                path: '/direttivo/rosa',
+                builder: (_, _) => const RosaManagementPage(),
+              ),
             ],
           ),
         ],
@@ -353,6 +358,12 @@ String? gateRedirect({
   //    va avanti con quello che si sa: la sua pagina gestisce errori e nuovi tentativi.
   if (rules.isLoading && !rules.hasError) return null;
   final latest = rules.value;
+  // 3b) Regolamento accettato e richiesta fatta: si aspetta che il Direttivo accetti
+  //     (pagina d'attesa, che si sblocca da sola). Con una versione nuova si rilegge prima.
+  if (p.awaitingApproval &&
+      (latest == null || p.rulesAcceptedVersion == latest)) {
+    return goTo('/attesa');
+  }
   if ((latest != null && p.rulesAcceptedVersion != latest) || !p.isApproved) {
     return goTo('/regolamento/accetta');
   }

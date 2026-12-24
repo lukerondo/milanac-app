@@ -40,6 +40,7 @@ class Member {
     this.direttivoRoles = const [],
     this.futStats = FutStats.empty,
     this.registrationCompleted = true,
+    this.entryRequested = false,
   });
 
   final String id;
@@ -96,6 +97,9 @@ class Member {
   final String? motto;
   final List<DirettivoRole> direttivoRoles;
   final bool registrationCompleted;
+
+  /// Ha accettato il regolamento e chiesto di entrare: aspetta il Direttivo (0044).
+  final bool entryRequested;
 
   int? get age {
     final b = birthDate;
@@ -197,6 +201,7 @@ class Member {
     motto: motto ?? this.motto,
     direttivoRoles: direttivoRoles ?? this.direttivoRoles,
     registrationCompleted: registrationCompleted,
+    entryRequested: entryRequested,
   );
 
   /// Lo stesso membro senza dati anagrafici: come lo riceve chi non è del Direttivo.
@@ -244,6 +249,8 @@ class Member {
     motto: m['motto'] as String?,
     direttivoRoles: DirettivoRole.parseList(m['direttivo_roles']),
     registrationCompleted: m['registration_completed_at'] != null,
+    // Prima della migrazione 0044 la colonna non c'è: nessuna richiesta.
+    entryRequested: m['entry_requested_at'] != null,
   );
 
   /// Copia con i dati personali modificati dalle Impostazioni (null = svuota).
@@ -290,6 +297,7 @@ class Member {
     motto: motto ?? this.motto,
     direttivoRoles: direttivoRoles,
     registrationCompleted: registrationCompleted,
+    entryRequested: entryRequested,
   );
 
   /// Campi personali di `profiles`, modificabili dal membro sul proprio profilo (i dati

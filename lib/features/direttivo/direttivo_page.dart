@@ -80,6 +80,13 @@ class DirettivoPage extends ConsumerWidget {
             .where((l) => !l.isPublished)
             .length;
 
+    // Chi ha chiesto di entrare e aspetta il Direttivo.
+    final requests = (all ?? const <Member>[])
+        .where(
+          (m) => m.active && m.role == ClubRole.pending && m.entryRequested,
+        )
+        .length;
+
     final voiceMinutes = ref.watch(voiceMinutesProvider).value ?? 0;
     final rules = ref.watch(latestRulesProvider);
     final noRules = rules.hasValue && rules.value == null;
@@ -108,6 +115,17 @@ class DirettivoPage extends ConsumerWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
+              if (requests > 0) ...[
+                _TodoRow(
+                  value: requests,
+                  title: requests == 1
+                      ? 'Richiesta d\'ingresso'
+                      : 'Richieste d\'ingresso',
+                  subtitle: 'Accetta o rifiuta i nuovi iscritti',
+                  onTap: () => push(const RosaManagementPage()),
+                ),
+                const Divider(indent: 74),
+              ],
               _TodoRow(
                 value: missing,
                 title: 'Senza risposta stasera',
@@ -551,6 +569,42 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
     await deleteMemberAccount(context, ref, m);
   }
 
+  /// Accetta nel club chi ha chiesto di entrare, dopo una conferma con i suoi dati.
+  Future<void> _approve(Member m) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Accettare ${m.displayName}?'),
+        content: Text(
+          '${joinRequestDetail(m)}\n\nEntra nel club e vede tutta l\'app. '
+          'Se non lo conosci, rifiuta: il suo account viene eliminato.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Accetta'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(rosaRepositoryProvider).approve(m.id);
+      messenger.showSnackBar(
+        SnackBar(content: Text('${m.displayName} è entrato nel club.')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(friendlyError(e, action: 'Non accettato'))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -572,10 +626,17 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
           ..sort((a, b) => a.displayName.compareTo(b.displayName));
     final removed = all.where((m) => !m.active).toList()
       ..sort((a, b) => a.displayName.compareTo(b.displayName));
-    // Registrati ma non ancora entrati nel club (li vede solo il Direttivo).
+    // Registrati ma non ancora entrati nel club (li vede solo il Direttivo): prima chi
+    // ha chiesto di entrare e aspetta una risposta.
     final pending =
         all.where((m) => m.active && m.role == ClubRole.pending).toList()
-          ..sort((a, b) => a.displayName.compareTo(b.displayName));
+          ..sort((a, b) {
+            if (a.entryRequested != b.entryRequested) {
+              return a.entryRequested ? -1 : 1;
+            }
+            return a.displayName.compareTo(b.displayName);
+          });
+    final requests = pending.where((m) => m.entryRequested).length;
     final shown = members.where((m) => m.inTeam(_team)).toList();
     return Column(
       children: [
@@ -611,6 +672,94 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
+              if (pending.isNotEmpty) ...[
+                SectionLabel(
+                  requests > 0
+                      ? (requests == 1
+                            ? 'Richiesta d\'ingresso'
+                            : 'Richieste d\'ingresso · $requests')
+                      : 'In attesa di entrare',
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Chi ha accettato il regolamento aspetta che un membro del '
+                  'Direttivo lo accetti. Se non lo conosci, rifiuta: il suo '
+                  'account viene eliminato.',
+                  style: TextStyle(fontSize: 14, color: p.textMuted),
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  important: requests > 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      for (final (i, m) in pending.indexed) ...[
+                        if (i > 0) const Divider(),
+                        AttendanceMemberRow(
+                          member: m,
+                          detail: !m.registrationCompleted
+                              ? 'Registrazione non completata'
+                              : m.entryRequested
+                              ? joinRequestDetail(m)
+                              : m.fullName != m.displayName
+                              ? '${m.fullName} · deve accettare il regolamento'
+                              : 'Deve accettare il regolamento',
+                          trailing: m.entryRequested
+                              ? null
+                              : IconButton(
+                                  tooltip:
+                                      'Elimina l\'account di ${m.displayName}',
+                                  icon: Icon(
+                                    Icons.delete_forever_rounded,
+                                    color: p.danger,
+                                  ),
+                                  onPressed: () => _deleteAccount(m),
+                                ),
+                        ),
+                        // Chi ha chiesto di entrare: le due risposte sotto il nome,
+                        // larghe e facili da toccare.
+                        if (m.entryRequested)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _deleteAccount(m),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: p.danger,
+                                      minimumSize: const Size(0, 44),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.person_remove_rounded,
+                                      size: 20,
+                                    ),
+                                    label: const Text('Rifiuta'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: () => _approve(m),
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 44),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.how_to_reg_rounded,
+                                      size: 20,
+                                    ),
+                                    label: const Text('Accetta'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
               Text(
                 'Tocca le squadre per spostare un giocatore (anche in entrambe). '
                 'Tocca il nome per ruolo, numero e altri dati.',
@@ -664,43 +813,6 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
                   ),
                 ),
               ],
-              if (pending.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const SectionLabel('In attesa di entrare'),
-                const SizedBox(height: 4),
-                Text(
-                  'Si sono registrati ma non sono ancora entrati nel club. Se non '
-                  'li conosci, elimina il loro account.',
-                  style: TextStyle(fontSize: 14, color: p.textMuted),
-                ),
-                const SizedBox(height: 8),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    children: [
-                      for (final (i, m) in pending.indexed) ...[
-                        if (i > 0) const Divider(),
-                        AttendanceMemberRow(
-                          member: m,
-                          detail: !m.registrationCompleted
-                              ? 'Registrazione non completata'
-                              : m.fullName != m.displayName
-                              ? '${m.fullName} · deve accettare il regolamento'
-                              : 'Deve accettare il regolamento',
-                          trailing: IconButton(
-                            tooltip: 'Elimina l\'account di ${m.displayName}',
-                            icon: Icon(
-                              Icons.delete_forever_rounded,
-                              color: p.danger,
-                            ),
-                            onPressed: () => _deleteAccount(m),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -708,6 +820,15 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
     );
   }
 }
+
+/// Chi chiede di entrare, per il Direttivo: nome vero, squadre e ruolo in campo.
+@visibleForTesting
+String joinRequestDetail(Member m) => [
+  if (m.fullName != m.displayName) m.fullName,
+  m.teams.map((t) => t.label).join(' e '),
+  ?m.fieldPosition,
+  if (m.requestedRole == ClubRole.direttivo) 'chiede il Direttivo',
+].join(' · ');
 
 /// Un giocatore in Rosa e squadre: dati (tocca per modificarli) e le sue squadre.
 class _MemberCard extends StatelessWidget {

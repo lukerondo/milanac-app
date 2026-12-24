@@ -49,6 +49,13 @@ abstract class SignupGateRepository {
 
   /// Imposta o cambia la password di iscrizione (solo Direttivo). Vuota = iscrizioni chiuse.
   Future<void> setPassword(String next);
+
+  /// Se i nuovi giocatori aspettano che il Direttivo li accetti (solo Direttivo);
+  /// null con un database prima della migrazione 0044.
+  Future<bool?> approvalOn();
+
+  /// Accende o spegne l'approvazione dei nuovi iscritti (solo Direttivo).
+  Future<void> setApproval(bool on);
 }
 
 final signupGateRepositoryProvider = Provider<SignupGateRepository>((ref) {
@@ -59,6 +66,11 @@ final signupGateRepositoryProvider = Provider<SignupGateRepository>((ref) {
 /// Stato delle iscrizioni per la schermata di accesso (si rilegge a ogni apertura).
 final signupStatusProvider = FutureProvider.autoDispose<SignupStatus>(
   (ref) => ref.watch(signupGateRepositoryProvider).status(),
+);
+
+/// Approvazione dei nuovi iscritti, per le Impostazioni del Direttivo.
+final signupApprovalProvider = FutureProvider.autoDispose<bool?>(
+  (ref) => ref.watch(signupGateRepositoryProvider).approvalOn(),
 );
 
 /// Se chi si sta registrando deve ancora scrivere la password del club.
@@ -115,6 +127,33 @@ class _SupabaseSignupGateRepository implements SignupGateRepository {
         .read(supabaseProvider)
         .rpc('set_signup_password', params: {'p_new': next});
   }
+
+  @override
+  Future<bool?> approvalOn() async {
+    try {
+      return await _ref.read(supabaseProvider).rpc('signup_approval_status')
+          as bool?;
+    } catch (e) {
+      if (isMissingFunction(e)) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setApproval(bool on) async {
+    try {
+      await _ref
+          .read(supabaseProvider)
+          .rpc('set_signup_approval', params: {'p_on': on});
+    } catch (e) {
+      if (isMissingFunction(e)) {
+        throw const AppError(
+          'Per ora non si può: il server del club non è ancora aggiornato.',
+        );
+      }
+      rethrow;
+    }
+  }
 }
 
 /// In demo (e nei test) le iscrizioni sono aperte; [password] e [closed] si impostano
@@ -153,6 +192,15 @@ class DemoSignupGateRepository implements SignupGateRepository {
 
   @override
   Future<void> setPassword(String next) async => password = next;
+
+  /// Approvazione dei nuovi iscritti della sola demo (accesa, come sul server).
+  bool approval = true;
+
+  @override
+  Future<bool?> approvalOn() async => approval;
+
+  @override
+  Future<void> setApproval(bool on) async => approval = on;
 }
 
 /// Errore sulla password del club (sbagliata, troppi tentativi, iscrizioni chiuse): si

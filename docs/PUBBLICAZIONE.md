@@ -142,8 +142,11 @@ Sicurezza dei dati (risposte):
 
 ⚠️ **Account per i revisori Apple**: l'app è riservata ai membri del club (registrazione in tre passi e
 regolamento da accettare). Crea un account di prova con email e password, completa la registrazione come
-*Giocatore* e accetta il regolamento, poi scrivi email e password nelle **Note per la revisione** di App Store
-Connect (idem nella sezione *Accesso all'app* della Play Console). Finita la revisione, toglilo dalla Rosa.
+*Giocatore* e accetta il regolamento, poi **accettalo dalla Sala Direttivo** (Rosa e squadre → Accetta: i
+nuovi giocatori entrano solo dopo l'approvazione del Direttivo). Scrivi email e password nelle **Note per la
+revisione** di App Store Connect (idem nella sezione *Accesso all'app* della Play Console), con una riga che
+spiega che l'app è riservata ai membri del club e che l'ingresso lo approva il Direttivo. Finita la revisione,
+toglilo dalla Rosa.
 
 ### iPhone con TestFlight (consigliato: niente UDID)
 

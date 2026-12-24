@@ -68,11 +68,19 @@ finché il profilo è `pending`, poi lo cambia soltanto il Direttivo (trigger
 carta. I parametri `p_overall` e `p_play_style` sono facoltativi: le app già installate non li
 mandano e per loro resta tutto com'era (overall 60, nessuno stile).
 
-Il profilo resta `pending` finché non si **accetta il regolamento** (`accept_rules`): da lì il ruolo
-richiesto diventa effettivo. Non serve nessuna approvazione del Direttivo: ogni nuovo ingresso
-compare però nella Sala Direttivo (messaggio con nome, ruolo, squadra e overall dichiarato, che
-arriva anche come notifica) e il Direttivo può togliere dalla Rosa chi non conosce
-(`active = false`).
+Il profilo resta `pending` finché non si **accetta il regolamento** (`accept_rules`) e, per i
+giocatori, finché **il Direttivo non lo accetta** (migrazione `0044`). Accettando il regolamento
+il giocatore chiede di entrare (`entry_requested_at`): nella Sala Direttivo arriva il messaggio
+"Richiesta d'ingresso" (con la notifica, che apre `/direttivo/rosa`), la riga "Richieste
+d'ingresso" tra le cose da fare e, in Rosa e squadre, i pulsanti **Accetta** (`approve_member`,
+con la notifica `member_approved` a chi aspettava) e **Rifiuta** (elimina l'account con
+`delete_member_account`). Intanto lui vede la pagina d'attesa (`/attesa`, `PendingPage`), che si
+sblocca da sola in tempo reale e fa partire il walkout. Entra subito, come prima, chi chiede il
+Direttivo (ha già dato la password del Direttivo) e chiunque quando nel club non c'è nessun
+Direttivo attivo. Il Direttivo spegne e riaccende l'approvazione da Impostazioni → Account
+(`set_signup_approval`; accesa di serie). Ogni nuovo ingresso compare nella Sala Direttivo
+(messaggio con nome, ruolo, squadra, overall dichiarato e chi l'ha accettato) e il Direttivo può
+sempre togliere dalla Rosa chi non conosce (`active = false`).
 
 **Il walkout è l'ultimo passo.** Accettato il regolamento parte l'ingresso (`entranceProvider`,
 in `lib/features/walkout/celebrations.dart`): la Home resta coperta ("Prepariamo la tua carta")
@@ -492,8 +500,9 @@ due partite ufficiali successive; la blu ha sempre la precedenza sulla nero/oro 
 partita; correggere un bonus o un reparto non manda nuovi avvisi. La formazione pubblicata
 prende l'ora del server e il portiere del risultato viene dalla formazione pubblicata.
 `save_standings` e `save_club_links` (solo Direttivo) salvano classifica e contatti in una
-transazione. Nuovo ingresso (`pending` → giocatore/Direttivo) → messaggio nella Sala Direttivo
-(`on_member_joined`). Chat:
+transazione. Richiesta d'ingresso (regolamento accettato da un giocatore) → messaggio nella
+Sala Direttivo (`post_entry_request`); nuovo ingresso (`pending` → giocatore/Direttivo) →
+messaggio nella Sala Direttivo (`on_member_joined`). Chat:
 `messages_before_insert` (risposta nello stesso canale, scadenza a 60 giorni),
 `expire_attachments()` ogni notte alle 3:15 (pg_cron) toglie gli allegati scaduti (foto e
 vocali dopo 60 giorni, replay della lavagna dopo 3), mette i file in `storage_cleanup` e
