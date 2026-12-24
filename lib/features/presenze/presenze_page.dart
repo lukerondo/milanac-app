@@ -50,6 +50,9 @@ class PresenzePage extends ConsumerStatefulWidget {
 class _PresenzePageState extends ConsumerState<PresenzePage> {
   late DateTime _day = _dayToOpen(widget.initialDay);
 
+  /// Quando è stato scelto [_day]: il giorno dopo, una serata passata non resta aperta.
+  late DateTime _chosenOn;
+
   /// Un giorno della settimana (o del mese) mostrata.
   late DateTime _focused = _day;
   Team? _team;
@@ -60,15 +63,16 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
 
   static int _tabOf(String? tab) => tab == 'statistiche' ? 1 : 0;
 
-  /// La pagina aperta senza un giorno chiesto segue oggi: tornando nell'app (per
-  /// esempio dalla notifica delle 18:00, dopo una notte con l'app in memoria) e, con
-  /// l'app aperta, passata la mezzanotte (controllo ogni minuto).
+  /// La pagina torna a oggi (vedi [_stale]) rientrando nell'app, per esempio dalla notifica
+  /// delle 18:00 dopo una notte con l'app in memoria, e con l'app aperta passata la
+  /// mezzanotte (controllo ogni minuto).
   AppLifecycleListener? _lifecycle;
   Timer? _midnight;
 
   @override
   void initState() {
     super.initState();
+    _chosenOn = _today;
     _lifecycle = AppLifecycleListener(onResume: _backToToday);
     _midnight = Timer.periodic(
       const Duration(minutes: 1),
@@ -83,22 +87,28 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     super.dispose();
   }
 
+  DateTime get _today => italianDay(ref.read(clockProvider)());
+
+  /// Il giorno mostrato è passato e nessuno l'ha scelto oggi: è rimasto lì da ieri.
+  bool _stale(DateTime today) =>
+      _day.isBefore(today) && _chosenOn.isBefore(today);
+
+  /// Cambia solo la pagina, non la rotta: chi in quel momento è in un'altra scheda ci resta.
   void _backToToday() {
-    if (!mounted || widget.initialDay != null) return;
-    final today = _dayToOpen(null);
-    if (_day == today) return;
-    setState(() {
-      _day = today;
-      _focused = today;
-    });
+    if (!mounted) return;
+    final today = _today;
+    if (_stale(today)) setState(() => _show(today));
+  }
+
+  void _show(DateTime day) {
+    _day = day;
+    _focused = day;
   }
 
   /// Il giorno chiesto dalla rotta (anche uno qualsiasi, da una notifica) dentro i limiti
   /// del calendario; senza richiesta, oggi in Italia.
-  DateTime _dayToOpen(DateTime? requested) {
-    final today = italianDay(ref.read(clockProvider)());
-    return clampToCalendar(requested ?? today, today);
-  }
+  DateTime _dayToOpen(DateTime? requested) =>
+      clampToCalendar(requested ?? _today, _today);
 
   @override
   void didUpdateWidget(covariant PresenzePage oldWidget) {
@@ -110,8 +120,8 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     }
     if (widget.initialDay != oldWidget.initialDay) {
       setState(() {
-        _day = _dayToOpen(widget.initialDay);
-        _focused = _day;
+        _show(_dayToOpen(widget.initialDay));
+        _chosenOn = _today;
       });
     }
   }
@@ -119,24 +129,29 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
   /// Scheda e giorno scelti qui stanno nella rotta, come in Partite: così una notifica
   /// o un collegamento che riporta a `/presenze` cambia sempre la rotta e la pagina lo
   /// segue (con la scelta tenuta solo nella pagina, una rotta uguale non la toccava).
-  void _goTo({int? tab, DateTime? day}) {
-    final t = tab ?? _tab;
-    // Cambiando solo scheda, una pagina che segue oggi continua a seguirlo (il giorno
-    // non si fissa nella rotta: dopo la mezzanotte resterebbe "ieri").
-    final fixed = day ?? (widget.initialDay == null ? null : _day);
+  void _goTo({int? tab}) {
+    _backToToday();
+    final query = {
+      if ((tab ?? _tab) == 1) 'scheda': 'statistiche',
+      // Oggi non si scrive: la pagina deve continuare a seguirlo anche domani.
+      if (_day != _today) 'giorno': dateKey(_day),
+    };
     context.go(
       Uri(
         path: '/presenze',
-        queryParameters: {
-          if (t == 1) 'scheda': 'statistiche',
-          if (fixed != null)
-            'giorno': DateFormat('yyyy-MM-dd').format(dayOnly(fixed)),
-        },
+        queryParameters: query.isEmpty ? null : query,
       ).toString(),
     );
   }
 
-  void _select(DateTime day) => _goTo(day: day);
+  void _select(DateTime day) {
+    // Anche qui, non solo nella rotta: dopo una notte la rotta può dire già quel giorno.
+    setState(() {
+      _show(dayOnly(day));
+      _chosenOn = _today;
+    });
+    _goTo();
+  }
 
   /// Avanti o indietro di una settimana (di un mese con il mese intero aperto).
   void _move(int step, DateTime today) {
@@ -156,12 +171,9 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
     final now = ref.watch(clockProvider)();
     // Oggi in ora italiana, come sul server.
     final today = italianDay(now);
-    // Senza un giorno chiesto la pagina segue oggi: passata la mezzanotte con la pagina
-    // aperta si va al giorno nuovo (non resta "ieri", con le risposte già chiuse).
-    if (widget.initialDay == null && _day.isBefore(today)) {
-      _day = today;
-      _focused = today;
-    }
+    // Passata la mezzanotte con la pagina aperta si va al giorno nuovo (non resta "ieri", con
+    // le risposte già chiuse).
+    if (_stale(today)) _show(today);
     final myTeams = me?.teams ?? const {Team.milanac};
     final canPickTeam = myTeams.length > 1 || (me?.isDirettivo ?? false);
     final team = _team ?? mainTeam(myTeams);
@@ -169,6 +181,11 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
       for (final e in events)
         if (e.team == null || e.team == team) e,
     ];
+
+    final mine = {
+      for (final e in attendance.value ?? const <AttendanceEntry>[])
+        if (e.playerId == me?.id) e.date: e,
+    };
 
     void retry() {
       ref.invalidate(rosaProvider);
@@ -192,6 +209,10 @@ class _PresenzePageState extends ConsumerState<PresenzePage> {
                       if (isSameDay(e.startsAt, d)) e,
                   ],
                   pauseOn: (d) => breakOn(breaks, dayOnly(d), {team}),
+                  // In pausa le risposte date prima non contano più.
+                  answerOn: (d) => breakOn(breaks, dayOnly(d), {team}) == null
+                      ? mine[dayOnly(d)]
+                      : null,
                   onDay: _select,
                   onFocus: (f) => setState(() => _focused = dayOnly(f)),
                   onMove: (step) => _move(step, today),
@@ -285,8 +306,9 @@ class _Band extends StatelessWidget {
   }
 }
 
-/// La settimana a colpo d'occhio (oggi in evidenza, pallino oro per le partite e chiaro
-/// per gli altri eventi); toccando il mese si apre il mese intero.
+/// La settimana a colpo d'occhio (oggi in evidenza, sotto ogni giorno la propria risposta e un
+/// pallino: oro per le partite, chiaro per gli altri eventi); toccando il mese si apre il mese
+/// intero.
 class _DayPicker extends StatelessWidget {
   const _DayPicker({
     required this.day,
@@ -295,6 +317,7 @@ class _DayPicker extends StatelessWidget {
     required this.month,
     required this.eventsOn,
     required this.pauseOn,
+    required this.answerOn,
     required this.onDay,
     required this.onFocus,
     required this.onMove,
@@ -306,6 +329,9 @@ class _DayPicker extends StatelessWidget {
   final bool month;
   final List<ClubEvent> Function(DateTime day) eventsOn;
   final ClubBreak? Function(DateTime day) pauseOn;
+
+  /// La propria risposta.
+  final AttendanceEntry? Function(DateTime day) answerOn;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onFocus;
   final ValueChanged<int> onMove;
@@ -403,6 +429,7 @@ class _DayPicker extends StatelessWidget {
             today: today,
             eventsOn: eventsOn,
             pauseOn: pauseOn,
+            answerOn: answerOn,
             onDay: onDay,
             onFocus: onFocus,
           )
@@ -418,6 +445,7 @@ class _DayPicker extends StatelessWidget {
                     isToday: d == today,
                     events: eventsOn(d),
                     paused: pauseOn(d) != null,
+                    answer: answerOn(d),
                     enabled: !d.isBefore(first) && !d.isAfter(last),
                     onTap: () => onDay(d),
                   ),
@@ -430,10 +458,50 @@ class _DayPicker extends StatelessWidget {
   }
 }
 
-/// Pallino di un giorno con eventi: oro per le partite, chiaro per il resto.
-Color? _dotColor(AppPalette p, List<ClubEvent> events) {
-  if (events.isEmpty) return null;
-  return events.any((e) => e.type.isMatch) ? p.accentText : p.text;
+/// Una risposta in una parola, per i lettori di schermo.
+String _inShort(AttendanceEntry e) =>
+    e.auto ? 'senza risposta' : e.status.label.toLowerCase();
+
+/// I segni sotto un giorno: la propria risposta e il pallino di un evento (oro per le partite,
+/// chiaro per il resto).
+class _DaySigns extends StatelessWidget {
+  const _DaySigns({required this.answer, required this.events, this.color});
+  final AttendanceEntry? answer;
+  final List<ClubEvent> events;
+
+  /// Un colore solo per tutti, sul fondo del giorno scelto.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SizedBox(
+      height: 14,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 3,
+        children: [
+          if (answer case final a?)
+            Icon(
+              answerIcon(a),
+              size: 14,
+              color: color ?? p.status(a.status, auto: a.auto),
+              semanticLabel: _inShort(a),
+            ),
+          if (events.isNotEmpty)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color:
+                    color ??
+                    (events.any((e) => e.type.isMatch) ? p.accentText : p.text),
+                shape: BoxShape.circle,
+              ),
+              child: const SizedBox.square(dimension: 6),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DayTile extends StatelessWidget {
@@ -443,6 +511,7 @@ class _DayTile extends StatelessWidget {
     required this.isToday,
     required this.events,
     required this.paused,
+    required this.answer,
     required this.enabled,
     required this.onTap,
   });
@@ -453,13 +522,16 @@ class _DayTile extends StatelessWidget {
 
   /// La squadra mostrata è in pausa.
   final bool paused;
+
+  /// La propria risposta.
+  final AttendanceEntry? answer;
   final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final dot = _dotColor(p, events);
+    final answer = this.answer;
     // Sabato e domenica senza eventi, o in pausa, non c'è la serata: il giorno resta più
     // chiaro.
     final rest =
@@ -483,6 +555,7 @@ class _DayTile extends StatelessWidget {
       else if (events.isNotEmpty)
         'evento',
       if (rest) paused ? 'pausa' : 'riposo',
+      if (answer != null) 'tu: ${_inShort(answer)}',
     ].join(', ');
     return Semantics(
       button: true,
@@ -502,12 +575,12 @@ class _DayTile extends StatelessWidget {
           onTap: enabled ? onTap : null,
           child: SizedBox(
             height: 64,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
+            // Con il testo grande si rimpicciolisce tutto insieme.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                children: [
+                  Text(
                     weekday,
                     style: TextStyle(
                       fontSize: 12,
@@ -515,10 +588,7 @@ class _DayTile extends StatelessWidget {
                       color: selected ? p.onAccent : p.textMuted,
                     ),
                   ),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
+                  Text(
                     '${day.day}',
                     style: TextStyle(
                       fontFamily: sportFont,
@@ -528,20 +598,13 @@ class _DayTile extends StatelessWidget {
                       color: number,
                     ),
                   ),
-                ),
-                SizedBox(
-                  height: 6,
-                  child: dot == null
-                      ? null
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: selected ? p.onAccent : dot,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const SizedBox(width: 6, height: 6),
-                        ),
-                ),
-              ],
+                  _DaySigns(
+                    answer: answer,
+                    events: events,
+                    color: selected ? p.onAccent : null,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -558,6 +621,7 @@ class _MonthGrid extends StatelessWidget {
     required this.today,
     required this.eventsOn,
     required this.pauseOn,
+    required this.answerOn,
     required this.onDay,
     required this.onFocus,
   });
@@ -566,6 +630,9 @@ class _MonthGrid extends StatelessWidget {
   final DateTime today;
   final List<ClubEvent> Function(DateTime day) eventsOn;
   final ClubBreak? Function(DateTime day) pauseOn;
+
+  /// La propria risposta.
+  final AttendanceEntry? Function(DateTime day) answerOn;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onFocus;
 
@@ -591,7 +658,8 @@ class _MonthGrid extends StatelessWidget {
       focusedDay: focused,
       currentDay: today,
       headerVisible: false,
-      rowHeight: 46,
+      rowHeight: 52,
+      daysOfWeekHeight: 22,
       startingDayOfWeek: StartingDayOfWeek.monday,
       // Solo lo scorrimento tra i mesi: in verticale deve scorrere la pagina.
       availableGestures: AvailableGestures.horizontalSwipe,
@@ -607,6 +675,8 @@ class _MonthGrid extends StatelessWidget {
         weekendStyle: weekdayStyle,
       ),
       calendarStyle: CalendarStyle(
+        // Sotto il cerchio resta il posto per i segni del giorno.
+        cellMargin: const EdgeInsets.fromLTRB(4, 2, 4, 16),
         outsideDaysVisible: false,
         defaultTextStyle: dayStyle,
         weekendTextStyle: restStyle,
@@ -631,20 +701,10 @@ class _MonthGrid extends StatelessWidget {
         ),
       ),
       calendarBuilders: CalendarBuilders(
-        markerBuilder: (context, d, list) {
-          final dot = _dotColor(p, list);
-          if (dot == null) return null;
-          return Positioned(
-            bottom: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: isSameDay(d, day) ? p.onAccent : dot,
-                shape: BoxShape.circle,
-              ),
-              child: const SizedBox(width: 5, height: 5),
-            ),
-          );
-        },
+        markerBuilder: (context, d, list) => Positioned(
+          bottom: 1,
+          child: _DaySigns(answer: answerOn(d), events: list),
+        ),
       ),
     );
   }
@@ -1034,6 +1094,8 @@ class _StatsView extends StatelessWidget {
           style: TextStyle(color: context.pal.textMuted, fontSize: 14),
         ),
         const SizedBox(height: 12),
+        const _Legend(),
+        const SizedBox(height: 14),
         for (final (m, history) in rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -1083,8 +1145,9 @@ class _StatsRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${stats.present} puntuale · ${stats.late} ritardi · '
-                      '${stats.absent} assenze'
+                      '${_count(stats.present, 'volta puntuale', 'volte puntuale')}'
+                      '\u00a0· ${_count(stats.late, 'ritardo', 'ritardi')}'
+                      '\u00a0· ${_count(stats.absent, 'assenza', 'assenze')}'
                       '${stats.autoAbsent > 0 ? ' (${stats.autoAbsent} senza risposta)' : ''}',
                       style: TextStyle(color: p.textMuted, fontSize: 14),
                     ),
@@ -1104,45 +1167,110 @@ class _StatsRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          _HistoryStrip(history: history.take(12).toList()),
+          _HistoryStrip(history: history.take(10).toList()),
         ],
       ),
     );
   }
 }
 
-/// Pallini colorati delle ultime serate (la più recente a sinistra).
+/// "1 ritardo", "2 ritardi": numero e parola non vanno a capo separati.
+String _count(int n, String one, String many) =>
+    '$n\u00a0${n == 1 ? one : many}';
+
+/// Una serata in un quadratino: icona e colore insieme, si capisce anche senza distinguere il
+/// rosso dal verde.
+class _AnswerMark extends StatelessWidget {
+  const _AnswerMark(this.status, {this.auto = false});
+  final AttendanceStatus status;
+
+  /// Assente perché non ha risposto.
+  final bool auto;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: p.statusBg(auto ? null : status),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Icon(
+        auto ? noAnswerIcon : statusIcon(status),
+        size: 14,
+        color: p.status(status, auto: auto),
+      ),
+    );
+  }
+}
+
+/// Che cosa vogliono dire i quadratini, una volta sola per tutta la pagina.
+class _Legend extends StatelessWidget {
+  const _Legend();
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 14,
+    runSpacing: 8,
+    children: [
+      for (final (mark, label) in const [
+        (_AnswerMark(AttendanceStatus.presente), 'puntuale'),
+        (_AnswerMark(AttendanceStatus.ritardo), 'in ritardo'),
+        (_AnswerMark(AttendanceStatus.assente), 'assente'),
+        (_AnswerMark(AttendanceStatus.assente, auto: true), 'senza risposta'),
+      ])
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            mark,
+            Text(
+              label,
+              style: TextStyle(color: context.pal.textMuted, fontSize: 14),
+            ),
+          ],
+        ),
+    ],
+  );
+}
+
+/// Le ultime serate, la più recente a sinistra.
 class _HistoryStrip extends StatelessWidget {
   const _HistoryStrip({required this.history});
   final List<AttendanceEntry> history;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    if (history.isEmpty) {
-      return Text(
-        'Nessuno storico',
-        style: TextStyle(color: p.textMuted, fontSize: 13),
-      );
-    }
-    return Row(
-      children: [
-        Text('Ultime: ', style: TextStyle(color: p.textMuted, fontSize: 13)),
-        for (final e in history)
-          Tooltip(
-            message:
-                '${DateFormat('d/M', 'it').format(e.date)} · ${describeAttendance(e)}',
-            child: Container(
-              margin: const EdgeInsets.only(right: 4),
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: p.status(e.status, auto: e.auto),
-                shape: BoxShape.circle,
-              ),
-            ),
+    final style = TextStyle(color: context.pal.textMuted, fontSize: 13);
+    if (history.isEmpty) return Text('Nessuno storico', style: style);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label:
+          'Ultime serate, dalla più recente: '
+          '${history.map(_inShort).join(', ')}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Ultime serate', style: style),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final e in history)
+                Tooltip(
+                  message:
+                      '${DateFormat('d/M', 'it').format(e.date)} · '
+                      '${describeAttendance(e)}',
+                  child: _AnswerMark(e.status, auto: e.auto),
+                ),
+            ],
           ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1260,14 +1388,7 @@ class _HistorySheet extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: p.status(e.status, auto: e.auto),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+                  _AnswerMark(e.status, auto: e.auto),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

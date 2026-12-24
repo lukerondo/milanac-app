@@ -33,6 +33,12 @@ IconData statusIcon(AttendanceStatus s) => switch (s) {
   AttendanceStatus.assente => Icons.close_rounded,
 };
 
+/// Chi non ha risposto: un trattino, non la croce di chi ha detto che non viene.
+const noAnswerIcon = Icons.remove_rounded;
+
+IconData answerIcon(AttendanceEntry e) =>
+    e.auto ? noAnswerIcon : statusIcon(e.status);
+
 /// Pulsante di una risposta: colore, icona e parola insieme.
 class AttendanceStatusButton extends StatelessWidget {
   const AttendanceStatusButton({

@@ -13,6 +13,7 @@ import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/presenze/attendance_repository.dart';
 import 'package:milanac/features/presenze/attendance_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:table_calendar/table_calendar.dart' show TableCalendar;
 
 import 'helpers.dart';
 import 'home_test.dart' show italyAt, startAppAt, weekdayInItalyAt;
@@ -473,6 +474,112 @@ void main() {
       expect(find.text('LUNEDÌ 12 OTTOBRE · MILANAC'), findsNothing);
     },
   );
+
+  testWidgets('sotto i giorni si vede la propria risposta', (tester) async {
+    await openPresenze(tester, italyAt(2026, 10, 12, 17));
+    Finder sign(IconData icon) => find.descendant(
+      of: dayTile('Lunedì 12, oggi'),
+      matching: find.byIcon(icon),
+    );
+    expect(sign(Icons.check_rounded), findsNothing);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Presente'));
+    await tester.pumpAndSettle();
+    expect(sign(Icons.check_rounded), findsOneWidget);
+    expect(dayTile('Lunedì 12, oggi, tu: presente'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Assente'));
+    await tester.pumpAndSettle();
+    expect(sign(Icons.close_rounded), findsOneWidget);
+
+    // Anche nel mese intero.
+    await tester.tap(find.text('OTTOBRE 2026'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(TableCalendar<ClubEvent>),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('le ultime serate si leggono senza distinguere i colori', (
+    tester,
+  ) async {
+    await openPresenze(tester, italyAt(2026, 10, 12, 17));
+    await tester.tap(find.text('Statistiche'));
+    await tester.pumpAndSettle();
+    for (final word in [
+      'puntuale',
+      'in ritardo',
+      'assente',
+      'senza risposta',
+    ]) {
+      expect(find.text(word), findsOneWidget);
+    }
+    expect(
+      find.bySemanticsLabel(
+        'Ultime serate, dalla più recente: presente, presente, presente, '
+        'presente, in ritardo, presente',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        '5\u00a0volte puntuale\u00a0· 1\u00a0ritardo\u00a0· 0\u00a0assenze',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('una serata passata scelta ieri non resta aperta oggi', (
+    tester,
+  ) async {
+    var now = italyAt(2026, 10, 12, 17);
+    final container = await startAppAt(tester, now, clock: () => now);
+    String address() => container
+        .read(routerProvider)
+        .routeInformationProvider
+        .value
+        .uri
+        .toString();
+    await goToSection(tester, 'Presenze');
+
+    // Toccare oggi non lo fissa nella rotta.
+    await tester.tap(dayTile('Lunedì 12, oggi'));
+    await tester.pumpAndSettle();
+    expect(address(), '/presenze');
+
+    Future<void> openFriday() async {
+      await tester.tap(find.byTooltip('Settimana precedente'));
+      await tester.pumpAndSettle();
+      await tester.tap(dayTile('Venerdì 9'));
+      await tester.pumpAndSettle();
+      expect(find.text('VENERDÌ 9 OTTOBRE · MILANAC'), findsOneWidget);
+    }
+
+    // Chi guarda apposta una serata passata ci resta, nello stesso giorno.
+    await openFriday();
+    now = italyAt(2026, 10, 12, 23);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('VENERDÌ 9 OTTOBRE · MILANAC'), findsOneWidget);
+
+    // Il giorno dopo, tornando nell'app, si vede oggi. La rotta non cambia: chi è in
+    // un'altra scheda ci resta.
+    await goToSection(tester, 'Home');
+    now = italyAt(2026, 10, 13, 9);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('MILANAC PRO CLUB'), findsOneWidget);
+    await goToSection(tester, 'Presenze');
+    expect(find.text('OGGI · MILANAC'), findsOneWidget);
+    expect(dayTile('Martedì 13, oggi'), findsOneWidget);
+
+    // Lo stesso giorno di ieri si può riaprire.
+    await openFriday();
+  });
 
   testWidgets('giorno chiesto fuori dal calendario: si apre il più vicino', (
     tester,
