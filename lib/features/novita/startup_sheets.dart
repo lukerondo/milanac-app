@@ -10,13 +10,18 @@ import '../intro/intro_state.dart';
 import '../musica/soundtrack.dart';
 import '../musica/soundtrack_offer.dart';
 import '../walkout/celebrations.dart';
+import 'whats_new.dart';
 
 /// I fogli all'avvio partono? Spenti in demo e nei test, che li accendono quando servono.
 final startupSheetsEnabledProvider = Provider<bool>((ref) => !AppConfig.isDemo);
 
-/// Il foglio che si apre da solo quando si entra nell'app, al massimo uno per apertura.
-/// Sta attorno alle schede, quindi mai sopra l'intro; mai se si è arrivati da una notifica,
-/// e mai il giorno in cui si entra nel club, che è della propria carta.
+/// L'ultima versione di cui si sono viste le novità su questo telefono.
+const _newsKey = 'novita_vista';
+
+/// Il foglio che si apre da solo quando si entra nell'app, al massimo uno per apertura: le
+/// novità dopo un aggiornamento, poi la domanda sulla musica del club. Sta attorno alle
+/// schede, quindi mai sopra l'intro; mai se si è arrivati da una notifica, e mai il giorno in
+/// cui si entra nel club, che è della propria carta.
 class StartupSheets extends ConsumerStatefulWidget {
   const StartupSheets({super.key, required this.child});
   final Widget child;
@@ -40,17 +45,26 @@ class _StartupSheetsState extends ConsumerState<StartupSheets> {
         ref.read(profileProvider).value ??
         await ref.read(profileProvider.future);
     if (me == null || !mounted) return;
+    final flags = ref.read(localFlagsProvider);
     // Letto subito, prima che il walkout di benvenuto lo segni: se manca, su questo telefono
-    // è la prima volta.
-    final known =
-        await ref.read(localFlagsProvider).getString(walkoutKey(me.id)) != null;
-    if (!known || !mounted || ref.read(openedFromLinkProvider)) return;
+    // è la prima volta, e per chi comincia adesso niente è "nuovo".
+    final known = await flags.getString(walkoutKey(me.id)) != null;
+    if (!mounted) return;
+    final news = await ref.read(whatsNewProvider.future);
+    if (!known) return flags.setString(_newsKey, news.version);
+    final seen = await flags.getString(_newsKey) == news.version;
+    if (!mounted || ref.read(openedFromLinkProvider)) return;
     // Un walkout, un dialogo o un'altra pagina aperta sopra: si aspetta che si chiuda.
     do {
       await Future<void>.delayed(StartupSheets.delay);
       if (!mounted) return;
     } while (!(ModalRoute.of(context)?.isCurrent ?? false));
-    if (ref.read(soundtrackProvider).toAsk) await offerClubTrack(context, ref);
+    if (!seen) {
+      await showWhatsNew(context, news);
+      await flags.setString(_newsKey, news.version);
+    } else if (ref.read(soundtrackProvider).toAsk) {
+      await offerClubTrack(context, ref);
+    }
   }
 
   @override

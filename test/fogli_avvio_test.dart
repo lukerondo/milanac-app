@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:milanac/core/local_flags.dart';
 import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/musica/soundtrack.dart';
 import 'package:milanac/features/novita/startup_sheets.dart';
+import 'package:milanac/features/novita/whats_new.dart';
 import 'package:milanac/features/walkout/celebrations.dart';
 import 'package:milanac/main.dart';
 
@@ -15,11 +18,14 @@ const _music = 'VUOI LA MUSICA DEL CLUB?';
 void main() {
   setUpAll(() => initializeDateFormatting('it'));
 
+  final news = parseWhatsNew(File('assets/novita.json').readAsStringSync());
+  final newsTitle = news.title.toUpperCase();
+
   // Quello che resta sul telefono tra un'apertura e l'altra.
   late MemoryFlags flags;
   late MemorySoundtrackStore music;
   setUp(() {
-    flags = MemoryFlags();
+    flags = MemoryFlags()..values['novita_vista'] = news.version;
     music = MemorySoundtrackStore()..values.clear();
   });
 
@@ -38,6 +44,7 @@ void main() {
         localFlagsProvider.overrideWithValue(flags),
         soundtrackStoreProvider.overrideWithValue(music),
         startupSheetsEnabledProvider.overrideWithValue(true),
+        whatsNewProvider.overrideWith((ref) => news),
       ],
     );
     addTearDown(container.dispose);
@@ -125,6 +132,7 @@ void main() {
         localFlagsProvider.overrideWithValue(flags),
         soundtrackStoreProvider.overrideWithValue(music),
         startupSheetsEnabledProvider.overrideWithValue(true),
+        whatsNewProvider.overrideWith((ref) => news),
       ],
     );
     addTearDown(container.dispose);
@@ -150,5 +158,50 @@ void main() {
     await tester.pump(StartupSheets.delay);
     await tester.pumpAndSettle();
     expect(find.text(_music), findsOneWidget);
+  });
+
+  testWidgets('novità: una volta dopo l\'aggiornamento, prima della musica', (
+    tester,
+  ) async {
+    flags.values['novita_vista'] = '1.0';
+    await open(tester);
+    expect(find.text(newsTitle), findsOneWidget);
+    for (final r in news.rows) {
+      expect(find.text(r.title), findsOneWidget);
+      expect(find.text(r.text), findsOneWidget);
+    }
+    await tester.tap(find.text('Ho capito'));
+    await tester.pumpAndSettle();
+    // Un foglio per volta: la domanda sulla musica aspetta la prossima apertura.
+    expect(find.byType(BottomSheet), findsNothing);
+    await open(tester);
+    expect(find.text(newsTitle), findsNothing);
+    expect(find.text(_music), findsOneWidget);
+  });
+
+  testWidgets(
+    'novità: chi aveva l\'app prima che ci fosse il foglio le vede; chi '
+    'la installa adesso no, nemmeno dopo',
+    (tester) async {
+      flags.values.remove('novita_vista');
+      await open(tester);
+      expect(find.text(newsTitle), findsOneWidget);
+
+      flags.values.clear();
+      await open(tester, known: false);
+      expect(find.text(newsTitle), findsNothing);
+      await open(tester);
+      expect(find.text(newsTitle), findsNothing);
+    },
+  );
+
+  testWidgets('novità: arrivando da una notifica si vedono la volta dopo', (
+    tester,
+  ) async {
+    flags.values.remove('novita_vista');
+    await open(tester, fromNotification: true);
+    expect(find.text(newsTitle), findsNothing);
+    await open(tester);
+    expect(find.text(newsTitle), findsOneWidget);
   });
 }
