@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,8 +14,10 @@ import 'package:milanac/features/direttivo/direttivo_todo.dart';
 import 'package:milanac/features/moderazione/moderation_repository.dart';
 import 'package:milanac/features/rosa/member.dart';
 import 'package:milanac/features/rosa/rosa_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
-import 'chat_test.dart' show openChannel, openSearch, searchFor, startChat;
+import 'chat_test.dart'
+    show history, openChannel, openSearch, searchFor, startChat;
 import 'helpers.dart';
 import 'home_test.dart' show todayAt;
 
@@ -328,6 +332,30 @@ void main() {
     });
   });
 
+  testWidgets('un messaggio con una parola non ammessa torna nella riga di '
+      'scrittura, da correggere', (tester) async {
+    final container = await startChat(tester, repo: _NoScemo());
+    await openChannel(tester, 'Generale');
+    await choose(tester, lucaSays, 'Rispondi');
+    await tester.enterText(find.byType(TextField), 'Sei scemo');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Invia'));
+    await tester.pumpAndSettle();
+    expect(find.text(_NoScemo.reason), findsOneWidget);
+    expect(find.textContaining('Non inviato'), findsNothing);
+    expect(find.text('Rispondi a Luca Bianchi'), findsOneWidget);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'Sei scemo');
+
+    messengerKey.currentState!.clearSnackBars();
+    await tester.enterText(find.byType(TextField), 'Sei forte');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Invia'));
+    await tester.pumpAndSettle();
+    final sent = history(container, 'c-main').messages.first;
+    expect((sent.body, sent.replyTo, sent.failed), ('Sei forte', 'm2', false));
+  });
+
   group('bloccare', () {
     testWidgets('nasconde i suoi messaggi in chat, nelle citazioni, nella '
         'ricerca e nel conto dei non letti', (tester) async {
@@ -484,6 +512,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(await container.read(reportsProvider.future), isEmpty);
   });
+}
+
+/// Il server rifiuta una parola, come il controllo della migrazione 0051.
+class _NoScemo extends DemoChatRepository {
+  static const reason =
+      'Il messaggio contiene una parola non ammessa nel club: cambiala e riprova';
+
+  @override
+  Future<ChatMessage> send(
+    String channelId, {
+    String? id,
+    String? body,
+    Uint8List? image,
+    Uint8List? audio,
+    int? durationS,
+    Uint8List? replay,
+    String? replyTo,
+    Map<String, dynamic>? meta,
+  }) async {
+    if (body?.contains('scemo') ?? false) {
+      throw const PostgrestException(message: reason, code: 'P0001');
+    }
+    return super.send(
+      channelId,
+      id: id,
+      body: body,
+      image: image,
+      audio: audio,
+      durationS: durationS,
+      replay: replay,
+      replyTo: replyTo,
+      meta: meta,
+    );
+  }
 }
 
 /// Il server non ha ancora la tabella dei blocchi.

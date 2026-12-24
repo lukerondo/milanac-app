@@ -683,6 +683,21 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         'Il messaggio citato è stato eliminato: inviato senza citazione.',
       );
     }
+    final refused = report.refused;
+    if (refused != null && _text.text.isEmpty && _image == null) {
+      // Riprovare uguale non serve: torna nella riga di scrittura, da correggere.
+      _conversation.discard(refused.id);
+      setState(() {
+        _text.text = refused.body!;
+        _image = refused.localImage;
+        _replyTo = ref
+            .read(messagesProvider(channel.id))
+            .value
+            ?.messages
+            .where((m) => m.id == refused.replyTo)
+            .firstOrNull;
+      });
+    }
     if (error != null) {
       _notice(friendlyError(error, action: 'Messaggio non inviato'));
     }
@@ -1177,10 +1192,15 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
       borderRadius: BorderRadius.circular(22),
       borderSide: BorderSide(color: color, width: 1.5),
     );
-    // Barra di scrittura della tavola 13: foto, "Scrivi un messaggio", microfono
-    // (tieni premuto) o invio.
+    final pollButton = IconButton(
+      tooltip: 'Crea un sondaggio',
+      onPressed: _createPoll,
+      icon: Icon(Icons.poll_rounded, size: 22, color: p.textSecondary),
+    );
+    // Barra di scrittura della tavola 13: foto, "Messaggio", microfono (tieni premuto) o
+    // invio.
     final bar = Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1236,7 +1256,6 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
               if (!_recording) ...[
                 IconButton(
                   tooltip: 'Aggiungi una foto',
-                  visualDensity: VisualDensity.compact,
                   onPressed: _pickImage,
                   icon: Icon(
                     Icons.image_rounded,
@@ -1244,16 +1263,15 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                     color: p.textSecondary,
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Crea un sondaggio',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _createPoll,
-                  icon: Icon(
-                    Icons.poll_rounded,
-                    size: 22,
-                    color: p.textSecondary,
+                // Mentre si scrive il sondaggio lascia il posto al testo.
+                if (MediaQuery.disableAnimationsOf(context))
+                  _hasText ? const SizedBox.shrink() : pollButton
+                else
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 150),
+                    alignment: Alignment.centerLeft,
+                    child: _hasText ? const SizedBox(height: 48) : pollButton,
                   ),
-                ),
               ],
               Expanded(
                 child: _recording
@@ -1282,24 +1300,40 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                             textCapitalization: TextCapitalization.sentences,
                             style: TextStyle(fontSize: 16, color: p.text),
                             decoration: InputDecoration(
-                              hintText: 'Scrivi un messaggio',
+                              // Sempre su una riga, più piccolo se non ci sta (320 px
+                              // con il testo grande). Il lettore di schermo ha già il
+                              // nome del campo: non lo ripete.
+                              hint: ExcludeSemantics(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    'Messaggio',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      color: p.textDisabled,
+                                    ),
+                                  ),
+                                ),
+                              ),
                               counterText: '',
                               isDense: true,
                               filled: true,
                               fillColor: p.surfaceHigh,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
+                              contentPadding: const EdgeInsets.fromLTRB(
+                                0,
+                                11,
+                                14,
+                                11,
                               ),
                               prefixIconConstraints: const BoxConstraints(
-                                minWidth: 44,
-                                minHeight: 40,
+                                minWidth: 48,
+                                minHeight: 48,
                               ),
                               prefixIcon: IconButton(
                                 tooltip: _emojiOpen
                                     ? 'Chiudi le emoji'
                                     : 'Emoji',
-                                visualDensity: VisualDensity.compact,
                                 onPressed: _toggleEmoji,
                                 icon: Icon(
                                   _emojiOpen && !_onDesktop

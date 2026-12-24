@@ -41,8 +41,9 @@ class ChannelHistory {
 
 /// Com'è andato un invio: [error] se il messaggio non è partito (resta "non inviato"
 /// nella conversazione e si riprova toccandolo); [quoteDropped] se è partito senza
-/// citazione perché il messaggio citato è stato eliminato nel frattempo.
-typedef SendReport = ({Object? error, bool quoteDropped});
+/// citazione perché il messaggio citato è stato eliminato nel frattempo; [refused] è il
+/// messaggio che il server rifiuta per quello che c'è scritto (una parola non ammessa).
+typedef SendReport = ({Object? error, bool quoteDropped, ChatMessage? refused});
 
 /// I messaggi di un canale: i più recenti in tempo reale, i precedenti a pagine
 /// scorrendo in cima, quelli appena scritti subito (prima che il server li salvi) e
@@ -421,7 +422,7 @@ class ChannelMessages extends StreamNotifier<ChannelHistory> {
   Future<SendReport> retry(String id) {
     final m = _known[id];
     if (m == null || !m.failed) {
-      return Future.value((error: null, quoteDropped: false));
+      return Future.value((error: null, quoteDropped: false, refused: null));
     }
     final again = m.copyWith(sending: true, failed: false);
     _known[id] = again;
@@ -495,12 +496,12 @@ class ChannelMessages extends StreamNotifier<ChannelHistory> {
           meta: message.meta.isEmpty ? null : message.meta,
         );
         _sent(message, saved);
-        return (error: null, quoteDropped: quoteDropped);
+        return (error: null, quoteDropped: quoteDropped, refused: null);
       } catch (e) {
         if (e is PostgrestException && e.code == '23505') {
           // Era già arrivato (si era persa la risposta): niente doppione.
           _sent(message, null);
-          return (error: null, quoteDropped: quoteDropped);
+          return (error: null, quoteDropped: quoteDropped, refused: null);
         }
         final quote = message.replyTo;
         if (quote != null && !await _exists(repo, quote)) {
@@ -512,7 +513,18 @@ class ChannelMessages extends StreamNotifier<ChannelHistory> {
           continue;
         }
         _put(message.copyWith(sending: false, failed: true));
-        return (error: e, quoteDropped: quoteDropped);
+        // Le regole del database parlano con questo codice. Di un sondaggio non si
+        // corregge il testo dalla riga di scrittura: resta "non inviato".
+        final wording =
+            e is PostgrestException &&
+            e.code == 'P0001' &&
+            message.hasText &&
+            message.meta.isEmpty;
+        return (
+          error: e,
+          quoteDropped: quoteDropped,
+          refused: wording ? message : null,
+        );
       }
     }
   }
