@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,7 +10,6 @@ import '../../core/auth/providers.dart';
 import '../../core/auth/signup_gate.dart';
 import '../../core/theme.dart';
 import '../../shared/gold_loader.dart';
-import '../../shared/scene.dart';
 import '../../shared/ui.dart';
 import 'apple_button.dart';
 import 'entry_request.dart';
@@ -196,210 +194,201 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       }
     });
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      // La copertina è scura nei due temi: orologio e batteria restano chiari.
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const _Cover(),
-              SafeArea(
-                top: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: AutofillGroup(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const EntryRefusedNotice(),
-                            if (_sentTo != null)
-                              _EmailSentNotice(
-                                email: _sentTo!,
-                                onResend: _resend,
-                                onChange: () => setState(() => _sentTo = null),
-                              )
-                            else if (closed)
-                              const _SignupsClosedNotice()
-                            else ...[
-                              GateTitle(
-                                signUp ? 'Crea il tuo account' : 'Accedi',
-                                size: 26,
+    return GateScaffold(
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _Cover(),
+            SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: AutofillGroup(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EntryRefusedNotice(),
+                          if (_sentTo != null)
+                            _EmailSentNotice(
+                              email: _sentTo!,
+                              onResend: _resend,
+                              onChange: () => setState(() => _sentTo = null),
+                            )
+                          else if (closed)
+                            const _SignupsClosedNotice()
+                          else ...[
+                            GateTitle(
+                              signUp ? 'Crea il tuo account' : 'Accedi',
+                              size: 26,
+                            ),
+                            const SizedBox(height: 14),
+                            LabeledField(
+                              label: 'Email',
+                              child: TextField(
+                                controller: _email,
+                                keyboardType: TextInputType.emailAddress,
+                                autocorrect: false,
+                                autofillHints: const [AutofillHints.email],
+                                textInputAction: TextInputAction.next,
                               ),
-                              const SizedBox(height: 14),
-                              LabeledField(
-                                label: 'Email',
-                                child: TextField(
-                                  controller: _email,
-                                  keyboardType: TextInputType.emailAddress,
-                                  autocorrect: false,
-                                  autofillHints: const [AutofillHints.email],
-                                  textInputAction: TextInputAction.next,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              LabeledField(
-                                label: signUp
-                                    ? 'Password (almeno 8 caratteri)'
-                                    : 'Password',
-                                child: TextField(
-                                  controller: _password,
-                                  obscureText: _hidden,
-                                  autofillHints: [
-                                    signUp
-                                        ? AutofillHints.newPassword
-                                        : AutofillHints.password,
-                                  ],
-                                  textInputAction: clubPassword
-                                      ? TextInputAction.next
-                                      : TextInputAction.done,
-                                  onSubmitted: (_) => busy || clubPassword
-                                      ? null
-                                      : _submitEmail(),
-                                  decoration: InputDecoration(
-                                    suffixIcon: ShowPasswordButton(
-                                      hidden: _hidden,
-                                      onPressed: () =>
-                                          setState(() => _hidden = !_hidden),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (!signUp)
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: busy ? null : _forgotPassword,
-                                    style: TextButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
-                                      textStyle: const TextStyle(
-                                        fontFamily: bodyFont,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    child: const Text('Password dimenticata?'),
-                                  ),
-                                )
-                              else
-                                const SizedBox(height: 12),
-                              if (clubPassword) ...[
-                                LabeledField(
-                                  label: 'Password del club',
-                                  help:
-                                      'Te la dà il Direttivo: serve una volta '
-                                      'sola, per creare l\'account.',
-                                  child: TextField(
-                                    controller: _clubPassword,
-                                    obscureText: _clubHidden,
-                                    autocorrect: false,
-                                    enableSuggestions: false,
-                                    textInputAction: TextInputAction.done,
-                                    onChanged: (_) {
-                                      if (_clubError != null) {
-                                        setState(() => _clubError = null);
-                                      }
-                                    },
-                                    onSubmitted: (_) =>
-                                        busy ? null : _submitEmail(),
-                                    decoration: InputDecoration(
-                                      errorText: _clubError,
-                                      errorMaxLines: 3,
-                                      suffixIcon: ShowPasswordButton(
-                                        hidden: _clubHidden,
-                                        onPressed: () => setState(
-                                          () => _clubHidden = !_clubHidden,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                              ],
-                              if (signUp)
-                                TermsCheckbox(
-                                  value: _terms,
-                                  error: _termsMissing && !_terms,
-                                  onChanged: (on) =>
-                                      setState(() => _terms = on),
-                                ),
-                              const SizedBox(height: 4),
-                              PrimaryButton(
-                                label: signUp
-                                    ? 'Crea il mio account'
-                                    : 'Accedi',
-                                busy: _emailBusy,
-                                onPressed: busy ? null : _submitEmail,
-                              ),
-                              const SizedBox(height: 16),
-                              const _OrDivider('oppure'),
-                              const SizedBox(height: 16),
-                              _SocialButtons(
-                                busy: _busy,
-                                enabled: !busy,
-                                showApple: showApple,
-                                onPressed: _signIn,
-                              ),
-                              if (signUp) ...[
-                                const SizedBox(height: 14),
-                                Text(
-                                  'Al primo accesso completi il profilo, carichi la '
-                                  'tua foto e accetti il regolamento.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: p.textMuted,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
-                            ],
+                            ),
                             const SizedBox(height: 12),
-                            if (_sentTo == null)
-                              // A capo se non ci sta (schermi stretti, testo grande).
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    signUp
-                                        ? 'Hai già un account?'
-                                        : 'Nuovo nel club?',
-                                    style: TextStyle(
-                                      color: p.textSecondary,
-                                      fontSize: 15,
+                            LabeledField(
+                              label: signUp
+                                  ? 'Password (almeno 8 caratteri)'
+                                  : 'Password',
+                              child: TextField(
+                                controller: _password,
+                                obscureText: _hidden,
+                                autofillHints: [
+                                  signUp
+                                      ? AutofillHints.newPassword
+                                      : AutofillHints.password,
+                                ],
+                                textInputAction: clubPassword
+                                    ? TextInputAction.next
+                                    : TextInputAction.done,
+                                onSubmitted: (_) => busy || clubPassword
+                                    ? null
+                                    : _submitEmail(),
+                                decoration: InputDecoration(
+                                  suffixIcon: ShowPasswordButton(
+                                    hidden: _hidden,
+                                    onPressed: () =>
+                                        setState(() => _hidden = !_hidden),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (!signUp)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: busy ? null : _forgotPassword,
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontFamily: bodyFont,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  TextButton(
-                                    onPressed: busy ? null : switchMode,
-                                    style: TextButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
+                                  child: const Text('Password dimenticata?'),
+                                ),
+                              )
+                            else
+                              const SizedBox(height: 12),
+                            if (clubPassword) ...[
+                              LabeledField(
+                                label: 'Password del club',
+                                help:
+                                    'Te la dà il Direttivo: serve una volta '
+                                    'sola, per creare l\'account.',
+                                child: TextField(
+                                  controller: _clubPassword,
+                                  obscureText: _clubHidden,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  textInputAction: TextInputAction.done,
+                                  onChanged: (_) {
+                                    if (_clubError != null) {
+                                      setState(() => _clubError = null);
+                                    }
+                                  },
+                                  onSubmitted: (_) =>
+                                      busy ? null : _submitEmail(),
+                                  decoration: InputDecoration(
+                                    errorText: _clubError,
+                                    errorMaxLines: 3,
+                                    suffixIcon: ShowPasswordButton(
+                                      hidden: _clubHidden,
+                                      onPressed: () => setState(
+                                        () => _clubHidden = !_clubHidden,
                                       ),
                                     ),
-                                    child: Text(
-                                      signUp ? 'Accedi' : 'Registrati',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                            ],
+                            if (signUp)
+                              TermsCheckbox(
+                                value: _terms,
+                                error: _termsMissing && !_terms,
+                                onChanged: (on) => setState(() => _terms = on),
+                              ),
+                            const SizedBox(height: 4),
+                            PrimaryButton(
+                              label: signUp ? 'Crea il mio account' : 'Accedi',
+                              busy: _emailBusy,
+                              onPressed: busy ? null : _submitEmail,
+                            ),
+                            const SizedBox(height: 16),
+                            const _OrDivider('oppure'),
+                            const SizedBox(height: 16),
+                            _SocialButtons(
+                              busy: _busy,
+                              enabled: !busy,
+                              showApple: showApple,
+                              onPressed: _signIn,
+                            ),
+                            if (signUp) ...[
+                              const SizedBox(height: 14),
+                              Text(
+                                'Al primo accesso completi il profilo, carichi la '
+                                'tua foto e accetti il regolamento.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: p.textMuted,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ],
+                          const SizedBox(height: 12),
+                          if (_sentTo == null)
+                            // A capo se non ci sta (schermi stretti, testo grande).
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  signUp
+                                      ? 'Hai già un account?'
+                                      : 'Nuovo nel club?',
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: busy ? null : switchMode,
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
                                     ),
                                   ),
-                                ],
-                              ),
-                            // Creando l'account stanno sotto la casella.
-                            if (!signUp || closed || _sentTo != null)
-                              const LegalLinks(),
-                          ],
-                        ),
+                                  child: Text(signUp ? 'Accedi' : 'Registrati'),
+                                ),
+                              ],
+                            ),
+                          // Creando l'account stanno sotto la casella.
+                          if (!signUp || closed || _sentTo != null)
+                            const LegalLinks(),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -428,69 +417,49 @@ class _SignupsClosedNotice extends StatelessWidget {
   }
 }
 
-/// La copertina: lo stadio di notte fino ai bordi, con lo stemma e il nome del club. Scura nei
-/// due temi. Sugli schermi bassi si stringe: per vedere i pulsanti non si deve scorrere.
+/// La copertina con lo stemma e il nome del club. Sugli schermi bassi si stringe: per vedere i
+/// pulsanti non si deve scorrere.
 class _Cover extends StatelessWidget {
   const _Cover();
 
   @override
   Widget build(BuildContext context) {
     final low = MediaQuery.sizeOf(context).height < 700;
-    final top = MediaQuery.paddingOf(context).top;
-    const shadows = [Shadow(blurRadius: 14, color: Colors.black)];
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: StadiumBackdrop(
-            centered: true,
-            fadeInto: context.pal.bg,
-            fadeFrom: .8,
-            alignment: const Alignment(0, -.1),
+    return StadiumCover(
+      padding: EdgeInsets.fromLTRB(24, low ? 10 : 18, 24, low ? 20 : 38),
+      child: Column(
+        children: [
+          Image.asset(
+            'assets/images/stemma_256.png',
+            height: low ? 72 : 88,
+            filterQuality: FilterQuality.high,
+            semanticLabel: 'Stemma MILANAC Pro Club',
           ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            top + (low ? 10 : 18),
-            24,
-            low ? 20 : 38,
+          SizedBox(height: low ? 4 : 8),
+          Text(
+            'MILANAC PRO CLUB',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: sportFont,
+              fontWeight: FontWeight.w600,
+              fontSize: low ? 20 : 24,
+              letterSpacing: 2.9,
+              color: HeroText.accent,
+              shadows: coverShadows,
+            ),
           ),
-          child: Column(
-            children: [
-              Image.asset(
-                'assets/images/stemma_256.png',
-                height: low ? 72 : 88,
-                filterQuality: FilterQuality.high,
-                semanticLabel: 'Stemma MILANAC Pro Club',
+          if (!low)
+            const Text(
+              'Presenze, partite, chat e la tua carta.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                color: HeroText.primary,
+                shadows: coverShadows,
               ),
-              SizedBox(height: low ? 4 : 8),
-              Text(
-                'MILANAC PRO CLUB',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: sportFont,
-                  fontWeight: FontWeight.w600,
-                  fontSize: low ? 20 : 24,
-                  letterSpacing: 2.9,
-                  color: HeroText.accent,
-                  shadows: shadows,
-                ),
-              ),
-              if (!low)
-                const Text(
-                  'Presenze, partite, chat e la tua carta.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: HeroText.primary,
-                    shadows: shadows,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../core/auth/providers.dart';
 import '../../core/theme.dart';
 import '../../shared/ui.dart';
 import '../carta/fut_card.dart';
+import '../carta/live_card.dart';
 import '../rosa/member.dart';
 import '../walkout/celebrations.dart';
 import 'delete_account.dart';
@@ -80,58 +81,48 @@ class _PendingPageState extends ConsumerState<PendingPage> {
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider).value;
-    final refused = ref.watch(entryRefusedProvider).value ?? false;
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            const GoldRule(),
-            Expanded(
-              child: refused
-                  ? const EntryRefused()
-                  : Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (profile != null && profile.awaitingApproval)
-                                ..._waiting(profile)
-                              else
-                                ..._blocked(profile),
-                              const SizedBox(height: 20),
-                              const LeaveButton(),
-                              const SizedBox(height: 4),
-                              const DeleteAccountButton(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          ],
+    if (ref.watch(entryRefusedProvider).value ?? false) {
+      return const GateScaffold(body: SafeArea(child: EntryRefused()));
+    }
+    final waiting = profile != null && profile.awaitingApproval;
+    final body = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (waiting) ..._waiting() else ..._blocked(profile),
+              const SizedBox(height: 20),
+              const LeaveButton(),
+              const SizedBox(height: 4),
+              const DeleteAccountButton(),
+            ],
+          ),
         ),
       ),
     );
+    return GateScaffold(
+      body: waiting
+          ? SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _CardCover(profile),
+                  SafeArea(top: false, child: body),
+                ],
+              ),
+            )
+          : SafeArea(
+              child: Center(child: SingleChildScrollView(child: body)),
+            ),
+    );
   }
 
-  /// La sua carta è già pronta: si vede che manca solo l'ultimo passo.
-  List<Widget> _waiting(Profile me) {
+  List<Widget> _waiting() {
     final p = context.pal;
-    final low = MediaQuery.sizeOf(context).height < 700;
     return [
-      Center(
-        child: SizedBox(
-          width: low ? 116 : 150,
-          child: FutCard(member: _cardOf(me)),
-        ),
-      ),
-      const SizedBox(height: 14),
-      Center(child: GateTitle('Ciao ${me.displayName}', size: 24, gold: true)),
-      const SizedBox(height: 14),
       _Notice(
         color: p.accentTint,
         border: p.accentTintBorder,
@@ -197,19 +188,57 @@ class _PendingPageState extends ConsumerState<PendingPage> {
   }
 }
 
-/// La carta di chi aspetta, com'è uscita dalla registrazione.
-Member _cardOf(Profile me) => Member(
-  id: me.id,
-  displayName: me.displayName,
-  role: me.role,
-  joinedAt: DateTime(2026),
-  teams: me.teams,
-  overall: me.overall,
-  fieldPosition: me.fieldPosition,
-  shirtNumber: me.shirtNumber,
-  platform: GamePlatform.values.asNameMap()[me.platform],
-  avatarPath: me.avatarPath,
-);
+/// La carta di chi aspetta, com'è uscita dalla registrazione, già davanti allo stadio: manca
+/// solo l'ultimo passo.
+class _CardCover extends StatelessWidget {
+  const _CardCover(this.me);
+  final Profile me;
+
+  @override
+  Widget build(BuildContext context) {
+    final low = MediaQuery.sizeOf(context).height < 700;
+    return StadiumCover(
+      padding: EdgeInsets.fromLTRB(24, low ? 12 : 20, 24, low ? 26 : 38),
+      fadeFrom: .9,
+      child: Column(
+        children: [
+          SizedBox(
+            width: low ? 116 : 150,
+            child: LiveCard(
+              child: FutCard(
+                member: Member(
+                  id: me.id,
+                  displayName: me.displayName,
+                  role: me.role,
+                  joinedAt: DateTime(2026),
+                  teams: me.teams,
+                  overall: me.overall,
+                  fieldPosition: me.fieldPosition,
+                  shirtNumber: me.shirtNumber,
+                  platform: GamePlatform.values.asNameMap()[me.platform],
+                  avatarPath: me.avatarPath,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: low ? 8 : 12),
+          Text(
+            'CIAO ${me.displayName.toUpperCase()}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: sportFont,
+              fontWeight: FontWeight.w600,
+              fontSize: 24,
+              letterSpacing: 1,
+              color: HeroText.accent,
+              shadows: coverShadows,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _Notice extends StatelessWidget {
   const _Notice({required this.color, this.border, required this.children});
