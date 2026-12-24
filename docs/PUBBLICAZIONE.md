@@ -1,7 +1,13 @@
 # Pubblicazione su Google Play e App Store
 
 Identificativo dell'app (Android e iOS): **`com.milanacproclub.milanac`**
-Nome: **MILANAC** · Versione: in `pubspec.yaml` (`version: 1.0.0+1`)
+Nome sotto l'icona: **MILANAC** · Nome negli store: **MILANAC Pro Club**
+Versione: in `pubspec.yaml` (`version:`), quella che legge chi installa. Il numero di build lo mette la data
+(`tools/numero_build.sh`): cresce a ogni compilazione e gli store non lo rifiutano mai come "già usato".
+
+**Che cosa vuole il club**: chiunque può scaricare l'app e iscriversi; nel club si entra quando un membro del
+Direttivo accetta la richiesta. Va detto così ovunque, nei testi e ai revisori: un'app che si presenta come
+"riservata ai soci" per Apple è un'app privata, e la rifiuta dallo store pubblico (linea guida 3.2).
 
 ---
 
@@ -109,21 +115,67 @@ Actions → **Rilascio Android** → Run workflow → scarica l'artifact `milana
 
 ### Play Console
 1. **Crea app** → nome "MILANAC Pro Club", lingua italiano, App, Gratuita.
-2. **Scheda dello store**: testi qui sotto, icona 512×512 (`assets/icon/icon.png` ridimensionata),
-   grafica in primo piano 1024×500, almeno 2 screenshot del telefono.
-3. **Contenuti dell'app**: informativa privacy (link Gist), nessuna pubblicità, classificazione dei contenuti
-   (questionario), pubblico di destinazione (13+ consigliato), **Sicurezza dei dati** (vedi sotto).
-4. **Test chiuso**: carica l'.aab. ⚠️ Gli account sviluppatore personali creati dopo novembre 2023 devono
-   fare un test chiuso con **almeno 12 tester per 14 giorni consecutivi** prima di poter pubblicare in
-   produzione: invita i giocatori del club come tester (via email Google).
-5. Dopo i 14 giorni: **Produzione** → nuova release → invia per la revisione.
+2. **Scheda dello store**: testi nella sezione 5, icona 512×512 (`assets/icon/icon.png` ridimensionata),
+   immagine in primo piano 1024×500, da 2 a 8 schermate del telefono.
+3. **Contenuti dell'app**: le risposte sono qui sotto.
+4. **Test chiuso**: carica l'.aab. ⚠️ Gli account sviluppatore **personali** creati dopo il 13 novembre 2023
+   devono fare un test chiuso con **almeno 12 tester iscritti per 14 giorni di fila** prima di chiedere la
+   produzione: invita i giocatori del club (serve l'email con cui usano il Play Store). Conviene caricare
+   presto il primo pacchetto: i 14 giorni partono da lì.
+5. Dopo i 14 giorni: *Richiedi accesso alla produzione*, poi **Produzione** → nuova release → revisione.
 
-Sicurezza dei dati (risposte):
-- Raccoglie: nome, email, anno di nascita, foto e video, messaggi in-app, registrazioni audio (vocali della
-  chat e replay della lavagna, che scadono), ID dispositivo per le notifiche. La stanza vocale passa da Agora
-  in tempo reale e non viene registrata.
-- Finalità: funzionalità dell'app, gestione account. Nessuna condivisione con terze parti per pubblicità.
-- Dati criptati in transito: sì. L'utente può chiedere l'eliminazione: sì (dall'app).
+⚠️ **Chi ha già l'APK di prova.** Se non gli si dà la nostra, Google firma l'app del Play Store con una chiave
+sua: con due firme diverse non si installa sopra l'APK, e ognuno deve prima disinstallarlo. Per evitarlo dagli una
+copia della nostra (`upload-keystore.jks`): *Protetta con Play → Distribuzione sul Play Store → Firma dell'app →
+Cambia chiave*, e segui le istruzioni della pagina. Si può fare solo **prima** della prima release in test aperto o in
+produzione ([guida di Google](https://support.google.com/googleplay/android-developer/answer/9842756)).
+
+Dal 2027 Google vuole uno sviluppatore verificato anche per gli APK installati fuori dal Play Store
+([annuncio](https://developer.android.com/developer-verification)): con l'app sul Play Store gli APK di prova
+servono solo a provare una versione prima degli altri.
+
+#### Contenuti dell'app: le risposte
+| Domanda | Risposta |
+|---|---|
+| Norme sulla privacy | <https://milanacproclub.vercel.app/privacy> |
+| Annunci | No |
+| Accesso all'app | Alcune funzioni sono limitate: email e password dell'account di prova (sezione 6) |
+| Pubblico di destinazione | 13-15, 16-17 e 18+. Per iscriversi servono 14 anni: non è un'app per bambini |
+| App di notizie | No |
+| ID pubblicità | No, l'app non lo usa |
+| Funzioni finanziarie, app per la salute, app governative | No |
+| Servizi in primo piano | Solo **Microfono**, con un video di mezzo minuto: apri la chat, entri nella stanza vocale, spegni lo schermo, resta la notifica "Sei nella stanza vocale". Testo: "Chiamata vocale di gruppo avviata dall'utente nella chat del club" |
+
+**Stato di operatore commerciale** (*Gestisci account → Dettagli account*, una volta sola, entro il 1° febbraio 2027):
+"Non sono un operatore". Il club non vende niente, e così telefono e indirizzo non finiscono sulla scheda dell'app.
+
+**Classificazione dei contenuti** (questionario IARC), categoria *Tutti gli altri tipi di app*:
+- violenza, sesso, linguaggio volgare, droghe, gioco d'azzardo: no;
+- gli utenti possono comunicare o scambiarsi contenuti: **sì**; possono bloccare altri utenti e segnalare i
+  contenuti: **sì**; la chat è moderata: **sì** (il Direttivo riceve le segnalazioni);
+- l'app condivide la posizione, permette acquisti digitali o dà premi in denaro: no.
+
+**Sicurezza dei dati**:
+- L'app raccoglie dati: sì. Sono criptati in transito: sì. Si può chiedere di eliminarli: sì.
+- Creazione dell'account: *Nome utente e password* e *OAuth*. Indirizzo per eliminare l'account:
+  <https://milanacproclub.vercel.app/elimina-account>
+- Condivisi con terzi: no. Supabase, Agora, Firebase e GitHub lavorano per conto del club.
+
+| Dato | Raccolto | Obbligatorio |
+|---|---|---|
+| Nome | sì | sì |
+| Indirizzo email | sì | sì |
+| ID utente | sì | sì |
+| Altre informazioni (anno di nascita, città, nazionalità) | sì | sì (città e nazionalità sono facoltative) |
+| Altri messaggi in-app | sì | no |
+| Foto e video | sì | no |
+| Registrazioni vocali o sonore (vocali e replay) | sì | no |
+| Altri contenuti generati dagli utenti (presenze, motto, note) | sì | no |
+| ID dispositivo o altri ID (notifiche) | sì, solo con Firebase acceso | no |
+
+Finalità di tutti: *Funzionalità dell'app*; per nome, email e ID utente anche *Gestione dell'account*. Alla domanda
+"i dati sono elaborati in modo temporaneo?" la risposta è no: la voce della stanza vocale passa e basta, ma vocali e
+replay restano sul server per qualche giorno.
 
 ## 4. iOS – App Store
 
@@ -137,16 +189,29 @@ Sicurezza dei dati (risposte):
 5. Codemagic → *Code signing identities*: genera/carica il certificato di distribuzione (Codemagic può crearlo
    automaticamente con la chiave API).
 6. Avvia il workflow **iOS → TestFlight** (file `codemagic.yaml`): la build arriva su TestFlight.
-7. App Store Connect → compila la scheda (testi sotto, screenshot 6,7" e 6,5"), **Privacy dell'app**,
-   URL privacy, e invia per la revisione.
+7. App Store Connect → compila la scheda (testi nella sezione 5, risposte qui sotto) e invia per la revisione.
 
-⚠️ **Account per i revisori Apple**: l'app è riservata ai membri del club (registrazione in tre passi e
-regolamento da accettare). Crea un account di prova con email e password, completa la registrazione come
-*Giocatore* e accetta il regolamento, poi **accettalo dalla Sala Direttivo** (Rosa e squadre → Accetta: i
-nuovi giocatori entrano solo dopo l'approvazione del Direttivo). Scrivi email e password nelle **Note per la
-revisione** di App Store Connect (idem nella sezione *Accesso all'app* della Play Console), con una riga che
-spiega che l'app è riservata ai membri del club e che l'ingresso lo approva il Direttivo. Finita la revisione,
-toglilo dalla Rosa.
+#### Scheda e risposte
+| Voce | Risposta |
+|---|---|
+| Schermate iPhone | da 1 a 10, 1206×2622 (la misura di iPhone 17 Pro, l'unica obbligatoria): Apple le adatta agli altri |
+| Schermate iPad | da 1 a 10, 2064×2752 (13 pollici): servono perché l'app funziona anche su iPad |
+| URL dell'assistenza | <https://milanacproclub.vercel.app> |
+| URL della privacy | <https://milanacproclub.vercel.app/privacy> |
+| Categoria | Sport |
+| Prezzo | Gratuita |
+| Diritti sui contenuti | L'app mostra contenuti di terzi: sì (titoli e link delle notizie) |
+| Crittografia | Già dichiarata nell'app (`ITSAppUsesNonExemptEncryption`): nessuna domanda |
+| Stato di operatore (Unione europea) | Non sono un operatore |
+
+**Età**: contenuti generati dagli utenti **sì**, messaggi e chat **sì**, social media no (non c'è un flusso pubblico
+di contenuti), controlli dei genitori no, accesso libero al web no, pubblicità no, tutto il resto "nessuno". Poi alza
+l'età a **13+** (*Scegli una classificazione più alta*): per iscriversi servono 14 anni.
+
+**Privacy dell'app** (le stesse voci di `ios/Runner/PrivacyInfo.xcprivacy`; se cambia una cambia l'altra):
+nome, indirizzo email, ID utente, ID dispositivo, foto o video, dati audio, messaggi email o di testo, altri
+contenuti dell'utente, altri dati (anno di nascita, città, nazionalità). Per ognuno: *Funzionalità dell'app*,
+**collegato all'identità**, **nessun tracciamento**.
 
 ### iPhone con TestFlight (consigliato: niente UDID)
 
@@ -215,22 +280,77 @@ certificato e profilo (per esempio con gli strumenti o i siti che firmano l'IPA 
 
 ## 5. Testi per gli store
 
-**Nome**: MILANAC Pro Club
-**Sottotitolo / breve descrizione (80 car.)**: L'app ufficiale del MILANAC Pro Club: rosa, partite, presenze e trofei.
+Niente marchi di altri, né nei testi né nelle parole chiave né nelle schermate: nomi di giochi, di console, di
+squadre vere, stadi. E niente "ufficiale": è la parola che fa pensare a un'app di un club professionistico
+(linee guida Apple 2.3.7, 4.1 e 5.2.1). Se il nome venisse contestato lo stesso, tienine pronto uno di riserva.
+
+**Nome** (30 caratteri al massimo): MILANAC Pro Club
+**Sottotitolo iPhone** (30): Presenze, partite e carte
+**Descrizione breve Google** (80): Presenze, partite, chat e carte dei giocatori del nostro club di calcio online.
+**Parole chiave iPhone** (100): calcio,esports,squadra,formazione,torneo,rosa,chat,allenamento,tattica,lavagna,classifica,trofei
+**Categoria**: Sport
 
 **Descrizione**:
-> L'app ufficiale del MILANAC Pro Club, il club rossonero di EA SPORTS FC Pro Clubs. Milano siamo noi!
+> MILANAC Pro Club è l'app con cui il nostro club di calcio online si organizza: chi c'è stasera, con chi si
+> gioca, chi parte titolare.
 >
-> • Notizie su tornei FVPA, aggiornamenti di FC 27, Ultimate Team e Pro Clubs, con avviso quando esce un nuovo aggiornamento del gioco
-> • Rosa completa con ruoli e data di ingresso
-> • Formazione sul campo stile San Siro
+> STASERA
+> • Rispondi alla serata con un tocco: ci sono, arrivo tardi, non ci sono
+> • Il promemoria arriva prima della chiusura, solo a chi non ha ancora risposto
+>
+> PARTITE
 > • Calendario di partite, allenamenti e riunioni
-> • Risultati con gol, foto e highlights delle partite
-> • Albo d'oro con la bacheca dei trofei stagione per stagione
-> • Presenze della serata, con orario di arrivo e storico
-> • Regolamento e storia del club
+> • Risultati con marcatori, foto e clip, e la locandina da condividere
+> • Formazione sul campo, con il tuo ruolo di stasera
 >
-> L'accesso è riservato ai membri del club: ci si registra e si accetta il regolamento del club.
+> LA TUA CARTA
+> • Una carta con la tua foto, il tuo ruolo e i tuoi numeri nel club
+> • Carte speciali per i momenti da ricordare
+>
+> INSIEME
+> • Chat del club, messaggi vocali e stanza vocale
+> • Lavagna tattica con voce e mosse
+> • La bacheca dei trofei, stagione per stagione
+>
+> COME SI ENTRA
+> Scarichi l'app, ti iscrivi e un membro del Direttivo accetta la tua richiesta. Bisogna avere almeno 14 anni.
+>
+> L'app è gratuita e senza pubblicità, fatta da un gruppo di amici. Non siamo affiliati a squadre professionistiche,
+> case di videogiochi, console o organizzatori di tornei.
 
-**Parole chiave (iOS)**: pro club, fc 27, ea fc, fvpa, clubs, milan, squadra, presenze, formazione
-**Categoria**: Sport
+**Schermate**: nell'ordine Presenze, La tua carta, Formazione, Risultato, Chat, Bacheca, con una frase breve sopra
+("Rispondi in un tocco", "La tua carta", "La formazione di stasera"). Si fanno in demo, con giocatori inventati o
+con il permesso di chi si vede, e senza notizie di altri siti.
+
+## 6. L'account per i revisori
+
+Apple e Google provano l'app da soli: devono poter entrare, altrimenti la rifiutano. Serve una volta sola, e vale
+anche per TestFlight.
+
+1. Iscriviti dall'app con un'email del club diversa dalla tua (per esempio `milanacproclub+revisione@gmail.com`:
+   i messaggi arrivano alla stessa casella), completa i tre passi come **Giocatore** e accetta il regolamento.
+2. **Accettalo** dalla Sala Direttivo → Rosa e squadre.
+3. Scrivi email e password in App Store Connect (*Informazioni per la revisione* e *TestFlight → Informazioni sul
+   test*) e in Play Console (*Contenuti dell'app → Accesso all'app*). **Mai nel repository**: è pubblico.
+4. Lascialo nella rosa finché l'app è negli store: ricontrollano a ogni aggiornamento.
+
+Note per la revisione, da incollare:
+> The app organizes an amateur online football club: attendance, matches, lineups, chat. Anyone can download it and
+> sign up; a club manager then approves each request, so new accounts wait on a "pending" page. The demo account
+> below is already approved and shows every feature a player has. User-generated content: long-press a chat message to
+> report it or to block its author; reports reach the club managers, who answer within 24 hours. Account deletion:
+> profile photo → Impostazioni → "Elimina il mio account". The voice room uses the microphone only after the user
+> joins it.
+
+## 7. Prima di inviare: la lista
+- [ ] La **password di iscrizione** è spenta (Impostazioni → Password di iscrizione): entra comunque solo chi accetta
+      il Direttivo, e così chi scarica l'app dallo store può davvero iscriversi.
+- [ ] Le **email arrivano**: iscriviti con un indirizzo mai usato e prova "Password dimenticata". Senza un servizio
+      di posta collegato, Supabase scrive solo a chi fa parte del progetto (`docs/SETUP_SUPABASE.md`, punto 7).
+- [ ] Il **video d'apertura** non mostra maglie, stemmi, stadi o immagini di gioco di altri.
+- [ ] Nel **regolamento** il party e il canale si chiamano ancora "AC MILAN CLUB" e "AC MILAN PRO CLUB": cambia nome a
+      loro e al testo (Club → Regolamento e storia → *Modifica il regolamento*; tutti lo dovranno riaccettare), oppure
+      lascialo sapendo che un revisore può contestarlo.
+- [ ] La **stanza vocale** è stata provata su un telefono vero, anche con lo schermo spento.
+- [ ] L'account per i revisori entra, vede le partite e la chat ha qualche messaggio.
+- [ ] Le schermate sono quelle della versione che si invia.

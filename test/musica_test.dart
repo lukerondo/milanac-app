@@ -47,7 +47,7 @@ void main() {
     // Un file dal telefono al suo posto, poi di nuovo il club.
     await tester.tap(find.text('Scegli un file dal telefono'));
     await tester.pumpAndSettle();
-    expect(find.text('Canzoni iconiche FIFA.mp3'), findsOneWidget);
+    expect(find.text('Riscaldamento.mp3'), findsOneWidget);
     expect(find.text('Scelto dal tuo telefono'), findsOneWidget);
     await tester.tap(find.text('Torna alla colonna sonora del club'));
     await tester.pumpAndSettle();
@@ -78,10 +78,10 @@ void main() {
 
     // Sotto, le playlist e i video del club.
     await tester.scrollUntilVisible(
-      find.text('Le canzoni più iconiche di FIFA'),
+      find.text('La carica prima della partita'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Le canzoni più iconiche di FIFA'), findsOneWidget);
+    expect(find.text('La carica prima della partita'), findsOneWidget);
   });
 }

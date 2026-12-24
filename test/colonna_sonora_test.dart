@@ -65,7 +65,7 @@ class _Store extends MemorySoundtrackStore {
     values.clear();
   }
 
-  var next = ('/telefono/fifa.mp3', 'fifa.mp3');
+  var next = ('/telefono/brano.mp3', 'brano.mp3');
   final deleted = <String>[];
   var instantClub = true;
   var clubRequests = 0;
@@ -111,7 +111,7 @@ void main() {
       await pumpEventQueue();
       await ctrl.pickTrack();
       await pumpEventQueue();
-      expect(engine.loaded, '/telefono/fifa.mp3');
+      expect(engine.loaded, '/telefono/brano.mp3');
       expect(engine.playing, isTrue);
       expect(c.read(soundtrackProvider).playing, isTrue);
 
@@ -122,8 +122,8 @@ void main() {
       await pumpEventQueue();
       // La colonna sonora del club, sostituita dal primo file, resta sul telefono.
       expect(store.deleted, ['/telefono/canzone.ogg']);
-      expect(engine.loaded, '/telefono/fifa.mp3');
-      expect(c.read(soundtrackProvider).trackName, 'fifa.mp3');
+      expect(engine.loaded, '/telefono/brano.mp3');
+      expect(c.read(soundtrackProvider).trackName, 'brano.mp3');
       expect(c.read(soundtrackProvider).playing, isTrue);
       expect(engine.playing, isTrue);
 
@@ -150,7 +150,7 @@ void main() {
 
   test('colonna sonora: con la musica tolta, un primo file non leggibile non '
       'lascia una musica fantasma', () async {
-    final engine = _Engine()..broken.add('/telefono/fifa.mp3');
+    final engine = _Engine()..broken.add('/telefono/brano.mp3');
     final store = _Store()..values['source'] = 'none';
     final c = _container(engine, store);
     final ctrl = c.read(soundtrackProvider.notifier);
@@ -163,7 +163,7 @@ void main() {
     expect(s.playing, isFalse);
     expect(s.busy, isFalse);
     expect(s.source, SoundtrackSource.none);
-    expect(store.deleted, ['/telefono/fifa.mp3']);
+    expect(store.deleted, ['/telefono/brano.mp3']);
     expect(store.values['path'], isNull);
     expect(store.clubRequests, 0);
   });

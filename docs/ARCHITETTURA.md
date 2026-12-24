@@ -1,6 +1,6 @@
 # MILANAC Pro Club – Architettura dell'app
 
-App ufficiale del **MILANAC Pro Club** (EA SPORTS FC 27 – Pro Clubs).
+L'app di **MILANAC Pro Club**, un club amatoriale di calcio online.
 Obiettivi: **zero costi di gestione**, durata nel tempo, pubblicazione su **Google Play** e **App Store**
 con un unico codice.
 

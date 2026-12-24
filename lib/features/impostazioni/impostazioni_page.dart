@@ -498,6 +498,15 @@ class _ImpostazioniPageState extends ConsumerState<ImpostazioniPage> {
                       style: TextStyle(fontSize: 13, color: p.textMuted),
                     ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Non siamo affiliati a squadre, giochi, console o tornei: nomi e '
+                    'marchi sono dei rispettivi proprietari.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: p.textMuted),
+                  ),
+                ),
               ],
             ),
           ),

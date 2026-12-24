@@ -1,7 +1,7 @@
 # Informativa sulla privacy
 Ultimo aggiornamento: 12 ottobre 2026
 
-L'app MILANAC Pro Club è l'app interna del club amatoriale di EA SPORTS FC "MILANAC Pro Club". Non ha scopi commerciali, non mostra pubblicità e non vende dati a terzi.
+L'app MILANAC Pro Club serve a organizzare "MILANAC Pro Club", un club amatoriale di calcio online: presenze, partite, formazioni e chat. Chiunque può iscriversi; nel club si entra quando il Direttivo accetta la richiesta. L'app non ha scopi commerciali, non mostra pubblicità e non vende dati a terzi.
 
 ## Titolare del trattamento
 Il Direttivo del MILANAC Pro Club. Contatto: {{EMAIL}}

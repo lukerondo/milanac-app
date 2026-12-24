@@ -1,6 +1,6 @@
 # MILANAC Pro Club – App
 
-App ufficiale del **MILANAC Pro Club** (EA SPORTS FC 27 – Pro Clubs) per **Android** e **iOS**,
+L'app di **MILANAC Pro Club**, un club amatoriale di calcio online, per **Android** e **iOS**,
 scritta in **Flutter** con backend **Supabase** (piano gratuito).
 
 - Architettura e roadmap: [`docs/ARCHITETTURA.md`](docs/ARCHITETTURA.md)

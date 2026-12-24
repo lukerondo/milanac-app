@@ -185,7 +185,7 @@ class _IntroPageState extends ConsumerState<IntroPage>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Stemma Milano FC (versione non ufficiale di EA SPORTS FC 27).
+                        // Lo stemma del club.
                         FadeTransition(
                           opacity: CurvedAnimation(
                             parent: _progress,
