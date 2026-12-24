@@ -84,7 +84,7 @@ jobs:
       - name: App per Mac
         run: |
           xcodebuild -version
-          flutter build macos --release --dart-define-from-file=env/prod.json
+          flutter build macos --release --build-number="$(date -u +%y%m%d%H)" --dart-define-from-file=env/prod.json
       # Firma ad-hoc ("-"): niente certificato Apple, il Mac la apre la prima volta con tasto
       # destro → Apri. Prima tutto quello che sta dentro l'app, poi l'app con i suoi permessi
       # (sandbox, rete, microfono, file scelti), che la firma --deep da sola toglierebbe.

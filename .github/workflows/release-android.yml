@@ -41,12 +41,17 @@ jobs:
       - run: tools/flutter/prepara.sh
       - run: flutter pub get
       - run: flutter test
+      # Lo stesso numero da data e ora degli APK di prova (ci.yml): chi ha un APK può passare
+      # alla versione del Play Store senza disinstallare. Due pacchetti nella stessa ora
+      # avrebbero lo stesso numero e Google rifiuterebbe il secondo: si rilancia più tardi.
       - name: App Bundle
-        run: >
-          flutter build appbundle --release
-          --dart-define-from-file=env/prod.json
-          --build-number=${{ github.run_number }}
+        run: |
+          BUILD=$(date -u +%y%m%d%H)
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          flutter build appbundle --release \
+            --dart-define-from-file=env/prod.json \
+            --build-number="$BUILD"
       - uses: actions/upload-artifact@v4
         with:
-          name: milanac-android-${{ github.run_number }}
+          name: milanac-android-${{ env.BUILD }}
           path: build/app/outputs/bundle/release/app-release.aab

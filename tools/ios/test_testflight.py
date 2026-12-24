@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
 import io
 import sys
 import unittest
@@ -58,9 +59,14 @@ class TestFlight(unittest.TestCase):
     def test_app_e_numero_della_build(self):
         asc = FakeAsc()
         self.assertEqual(tf.find_app(asc.pages)["id"], "A1")
-        self.assertEqual(tf.next_build_number(asc.pages, "A1"), 1)
+        # Data e ora UTC, come gli APK.
+        now = datetime.datetime(2026, 12, 24, 14, 5, tzinfo=datetime.timezone.utc)
+        self.assertEqual(tf.next_build_number(asc.pages, "A1", now), 26122414)
         asc.builds = [{"id": "b", "attributes": {"version": v}} for v in ("3", "12", "7", "x")]
-        self.assertEqual(tf.next_build_number(asc.pages, "A1"), 13)
+        self.assertEqual(tf.next_build_number(asc.pages, "A1", now), 26122414)
+        # Due build nella stessa ora: Apple rifiuta un numero già usato.
+        asc.builds.append({"id": "b", "attributes": {"version": "26122414"}})
+        self.assertEqual(tf.next_build_number(asc.pages, "A1", now), 26122415)
 
     def test_app_mancante_spiega_cosa_fare(self):
         asc = FakeAsc()

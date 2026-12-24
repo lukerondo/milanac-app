@@ -5,7 +5,11 @@
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>
-		<string>$(DEVELOPMENT_LANGUAGE)</string>
+		<string>it</string>
+		<key>CFBundleLocalizations</key>
+		<array>
+			<string>it</string>
+		</array>
 		<key>CFBundleDisplayName</key>
 		<string>MILANAC</string>
 		<key>UIBackgroundModes</key>
@@ -15,6 +19,8 @@
 		</array>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Serve per caricare la foto della tua carta e le foto e le clip delle partite.</string>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>Serve per salvare nelle foto la tua carta e le locandine dei risultati.</string>
 		<key>NSCameraUsageDescription</key>
 		<string>Serve per registrare le clip degli highlights.</string>
 		<key>NSMicrophoneUsageDescription</key>
