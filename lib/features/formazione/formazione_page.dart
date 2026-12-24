@@ -27,7 +27,11 @@ import '../carta/card_stats.dart';
 import '../carta/carta_page.dart' show openPlayerCard;
 import '../carta/mini_card.dart' show CardPortrait;
 import '../carte/special_cards_repository.dart';
+import '../direttivo/direttivo_page.dart' show TonightAttendancePage;
+import '../presenze/attendance.dart';
+import '../presenze/attendance_ui.dart';
 import '../presenze/evening.dart';
+import '../presenze/presenze_page.dart' show attendanceDetail;
 import '../rosa/member.dart';
 import '../rosa/rosa_repository.dart';
 import 'formation_pdf.dart';
@@ -35,6 +39,7 @@ import 'formation_repository.dart';
 import 'lineup_news.dart';
 import 'modules.dart';
 import 'perspective_pitch.dart';
+import 'team_tonight.dart';
 
 /// La squadra chiesta dalla rotta della formazione (`/formazione?squadra=futuro`, i valori
 /// sono i nomi di [Team]); null = nessuna, si mostra quella del giocatore.
@@ -355,8 +360,15 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
   }
 
   /// Pubblica [f], quella che il Direttivo ha davanti (già salvata: con un salvataggio in
-  /// corso il pulsante è spento), anche se intanto ne arriva un'altra.
-  Future<void> _publish(Formation f) async {
+  /// corso il pulsante è spento), anche se intanto ne arriva un'altra. Prima dice quali
+  /// titolari stasera non ci sono.
+  Future<void> _publish(Formation f, Map<String, Member> members) async {
+    final tonight = ref.read(teamTonightProvider(f.team));
+    final starters = tonight.split([
+      for (final id in f.players.values) ?members[id],
+    ]);
+    final absent = starters?.absent ?? const <Member>[];
+    final silent = starters?.silent ?? const <Member>[];
     final repository = ref.read(formationRepositoryProvider);
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
@@ -364,9 +376,21 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Pubblicare la formazione?'),
-        content: Text(
-          '${f.team.label} la trova subito nella Home, in Formazione e in '
-          'Comunicazioni.',
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (absent.isNotEmpty)
+              _StartersWarning(absent, AttendanceStatus.assente),
+            if (silent.isNotEmpty) _StartersWarning(silent, null),
+            Text(
+              tonight.plays == false
+                  ? 'Stasera ${f.team.label} non gioca. La formazione vale solo '
+                        "per oggi: per un'altra serata pubblicala quel giorno."
+                  : '${f.team.label} la trova subito nella Home, in Formazione '
+                        'e in Comunicazioni.',
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -375,7 +399,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('Pubblica'),
+            child: Text(absent.isEmpty ? 'Pubblica' : 'Pubblica lo stesso'),
           ),
         ],
       ),
@@ -513,6 +537,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
         current: current,
         members: members.values.toList(),
         formation: formation,
+        tonight: tonight,
       );
       if (choice == null || !mounted) return;
       await _update(team, (f) => f.assign(i, choice.isEmpty ? null : choice));
@@ -635,6 +660,9 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
                                   !old &&
                                   member != null &&
                                   member.id == me,
+                              presence: canEdit && member != null
+                                  ? _presenceOnPitch(tonight, member.id)
+                                  : null,
                               onTap: canEdit
                                   ? () => pick(i, slot, member)
                                   : member == null
@@ -650,6 +678,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
             ),
           ),
           const SizedBox(height: 12),
+          if (canEdit) _TonightRow(members: members.values, tonight: tonight),
           if (!old) ...[
             Text(
               formationSummary(onField, formation.slots.length - onField),
@@ -689,7 +718,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
             FilledButton.icon(
               onPressed: _pendingSaves > 0 || _publishing
                   ? null
-                  : () => _publish(formation),
+                  : () => _publish(formation, allMembers),
               icon: _pendingSaves > 0 || _publishing
                   ? const SizedBox.square(
                       dimension: 18,
@@ -745,30 +774,7 @@ class _FormationBoardState extends ConsumerState<FormationBoard> {
             const SizedBox(height: 22),
             _SetPiecesSection(formation: formation, members: allMembers),
           ],
-          if (!old) ...[
-            const SizedBox(height: 22),
-            const SectionLabel('Panchina'),
-            const SizedBox(height: 8),
-            if (bench.isEmpty)
-              Text(
-                'Tutti i giocatori sono in campo.',
-                style: TextStyle(color: p.textMuted, fontSize: 15),
-              )
-            else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final m in bench)
-                    _BenchPill(
-                      member: m,
-                      onTap: canEdit
-                          ? null
-                          : () => openPlayerCard(context, m.id),
-                    ),
-                ],
-              ),
-          ],
+          if (!old) _Bench(members: bench, tonight: tonight, editable: canEdit),
         ],
       ],
     );
@@ -922,10 +928,184 @@ class _StatusPill extends StatelessWidget {
   );
 }
 
-/// Un giocatore in panchina.
+/// Nell'editor, sotto il campo: quanti ci sono stasera. Toccandola si aprono le presenze.
+class _TonightRow extends StatelessWidget {
+  const _TonightRow({required this.members, required this.tonight});
+
+  /// I giocatori della squadra.
+  final Iterable<Member> members;
+  final TeamTonight tonight;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final split = tonight.split(members);
+    if (split == null) return const SizedBox.shrink();
+    final late = split.here
+        .where(
+          (m) => tonight.answerOf(m.id)?.status == AttendanceStatus.ritardo,
+        )
+        .length;
+    final here = split.here.length - late;
+    final absent = split.absent.length, silent = split.silent.length;
+    final counts = [
+      if (here > 0) '$here ${here == 1 ? 'presente' : 'presenti'}',
+      if (late > 0) '$late in ritardo',
+      if (absent > 0) '$absent ${absent == 1 ? 'assente' : 'assenti'}',
+      if (silent > 0) '$silent senza risposta',
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          child: AppCard(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            radius: 14,
+            onTap: () => Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const TonightAttendancePage(),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Stasera: ${counts.join(' · ')}',
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// La panchina e, a parte, chi stasera non c'è; nell'editor ([editable]) anche chi non ha
+/// risposto, che ai giocatori risulta in panchina fino alle 18:30 e poi assente, come
+/// nell'annuncio in Comunicazioni.
+class _Bench extends StatelessWidget {
+  const _Bench({
+    required this.members,
+    required this.tonight,
+    required this.editable,
+  });
+
+  /// I giocatori della squadra non schierati.
+  final List<Member> members;
+  final TeamTonight tonight;
+  final bool editable;
+
+  @override
+  Widget build(BuildContext context) {
+    final split = editable ? tonight.split(members) : null;
+    List<Member> out(bool value) => [
+      for (final m in members)
+        if (tonight.isOut(m.id) == value) m,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, (title, group)) in [
+          ('Panchina', split?.here ?? out(false)),
+          ('Non hanno risposto', split?.silent ?? const <Member>[]),
+          ('Assenti stasera', split?.absent ?? out(true)),
+        ].indexed)
+          if (i == 0 || group.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            SectionLabel(title),
+            const SizedBox(height: 8),
+            if (group.isEmpty)
+              Text(
+                members.isEmpty
+                    ? 'Tutti i giocatori sono in campo.'
+                    : 'Nessun altro, per ora.',
+                style: TextStyle(color: context.pal.textMuted, fontSize: 15),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final m in group)
+                    _BenchPill(
+                      member: m,
+                      out: i == 2,
+                      onTap: editable
+                          ? null
+                          : () => openPlayerCard(context, m.id),
+                    ),
+                ],
+              ),
+          ],
+      ],
+    );
+  }
+}
+
+/// Nella domanda prima di pubblicare: i titolari assenti o senza risposta, per nome.
+class _StartersWarning extends StatelessWidget {
+  const _StartersWarning(this.members, this.status);
+  final List<Member> members;
+
+  /// null = senza risposta.
+  final AttendanceStatus? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.pal.status(status);
+    final one = members.length == 1;
+    final what = status == null
+        ? 'senza risposta'
+        : one
+        ? 'assente'
+        : 'assenti';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            status == null
+                ? Icons.help_outline_rounded
+                : Icons.event_busy_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${one ? 'Titolare' : 'Titolari'} $what',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  members.map((m) => m.displayName).join(', '),
+                  style: TextStyle(color: context.pal.text),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un giocatore in panchina, o assente ([out]: in grigio).
 class _BenchPill extends StatelessWidget {
-  const _BenchPill({required this.member, this.onTap});
+  const _BenchPill({required this.member, required this.out, this.onTap});
   final Member member;
+  final bool out;
   final VoidCallback? onTap;
 
   @override
@@ -941,7 +1121,10 @@ class _BenchPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MemberAvatar(member: member, radius: 14),
+          Opacity(
+            opacity: out ? .5 : 1,
+            child: MemberAvatar(member: member, radius: 14),
+          ),
           const SizedBox(width: 8),
           Text(
             [
@@ -949,7 +1132,7 @@ class _BenchPill extends StatelessWidget {
               if (member.fieldPosition != null) member.fieldPosition!,
             ].join(' · '),
             style: TextStyle(
-              color: p.text,
+              color: out ? p.textMuted : p.text,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -1139,12 +1322,14 @@ Future<String?> _pickTaker(
               _ChoiceTile(
                 member: m,
                 title: _numberAndName(m),
-                subtitle: [
-                  position,
-                  if (formation.setPiecesOf(m.id) case final roles
-                      when roles.isNotEmpty)
-                    'batte già: ${roles.map((r) => r.short).join(', ')}',
-                ].join(' · '),
+                subtitle: Text(
+                  [
+                    position,
+                    if (formation.setPiecesOf(m.id) case final roles
+                        when roles.isNotEmpty)
+                      'batte già: ${roles.map((r) => r.short).join(', ')}',
+                  ].join(' · '),
+                ),
                 selected: m.id == current,
                 onTap: () => Navigator.pop(c, m.id),
               ),
@@ -1166,21 +1351,29 @@ class _ChoiceTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.trailing,
+    this.out = false,
   });
   final Member member;
   final String title;
-  final String subtitle;
+  final Widget subtitle;
   final bool selected;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// Stasera è assente: in grigio, ma si può scegliere lo stesso.
+  final bool out;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return ListTile(
-      leading: MemberAvatar(member: member, radius: 20),
+      leading: Opacity(
+        opacity: out ? .5 : 1,
+        child: MemberAvatar(member: member, radius: 20),
+      ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle),
+      subtitle: subtitle,
+      textColor: out ? p.textMuted : null,
       trailing: selected
           ? Row(
               mainAxisSize: MainAxisSize.min,
@@ -1203,20 +1396,40 @@ class _ChoiceTile extends StatelessWidget {
 }
 
 /// Restituisce l'id del giocatore scelto, '' per liberare la posizione, null se annullato.
+/// Se stasera si gioca sono divisi in chi c'è, chi non ha risposto e chi è assente.
 Future<String?> _pickPlayer(
   BuildContext context, {
   required SlotPosition slot,
   required Member? current,
   required List<Member> members,
   required Formation formation,
+  required TeamTonight tonight,
 }) {
-  // Prima chi gioca in quel ruolo, poi gli altri.
+  // Prima chi gioca in quel ruolo, poi in quel reparto, poi i più forti.
+  int distance(Member m) => m.fieldPosition == slot.label
+      ? 0
+      : repartoOf(m.fieldPosition) == repartoOf(slot.label)
+      ? 1
+      : 2;
   final sorted = List.of(members)
     ..sort((a, b) {
-      final ra = a.fieldPosition == slot.label ? 0 : 1;
-      final rb = b.fieldPosition == slot.label ? 0 : 1;
-      return ra != rb ? ra - rb : a.displayName.compareTo(b.displayName);
+      final byRole = distance(a) - distance(b);
+      if (byRole != 0) return byRole;
+      final byOverall = (b.overall ?? 0) - (a.overall ?? 0);
+      return byOverall != 0
+          ? byOverall
+          : a.displayName.compareTo(b.displayName);
     });
+  final split = tonight.split(sorted);
+  final groups = <(String?, AttendanceStatus?, List<Member>)>[
+    if (split == null)
+      (null, null, sorted)
+    else ...[
+      ('Ci sono', AttendanceStatus.presente, split.here),
+      ('Non hanno risposto', null, split.silent),
+      ('Assenti', AttendanceStatus.assente, split.absent),
+    ],
+  ];
 
   return showModalBottomSheet<String>(
     context: context,
@@ -1224,6 +1437,33 @@ Future<String?> _pickPlayer(
     isScrollControlled: true,
     builder: (c) {
       final p = c.pal;
+
+      // "ATT · Arrivo alle 21:50 · Esco tardi da lavoro": il ritardo nel suo colore.
+      Widget subtitle(Member m) {
+        final answer = tonight.answerOf(m.id);
+        final late = answer?.status == AttendanceStatus.ritardo;
+        final parts = [
+          if (m.fieldPosition case final position?) (position, null),
+          if (answer != null)
+            if (attendanceDetail(answer) case final detail?)
+              (detail, late ? p.warning : null),
+          // Chi è già in questo posto non si sposta.
+          if (formation.players.containsValue(m.id) && m.id != current?.id)
+            ('già in campo: verrà spostato', null),
+        ];
+        return Text.rich(
+          TextSpan(
+            children: [
+              for (final (i, (text, color)) in parts.indexed)
+                TextSpan(
+                  text: i == 0 ? text : ' · $text',
+                  style: TextStyle(color: color),
+                ),
+            ],
+          ),
+        );
+      }
+
       return DraggableScrollableSheet(
         expand: false,
         initialChildSize: .6,
@@ -1252,23 +1492,29 @@ Future<String?> _pickPlayer(
                 subtitle: const Text("Il ruolo passa all'IA"),
                 onTap: () => Navigator.pop(c, ''),
               ),
-            for (final m in sorted)
-              _ChoiceTile(
-                member: m,
-                title: m.displayName,
-                subtitle: [
-                  if (m.fieldPosition != null) m.fieldPosition!,
-                  // Chi è già in questo posto non si sposta.
-                  if (formation.players.containsValue(m.id) &&
-                      m.id != current?.id)
-                    'già in campo: verrà spostato',
-                ].join(' · '),
-                trailing: m.fieldPosition == slot.label
-                    ? Icon(Icons.star_rounded, color: p.accentText)
-                    : null,
-                selected: m.id == current?.id,
-                onTap: () => Navigator.pop(c, m.id),
-              ),
+            for (final (title, status, group) in groups) ...[
+              if (title != null && group.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                  child: AttendanceGroupLabel(
+                    title: title,
+                    count: group.length,
+                    status: status,
+                  ),
+                ),
+              for (final m in group)
+                _ChoiceTile(
+                  member: m,
+                  title: m.displayName,
+                  subtitle: subtitle(m),
+                  out: status == AttendanceStatus.assente,
+                  trailing: m.fieldPosition == slot.label
+                      ? Icon(Icons.star_rounded, color: p.accentText)
+                      : null,
+                  selected: m.id == current?.id,
+                  onTap: () => Navigator.pop(c, m.id),
+                ),
+            ],
           ],
         ),
       );
@@ -1299,11 +1545,15 @@ class _PitchCard extends ConsumerWidget {
   const _PitchCard({
     required this.slot,
     required this.member,
+    this.presence,
     this.mine = false,
     this.onTap,
   });
   final SlotPosition slot;
   final Member? member;
+
+  /// Nell'editor: se stasera c'è (vedi [_presenceOnPitch]).
+  final _Presence? presence;
 
   /// La carta di chi guarda: più grande, con l'alone d'oro e "TU".
   final bool mine;
@@ -1344,6 +1594,8 @@ class _PitchCard extends ConsumerWidget {
         CardColors.text,
       ),
     };
+    final tag = presence?.tag;
+    final ring = tag == null ? null : AppPalette.dark.status(presence!.status);
     final name = TextStyle(
       fontFamily: sportFont,
       fontSize: 10,
@@ -1379,8 +1631,8 @@ class _PitchCard extends ConsumerWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(7),
               border: Border.all(
-                color: mine ? MilanacColors.goldLight : border,
-                width: mine ? 2.5 : 1.5,
+                color: mine ? MilanacColors.goldLight : ring ?? border,
+                width: mine || ring != null ? 2.5 : 1.5,
               ),
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -1461,11 +1713,16 @@ class _PitchCard extends ConsumerWidget {
             ),
           );
     if (mine) card = _MineOnPitch(child: card);
+    if (ring != null) card = _tagged(card, _CardTag(tag!, ring));
     return Semantics(
       button: onTap != null,
       label: m == null
           ? "${slot.label}: ruolo all'IA"
-          : '${slot.label}: ${m.displayName}${mine ? ', sei tu' : ''}',
+          : [
+              '${slot.label}: ${m.displayName}',
+              ?presence?.label,
+              if (mine) 'sei tu',
+            ].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
@@ -1494,23 +1751,47 @@ class _MineOnPitch extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       child: child,
     ),
-    child: Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.expand,
-      children: [
-        child,
-        const Positioned(
-          top: -8,
-          left: 0,
-          right: 0,
-          child: Center(child: _CardTag('TU', MilanacColors.goldLight)),
-        ),
-      ],
-    ),
+    child: _tagged(child, const _CardTag('TU', MilanacColors.goldLight)),
   );
 }
 
-/// Etichetta a cavallo del bordo alto di una carta in campo: non copre overall e ruolo.
+/// Se un titolare stasera c'è, sulla sua carta nell'editor: bordo ed etichetta ([tag]) nel
+/// colore dello stato e la stessa cosa detta dai lettori di schermo ([label]).
+typedef _Presence = ({AttendanceStatus? status, String? tag, String label});
+
+/// null se delle risposte di stasera non si sa niente. Chi è presente non ha etichetta.
+_Presence? _presenceOnPitch(TeamTonight tonight, String playerId) {
+  if (tonight.answers == null) return null;
+  final answer = tonight.answerOf(playerId);
+  final status = answer?.status;
+  return switch (status) {
+    null => (status: status, tag: '?', label: 'non ha risposto'),
+    AttendanceStatus.presente => (status: status, tag: null, label: 'presente'),
+    AttendanceStatus.ritardo => (
+      status: status,
+      tag: answer!.arrivalTime,
+      label: 'in ritardo, arrivo alle ${answer.arrivalTime}',
+    ),
+    AttendanceStatus.assente => (
+      status: status,
+      tag: 'ASSENTE',
+      label: 'assente',
+    ),
+  };
+}
+
+/// Una carta in campo con la sua etichetta a cavallo del bordo alto: non copre overall e
+/// ruolo.
+Widget _tagged(Widget card, _CardTag tag) => Stack(
+  clipBehavior: Clip.none,
+  fit: StackFit.expand,
+  children: [
+    card,
+    Positioned(top: -8, left: 0, right: 0, child: Center(child: tag)),
+  ],
+);
+
+/// L'etichetta di una carta in campo: "TU", "21:50", "ASSENTE" o "?".
 class _CardTag extends StatelessWidget {
   const _CardTag(this.text, this.color);
   final String text;

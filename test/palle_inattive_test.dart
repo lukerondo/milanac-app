@@ -365,9 +365,12 @@ void main() {
         ),
         findsOneWidget,
       );
+      final subtitle =
+          tester.widget<ListTile>(row('Marco Rossi')).subtitle! as Text;
+      // Nei giorni con la serata c'è anche il suo ritardo.
       expect(
-        (tester.widget<ListTile>(row('Marco Rossi')).subtitle! as Text).data,
-        'ATT',
+        subtitle.textSpan!.toPlainText(),
+        allOf(startsWith('ATT'), isNot(contains('verrà spostato'))),
       );
       expect(nameColor('Luca Bianchi'), p.text);
     });

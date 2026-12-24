@@ -4,76 +4,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/auth/profile.dart';
 import '../../core/auth/providers.dart';
-import '../../core/clock.dart';
-import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/ui.dart';
 import '../calendario/club_break.dart';
-import '../calendario/events_repository.dart';
 import '../carta/mini_card.dart';
 import '../presenze/attendance.dart';
-import '../presenze/attendance_repository.dart';
-import '../presenze/evening.dart';
 import '../rosa/rosa_repository.dart';
 import 'formation_repository.dart';
 import 'formazione_page.dart' show formationPath;
 import 'modules.dart';
-
-/// La serata di oggi di una squadra, per la sua formazione: se si gioca e chi c'è.
-class TeamTonight {
-  const TeamTonight({
-    required this.today,
-    this.plays,
-    this.pause,
-    this.answers,
-  });
-
-  /// Oggi in Italia.
-  final DateTime today;
-
-  /// Stasera la squadra ha la serata; null finché calendario e pause non arrivano.
-  final bool? plays;
-
-  /// La pausa che la ferma stasera (null = nessuna).
-  final ClubBreak? pause;
-
-  /// Le risposte di stasera, per giocatore. null se non c'è la serata o se non sono ancora
-  /// arrivate: allora di chi c'è non si dice niente.
-  final Map<String, AttendanceEntry>? answers;
-
-  /// Stasera risulta assente, anche solo perché non ha risposto entro le 18:30.
-  bool isOut(String playerId) =>
-      answers?[playerId]?.status == AttendanceStatus.assente;
-}
-
-final teamTonightProvider = Provider.autoDispose.family<TeamTonight, Team>((
-  ref,
-  team,
-) {
-  final today = italianDay(ref.watch(clockProvider)());
-  final events = ref.watch(eventsProvider).value;
-  final breaks = ref.watch(clubBreaksProvider);
-  if (events == null || breaks == null) return TeamTonight(today: today);
-  if (eveningEvent(events, today, breaks: breaks, teams: {team}) == null) {
-    return TeamTonight(
-      today: today,
-      plays: false,
-      pause: breakOn(breaks, today, {team}),
-    );
-  }
-  final entries = ref.watch(attendanceProvider).value;
-  return TeamTonight(
-    today: today,
-    plays: true,
-    answers: entries == null
-        ? null
-        : {
-            for (final e in entries)
-              if (e.date == today) e.playerId: e,
-          },
-  );
-});
+import 'team_tonight.dart';
 
 /// La risposta a "gioco io?" per chi guarda.
 class LineupNews {
