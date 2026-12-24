@@ -2980,7 +2980,7 @@ do $$ begin
   assert not has_function_privilege('authenticated', 'public.signup_mode()', 'execute')
      and not has_function_privilege('authenticated', 'public.signup_origin()', 'execute')
      and not has_function_privilege('authenticated', 'public.signup_email_hash(text)', 'execute')
-     and not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text)', 'execute'),
+     and not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text, text)', 'execute'),
     'funzioni interne non chiamabili dalle app';
 end $$;
 
@@ -3238,8 +3238,8 @@ reset role;
 select pg_temp.as_user(null);
 delete from app_config where key = 'signup_mode';
 do $$ begin
-  assert not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text)', 'execute')
-     and has_function_privilege('authenticated', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text)', 'execute'),
+  assert not has_function_privilege('anon', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text, text)', 'execute')
+     and has_function_privilege('authenticated', 'public.complete_registration(text, text, int, text, text, text[], boolean, text, text[], text, int, text, jsonb, text, int, text, text)', 'execute'),
     'la registrazione nuova: solo per chi è collegato';
   assert (select count(*) from pg_proc where proname = 'complete_registration') = 1,
     'una sola versione di complete_registration (le app di prima usano i valori predefiniti)';
@@ -3332,7 +3332,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000044a1');
 do $$ begin
   assert (select count(*) from events) >= 1, 'accettato, legge i dati del club';
 end $$;
--- Chi chiede il Direttivo ha dato la password del Direttivo: entra subito.
+-- Chi chiede il Direttivo, anche con la sua password, aspetta come gli altri (0052).
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
 do $$ begin
   assert complete_registration('Dario', 'Diretto', 1990, 'DIRETTO', null, array['milanac'], true, 'prova-test', array['capitano'], 'CC', 8, 'ps5', null, null, 75, null)
@@ -3340,7 +3340,15 @@ do $$ begin
 end $$;
 select accept_rules((select max(number) from rules_versions));
 do $$ begin
-  assert (select club_role from profiles where id = auth.uid()) = 'direttivo', 'entrato subito nel Direttivo';
+  assert (select club_role from profiles where id = auth.uid()) = 'pending', 'la password non basta: aspetta';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select approve_member('00000000-0000-0000-0000-0000000044a3');
+do $$ begin
+  assert (select club_role from profiles where id = '00000000-0000-0000-0000-0000000044a3') = 'direttivo',
+    'accettato, entra nel Direttivo';
+  assert (select direttivo_roles from profiles where id = '00000000-0000-0000-0000-0000000044a3') = array['capitano'],
+    'con il suo ruolo';
 end $$;
 -- Spenta dal Direttivo: si entra subito come prima.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
