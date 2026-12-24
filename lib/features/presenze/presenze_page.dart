@@ -1133,25 +1133,13 @@ class _StatsRow extends StatelessWidget {
               MemberAvatar(member: member, radius: 19),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isMe ? '${member.displayName} (tu)' : member.displayName,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${_count(stats.present, 'volta puntuale', 'volte puntuale')}'
-                      '\u00a0· ${_count(stats.late, 'ritardo', 'ritardi')}'
-                      '\u00a0· ${_count(stats.absent, 'assenza', 'assenze')}'
-                      '${stats.autoAbsent > 0 ? ' (${stats.autoAbsent} senza risposta)' : ''}',
-                      style: TextStyle(color: p.textMuted, fontSize: 14),
-                    ),
-                  ],
+                child: Text(
+                  isMe ? '${member.displayName} (tu)' : member.displayName,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1166,7 +1154,15 @@ class _StatsRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          Text(
+            '${_count(stats.present, 'volta puntuale', 'volte puntuale')}'
+            '\u00a0· ${_count(stats.late, 'ritardo', 'ritardi')}'
+            '\u00a0· ${_count(stats.absent, 'assenza', 'assenze')}'
+            '${stats.autoAbsent > 0 ? ' (${stats.autoAbsent} senza risposta)' : ''}',
+            style: TextStyle(color: p.textMuted, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
           _HistoryStrip(history: history.take(10).toList()),
         ],
       ),
