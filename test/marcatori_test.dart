@@ -172,12 +172,20 @@ void main() {
       _player('att', 'Rossi', position: 'ATT'),
       _player('dc', 'Bianchi', position: 'DC'),
       _player('cc', 'Verdi', position: 'CC'),
+      _player('ala', 'Gialli', position: 'AD'),
+      _player('terzino', 'Blu', position: 'TS'),
+      _player('boh', 'Alfa'),
     ];
     List<String> of(Map<int, String> eleven) => [
       for (final m in scorerChoices(players, eleven)) m.id,
     ];
-    expect(of(const {}), ['att', 'cc', 'dc', 'por']);
-    expect(of({0: 'por', 5: 'dc'}), ['dc', 'por', 'att', 'cc']);
+    const others = ['att', 'ala', 'cc', 'terzino', 'dc', 'por', 'boh'];
+    expect(of(const {}), others);
+    expect(of({0: 'por', 5: 'dc'}), [
+      'dc',
+      'por',
+      ...others.where((id) => id != 'dc' && id != 'por'),
+    ]);
   });
 
   test('Server senza la colonna dei marcatori: si salva il resto, minuti '

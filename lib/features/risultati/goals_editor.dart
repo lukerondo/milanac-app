@@ -351,12 +351,13 @@ class _GoalsFieldState extends ConsumerState<GoalsField> {
 }
 
 /// I pulsanti dei marcatori: prima gli undici di quella sera ([eleven]: casella →
-/// giocatore), dall'attacco alla porta, poi gli altri.
+/// giocatore), dall'attacco alla porta, poi gli altri; in fondo chi non ha un ruolo.
 List<Member> scorerChoices(List<Member> players, Map<int, String> eleven) {
   final slot = {for (final e in eleven.entries) e.value: e.key};
   int rank(Member m) => switch (slot[m.id]) {
     final s? => 99 - s,
-    null => 100 + ['ATT', 'CC', 'DC', 'POR'].indexOf(m.fieldPosition ?? 'POR'),
+    // L'elenco dei ruoli va dalla porta all'attacco.
+    null => 200 - fieldPositions.indexOf(m.fieldPosition ?? ''),
   };
   return [...players]..sort((a, b) {
     final byRank = rank(a).compareTo(rank(b));

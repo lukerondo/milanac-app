@@ -48,8 +48,8 @@ Future<ProviderContainer> _startApp(
 
 Future<void> _openMatch(WidgetTester tester, String opponent) async {
   await goToSection(tester, 'Risultati');
-  await tester.tap(find.text(opponent));
-  await tester.pumpAndSettle();
+  // Sotto il bilancio e le ultime cinque partite.
+  await scrollAndTap(tester, find.text(opponent));
 }
 
 /// Il minuto scritto in un campo dell'editor.
