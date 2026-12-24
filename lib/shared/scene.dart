@@ -42,7 +42,7 @@ class StadiumBackdrop extends StatelessWidget {
   final double fadeFrom;
   final Alignment alignment;
 
-  /// Il contenuto sta al centro (la copertina dell'accesso).
+  /// Il contenuto sta al centro (la copertina di accesso e attesa).
   final bool centered;
 
   static final _veil = [
