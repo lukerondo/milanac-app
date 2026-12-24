@@ -275,6 +275,18 @@ void main() {
       expect(find.text(BrowserNotifications.proposal), findsNothing);
     });
 
+    testWidgets('la proposta non resta sullo schermo a chi non la vuole', (
+      tester,
+    ) async {
+      final c = await page(tester, WebPushPermission.ask);
+      await notifier(c).sync();
+      await tester.pumpAndSettle();
+      expect(find.text(BrowserNotifications.proposal), findsOneWidget);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      expect(find.text(BrowserNotifications.proposal), findsNothing);
+    });
+
     testWidgets(
       'notifica con l\'app davanti: avviso in basso con "Apri"; clic su '
       'una notifica di sistema: si apre la sezione',

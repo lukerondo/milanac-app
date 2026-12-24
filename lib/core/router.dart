@@ -136,7 +136,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (moved != null) return moved;
       final loc = state.matchedLocation;
       if (!ref.read(introDoneProvider)) {
-        // Un link aperto ad app chiusa: ricordiamo dove andare dopo l'intro.
+        // Una notifica aperta ad app chiusa: ricordiamo dove andare dopo l'intro.
         if (loc != '/intro' && !gatePaths.contains(loc)) {
           pending.set(state.uri.toString());
         }
@@ -157,7 +157,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             );
       // Passate le porte: alla sezione in sospeso, o alla Home.
       if (target == goHome) return pending.take() ?? '/';
-      if (target == null && !gatePaths.contains(loc)) return pending.take();
+      if (target == null && loc == '/') return pending.take();
       return target;
     },
     routes: [

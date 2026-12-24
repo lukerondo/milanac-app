@@ -196,6 +196,7 @@ class BrowserNotifications extends Notifier<BrowserPushStatus> {
     messengerKey.currentState?.showSnackBar(
       SnackBar(
         content: const Text(proposal),
+        persist: false,
         duration: const Duration(seconds: 12),
         action: SnackBarAction(
           label: 'Attiva',

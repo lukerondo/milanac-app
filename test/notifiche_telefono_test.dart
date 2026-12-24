@@ -367,6 +367,31 @@ void main() {
     expect(phone.scheduled, isNotEmpty);
   });
 
+  testWidgets(
+    'l\'avviso con "Apri" se ne va da solo e non ferma i messaggi dopo',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(scaffoldMessengerKey: messengerKey, home: const Scaffold()),
+      );
+      PushService.instance.showInApp(
+        title: '#Generale · Marco',
+        body: 'Chi c\'è stasera?',
+        data: const {'route': '/chat/main'},
+      );
+      showAppMessage('Risposta non salvata: riprova.');
+      await tester.pumpAndSettle();
+      expect(find.text('Apri'), findsOneWidget);
+      expect(find.text('Risposta non salvata: riprova.'), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Apri'), findsNothing);
+      expect(find.text('Risposta non salvata: riprova.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
   test('i testi di Impostazioni dicono quello che succede davvero', () {
     expect(
       attendanceReminderHint(Alerts.server),

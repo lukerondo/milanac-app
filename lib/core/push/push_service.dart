@@ -182,6 +182,9 @@ class PushService {
     final route = data['route'];
     messengerKey.currentState?.showSnackBar(
       SnackBar(
+        // Con "Apri" resterebbe finché non lo si tocca, e fermerebbe i messaggi dopo.
+        persist: false,
+        duration: const Duration(seconds: 6),
         content: Text(
           [
             title,

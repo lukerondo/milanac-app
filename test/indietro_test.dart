@@ -292,6 +292,10 @@ void main() {
       await tapNotification(tester, '/partite?scheda=risultati');
       expect(shown(container), '/login');
       expect(container.read(pendingRouteProvider), '/partite?scheda=risultati');
+      // Una pagina aperta da lì si legge: la notifica aspetta la Home.
+      await go(container, tester, '/regolamento');
+      expect(shown(container), '/regolamento');
+      expect(container.read(pendingRouteProvider), '/partite?scheda=risultati');
       await go(container, tester, '/');
       expect(shown(container), '/partite?scheda=risultati');
       expect(container.read(pendingRouteProvider), isNull);
