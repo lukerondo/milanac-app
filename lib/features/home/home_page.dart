@@ -10,6 +10,7 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
 import '../../shared/update_card.dart';
@@ -44,6 +45,7 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
+    clipBehavior: ColumnSides.clipOf(context),
     padding: const EdgeInsets.only(bottom: 32),
     // Ogni card è un elemento dell'elenco: una colonna sola con tutte dentro manda in
     // errore il lettore di schermo quando esce per metà dalla vista (Flutter 3.47).

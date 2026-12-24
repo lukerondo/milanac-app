@@ -19,6 +19,7 @@ import '../../core/push/push_service.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/link_text.dart';
 import '../../shared/member_photo.dart';
@@ -1169,7 +1170,7 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
         ],
       ),
     );
-    return DecoratedBox(
+    return WideBand(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),
@@ -1479,7 +1480,7 @@ class _ReadOnlyNote extends StatelessWidget {
         ],
       ),
     );
-    return DecoratedBox(
+    return WideBand(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),

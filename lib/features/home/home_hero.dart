@@ -7,6 +7,7 @@ import '../../core/auth/providers.dart';
 import '../../core/clock.dart';
 import '../../core/italian_time.dart';
 import '../../core/theme.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/scene.dart';
 import '../../shared/ui.dart';
 import '../carta/live_card.dart';
@@ -56,8 +57,8 @@ class HomeHero extends ConsumerWidget {
           clipBehavior: Clip.none,
           children: [
             Positioned(
-              left: 0,
-              right: 0,
+              left: -ColumnSides.of(context),
+              right: -ColumnSides.of(context),
               top: 0,
               bottom: -_overlap,
               child: StadiumBackdrop(

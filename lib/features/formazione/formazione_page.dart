@@ -16,6 +16,7 @@ import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
 import '../../shared/async_view.dart';
+import '../../shared/column_sides.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
@@ -734,7 +735,7 @@ class _Band extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return DecoratedBox(
+    return WideBand(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(bottom: BorderSide(color: p.border)),
