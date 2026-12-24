@@ -188,7 +188,7 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
    del Direttivo), risposta con i tre pulsanti fino alle 18:30 ("Chiude tra 2 ore" nelle ultime
    tre), "Siamo in 14" con le maglie e i volti di chi c'è. Le serate sono dal
    **lunedì al venerdì, 21:30-23:30** (regolamento): sabato e domenica, senza un evento in
-   calendario, la card dice "Riposo" e porta alla prossima serata. Nel giorno di una
+   calendario, la card dice "Riposo" e fa già rispondere per la prossima. Nel giorno di una
    partita diventa il **Match Day**: tabellone con lo stemma contro l'avversario e il conto
    alla rovescia al calcio d'inizio (poi "in corso" e il fischio finale), chi è pronto con i
    volti, lo stato della formazione e il codice del party da copiare (lo scrive il

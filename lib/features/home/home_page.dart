@@ -284,7 +284,9 @@ class _NoEvening extends StatelessWidget {
               ),
             ),
           ),
-          if (pause == null) RestDayAnswer(day: next.day),
+          // Alla partita si risponde dalla sua locandina, qui sotto.
+          if (pause == null && !event.type.isMatch)
+            RestDayAnswer(day: next.day),
         ],
       ),
     );
