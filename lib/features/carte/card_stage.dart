@@ -376,6 +376,7 @@ class EmptyCardsStage extends StatelessWidget {
           if (onAssign != null) ...[
             const SizedBox(height: 16),
             FilledButton(
+              style: heroButtonStyle,
               onPressed: onAssign,
               child: const Text("Assegna quelle dell'ultima partita"),
             ),

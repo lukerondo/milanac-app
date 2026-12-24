@@ -148,6 +148,13 @@ class HeroText {
   static const accent = MilanacColors.goldLight;
 }
 
+/// Il pulsante pieno sopra una scena scura: oro anche nel tema chiaro, dove quello di
+/// serie è nero e non si vedrebbe.
+final heroButtonStyle = FilledButton.styleFrom(
+  backgroundColor: AppPalette.dark.accent,
+  foregroundColor: AppPalette.dark.onAccent,
+);
+
 /// Selettore a schede in stile nero oro (scheda attiva con la pillola dorata).
 class SegmentedTabs extends StatelessWidget {
   const SegmentedTabs({

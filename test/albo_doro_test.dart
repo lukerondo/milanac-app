@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/auth/profile.dart';
+import 'package:milanac/core/auth/providers.dart';
+import 'package:milanac/features/albo_doro/albo_doro_page.dart';
 import 'package:milanac/features/albo_doro/trophies_repository.dart';
 import 'package:milanac/features/albo_doro/trophy.dart';
 import 'package:milanac/features/intro/intro_state.dart';
@@ -126,5 +129,42 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('Coppa di Natale 2026'), findsOneWidget);
+  });
+
+  testWidgets('Albo d\'oro: i trofei stanno disegnati sui ripiani e si apre '
+      'toccando anche il nome', (tester) async {
+    await openAlbo(tester);
+    await tester.tap(find.text('2025/26'));
+    await tester.pumpAndSettle();
+    final trophies = find.byType(TrophyVisual);
+    expect(trophies, findsNWidgets(5));
+    expect(tester.getSize(trophies.first).width, greaterThanOrEqualTo(64));
+
+    await tester.tap(find.text('Coppa FVPA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Finale vinta 3-2 ai supplementari.'), findsOneWidget);
+  });
+
+  testWidgets('Albo d\'oro vuoto: il pulsante per riempirlo c\'è una volta, e '
+      'solo per il Direttivo', (tester) async {
+    await openAlbo(tester);
+    expect(find.text('Bacheca ancora vuota'), findsOneWidget);
+    expect(find.text('Aggiungi un trofeo'), findsOneWidget);
+    expect(find.byType(TrophyVisual), findsNothing);
+
+    ProviderScope.containerOf(tester.element(find.byType(AlboDoroPage)))
+        .read(demoProfileProvider.notifier)
+        .update(
+          (p) => Profile(
+            id: p.id,
+            displayName: p.displayName,
+            role: ClubRole.giocatore,
+            registrationCompleted: true,
+            rulesAcceptedVersion: p.rulesAcceptedVersion,
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('Bacheca ancora vuota'), findsOneWidget);
+    expect(find.text('Aggiungi un trofeo'), findsNothing);
   });
 }
