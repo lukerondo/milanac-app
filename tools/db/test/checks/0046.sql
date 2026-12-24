@@ -214,6 +214,54 @@ do $$ begin
     'solo per chi è collegato';
 end $$;
 
+-- "Annulla" del Direttivo dopo le 18:30: chi non aveva risposto torna "non ha risposto". Lo può
+-- fare solo il Direttivo, solo rimettendo la riga di prima; segnare "Assente" resta una risposta.
+select pg_temp.as_user(null);
+insert into attendance (player_id, date, status, auto) values
+  ('00000000-0000-0000-0000-0000000044a4', '2030-04-05', 'assente', true);
+create function pg_temp.segna(p_status attendance_status, p_auto boolean) returns text language plpgsql as $$
+declare r attendance;
+begin
+  -- Come l'app: l'upsert manda "auto" solo quando rimette un'assenza automatica.
+  if p_auto then
+    insert into attendance (player_id, date, status, auto)
+    values ('00000000-0000-0000-0000-0000000044a4', '2030-04-05', p_status, true)
+    on conflict (player_id, date) do update set status = excluded.status, auto = excluded.auto
+    returning * into r;
+  else
+    insert into attendance (player_id, date, status)
+    values ('00000000-0000-0000-0000-0000000044a4', '2030-04-05', p_status)
+    on conflict (player_id, date) do update set status = excluded.status
+    returning * into r;
+  end if;
+  return r.status || ' ' || r.auto || ' ' || (r.set_by is not null);
+end $$;
+grant execute on function pg_temp.segna(attendance_status, boolean) to authenticated;
+select set_config('milanac.now', '2030-04-05 19:00 Europe/Rome', false);
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+do $$ begin
+  assert pg_temp.segna('assente', false) = 'assente false true', 'segnata sopra una automatica: risposta vera';
+end $$;
+reset role;
+select pg_temp.as_user(null);
+update attendance set auto = true, set_by = null
+where player_id = '00000000-0000-0000-0000-0000000044a4' and date = '2030-04-05';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+do $$ begin
+  assert pg_temp.segna('presente', false) = 'presente false true', 'segnato presente';
+  assert pg_temp.segna('assente', true) = 'assente true false', 'annullato: di nuovo "non ha risposto"';
+  assert pg_temp.segna('presente', true) = 'presente false true', 'presente non è mai automatico';
+end $$;
+-- Un giocatore non si dichiara "senza risposta".
+select set_config('milanac.now', '2030-04-05 12:00 Europe/Rome', false);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
+do $$ begin
+  assert pg_temp.segna('assente', true) = 'assente false false', 'la sua resta una risposta';
+end $$;
+reset role;
+
 select pg_temp.as_user(null);
 delete from attendance where date between '2030-04-01' and '2030-08-01';
 delete from events where title = 'Coppa vs Lince' and starts_at > '2030-04-01';

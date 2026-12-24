@@ -7,6 +7,7 @@ import '../../core/clock.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/faces.dart';
 import '../../shared/ui.dart';
 import '../calendario/club_break.dart';
@@ -92,45 +93,35 @@ class TonightCard extends ConsumerWidget {
             else
               for (final e in evenings.entries) _Evening(e.value, team: e.key),
             const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (icon, count, label, color) in [
-                  (
-                    statusIcon(AttendanceStatus.presente),
-                    counts?.present,
-                    'Ci sono',
-                    p.success,
-                  ),
-                  (
-                    statusIcon(AttendanceStatus.ritardo),
-                    counts?.late,
-                    'In ritardo',
-                    p.warning,
-                  ),
-                  (
-                    statusIcon(AttendanceStatus.assente),
-                    counts?.absent,
-                    'Assenti',
-                    p.danger,
-                  ),
-                  (
-                    noAnswerIcon,
-                    counts?.waiting,
-                    'Senza risposta',
-                    p.textSecondary,
-                  ),
-                ])
-                  Expanded(
-                    child: _Count(
-                      icon: icon,
-                      count: count,
-                      label: label,
-                      color: color,
-                    ),
-                  ),
-              ],
-            ),
+            _Counts([
+              for (final (icon, count, label, color) in [
+                (
+                  statusIcon(AttendanceStatus.presente),
+                  counts?.present,
+                  'Ci sono',
+                  p.success,
+                ),
+                (
+                  statusIcon(AttendanceStatus.ritardo),
+                  counts?.late,
+                  'In ritardo',
+                  p.warning,
+                ),
+                (
+                  statusIcon(AttendanceStatus.assente),
+                  counts?.absent,
+                  'Assenti',
+                  p.danger,
+                ),
+                (
+                  noAnswerIcon,
+                  counts?.waiting,
+                  'Senza risposta',
+                  p.textSecondary,
+                ),
+              ])
+                _Count(icon: icon, count: count, label: label, color: color),
+            ]),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -171,27 +162,51 @@ class _Evening extends StatelessWidget {
       height: 1.25,
       color: p.text,
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(
-            event.type.isMatch
-                ? matchHeadline(
-                    event,
-                    team ?? event.team ?? Team.milanac,
-                  ).title.toUpperCase()
-                : [?team?.short, event.title.toUpperCase()].join(' – '),
-            style: style,
+    // Già grande di suo: con il testo al doppio "ALLENAMENTO" si spezzerebbe.
+    return LimitedText(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              event.type.isMatch
+                  ? matchHeadline(
+                      event,
+                      team ?? event.team ?? Team.milanac,
+                    ).title.toUpperCase()
+                  : [?team?.short, event.title.toUpperCase()].join(' – '),
+              style: style,
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Text(
-          DateFormat('HH:mm').format(event.startsAt),
-          style: style.copyWith(color: p.accentText),
-        ),
-      ],
+          const SizedBox(width: 12),
+          Text(
+            DateFormat('HH:mm').format(event.startsAt),
+            style: style.copyWith(color: p.accentText),
+          ),
+        ],
+      ),
     );
+  }
+}
+
+/// I quattro numeri della serata in fila; con il testo grande due per riga, così le parole
+/// restano intere.
+class _Counts extends StatelessWidget {
+  const _Counts(this.counts);
+  final List<_Count> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(Iterable<_Count> counts) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (final c in counts) Expanded(child: c)],
+    );
+    return hasBigText(context)
+        ? Column(
+            spacing: 12,
+            children: [row(counts.take(2)), row(counts.skip(2))],
+          )
+        : row(counts);
   }
 }
 

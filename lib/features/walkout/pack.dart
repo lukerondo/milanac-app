@@ -41,94 +41,98 @@ class PackArt extends StatelessWidget {
           painter: _FoilPainter(shine: shine),
           child: foilOnly
               ? null
-              : Stack(
-                  children: [
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 62,
-                      child: Column(
-                        children: [
-                          Text(
-                            'MILANAC',
-                            style: TextStyle(
-                              fontFamily: sportFont,
-                              fontSize: 28,
-                              height: 1.1,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 6,
-                              color: CardColors.goldText,
-                            ),
-                          ),
-                          Text(
-                            'PRO CLUB',
-                            style: TextStyle(
-                              fontFamily: sportFont,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 5,
-                              color: MilanacColors.ivoryMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 122,
-                      child: Center(
-                        child: Image.asset(
-                          'assets/images/stemma_256.png',
-                          height: 100,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 14,
-                      right: 14,
-                      top: 238,
-                      child: Column(
-                        children: [
-                          const Text(
-                            'PACCHETTO',
-                            style: TextStyle(
-                              fontFamily: bodyFont,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 4,
-                              color: MilanacColors.ivoryMuted,
-                            ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              style: const TextStyle(
+              // Disegno a misura fissa, come la carta: il testo grande del telefono
+              // metterebbe le scritte una sull'altra.
+              : MediaQuery.withNoTextScaling(
+                  child: Stack(
+                    children: [
+                      const Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 62,
+                        child: Column(
+                          children: [
+                            Text(
+                              'MILANAC',
+                              style: TextStyle(
                                 fontFamily: sportFont,
-                                fontSize: 22,
+                                fontSize: 28,
+                                height: 1.1,
                                 fontWeight: FontWeight.w700,
-                                letterSpacing: 3,
+                                letterSpacing: 6,
                                 color: CardColors.goldText,
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            '1 CARTA',
-                            style: TextStyle(
-                              fontFamily: bodyFont,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 3,
-                              color: CardColors.neroOroInfo,
+                            Text(
+                              'PRO CLUB',
+                              style: TextStyle(
+                                fontFamily: sportFont,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 5,
+                                color: MilanacColors.ivoryMuted,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 122,
+                        child: Center(
+                          child: Image.asset(
+                            'assets/images/stemma_256.png',
+                            height: 100,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 14,
+                        right: 14,
+                        top: 238,
+                        child: Column(
+                          children: [
+                            const Text(
+                              'PACCHETTO',
+                              style: TextStyle(
+                                fontFamily: bodyFont,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 4,
+                                color: MilanacColors.ivoryMuted,
+                              ),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontFamily: sportFont,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 3,
+                                  color: CardColors.goldText,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              '1 CARTA',
+                              style: TextStyle(
+                                fontFamily: bodyFont,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 3,
+                                color: CardColors.neroOroInfo,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
         ),
       ),

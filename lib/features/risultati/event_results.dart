@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/clock.dart';
+import '../../core/config.dart';
 import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../calendario/club_event.dart';
@@ -23,8 +26,9 @@ bool canHaveResult(ClubEvent e, DateTime now) =>
     e.type.isMatch && !now.isBefore(e.startsAt.add(resultFrom));
 
 /// Il risultato di ogni partita in calendario (id dell'evento → partita): quello collegato
-/// all'evento o, per i risultati scritti a mano, quello della stessa sera e della stessa
-/// squadra (prima se è uguale anche l'avversario, poi in ordine).
+/// all'evento o, per i risultati scritti a mano, quello della stessa sera, della stessa squadra
+/// e dello stesso avversario (prima se il nome è uguale, poi se gli somiglia). Quello di
+/// un'altra partita della serata non è di nessun evento.
 Map<String, ClubMatch> resultsByEvent(
   Iterable<ClubEvent> events,
   Iterable<ClubMatch> matches,
@@ -44,7 +48,7 @@ Map<String, ClubMatch> resultsByEvent(
       found[id] = m;
     }
   }
-  for (final sameOpponent in [true, false]) {
+  for (final sameOpponent in [_sameName, similarName]) {
     for (final e in games) {
       if (found.containsKey(e.id)) continue;
       final m = loose
@@ -52,11 +56,11 @@ Map<String, ClubMatch> resultsByEvent(
             (m) =>
                 DateUtils.isSameDay(m.playedAt, e.startsAt) &&
                 (e.team == null || e.team == m.team) &&
-                (!sameOpponent ||
-                    sameName(
-                      m.opponent,
-                      matchHeadline(e, m.team).opponent ?? '',
-                    )),
+                switch (matchHeadline(e, m.team).opponent) {
+                  final opponent? => sameOpponent(m.opponent, opponent),
+                  // Il titolo non dice contro chi si gioca.
+                  null => sameOpponent == similarName,
+                },
           )
           .firstOrNull;
       if (m == null) continue;
@@ -68,7 +72,13 @@ Map<String, ClubMatch> resultsByEvent(
 }
 
 /// Lo stesso nome, senza badare a maiuscole, spazi e punteggiatura.
-bool sameName(String a, String b) => _letters(a) == _letters(b);
+bool _sameName(String a, String b) => _letters(a) == _letters(b);
+
+/// Lo stesso nome, o lo stesso accorciato ("Prova" per "Real Prova").
+bool similarName(String a, String b) {
+  final x = _letters(a), y = _letters(b);
+  return x.isNotEmpty && y.isNotEmpty && (x.contains(y) || y.contains(x));
+}
 
 String _letters(String s) =>
     s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
@@ -89,6 +99,12 @@ final missingResultsProvider = Provider<List<ClubEvent>>((ref) {
     return const [];
   }
   final now = italianClock(ref.watch(clockProvider)());
+  // L'app può restare aperta tutta la sera: la partita compare quando il risultato si può
+  // scrivere. Demo e test: nessun timer in sospeso, come per l'orologio.
+  if (untilNextResult(events, now) case final wait? when !AppConfig.isDemo) {
+    final timer = Timer(wait, ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
   final results = ref.watch(eventResultsProvider);
   return [
     for (final e in sortedByStart(events).reversed)
@@ -98,6 +114,15 @@ final missingResultsProvider = Provider<List<ClubEvent>>((ref) {
         e,
   ];
 });
+
+/// Quanto manca a quando si potrà scrivere il risultato della prossima partita di [events]
+/// (null = nessuna in calendario). [now] in ora italiana.
+Duration? untilNextResult(Iterable<ClubEvent> events, DateTime now) =>
+    sortedByStart(events.where((e) => e.type.isMatch && !canHaveResult(e, now)))
+        .firstOrNull
+        ?.startsAt
+        .add(resultFrom)
+        .difference(now);
 
 /// C'è già il punteggio?
 bool hasResult(ClubMatch? m) =>

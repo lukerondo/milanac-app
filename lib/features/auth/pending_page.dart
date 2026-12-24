@@ -51,11 +51,11 @@ class _PendingPageState extends ConsumerState<PendingPage> {
         ref.invalidate(entryReminderProvider);
       },
     );
-    ref.listenManual(
-      profileProvider,
-      (before, now) => _onProfile(before?.value, now.value),
-      fireImmediately: true,
-    );
+    ref.listenManual(profileProvider, (before, now) {
+      // Uscendo, il profilo si ricarica tenendo per un attimo quello di prima: la richiesta
+      // appena chiusa non va segnata di nuovo.
+      if (!now.isLoading) _onProfile(before?.value, now.value);
+    }, fireImmediately: true);
   }
 
   @override

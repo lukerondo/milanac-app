@@ -227,7 +227,7 @@ class SectionFrame extends ConsumerWidget {
               ? null
               : const Align(alignment: Alignment.topCenter, child: GoldRule()),
         ),
-        body: ContentWidth(maxWidth: wide ? maxWidth : null, child: child),
+        body: ContentWidth(maxWidth: maxWidth, child: child),
       ),
     );
   }

@@ -25,6 +25,7 @@ import '../../shared/column_sides.dart';
 import '../../shared/gold_loader.dart';
 import '../../shared/link_text.dart';
 import '../../shared/member_photo.dart';
+import '../../shared/rotation.dart';
 import '../../shared/sections.dart';
 import '../../shared/side_menu.dart';
 import '../../shared/ui.dart';
@@ -58,6 +59,7 @@ class ChannelPage extends ConsumerStatefulWidget {
     required this.slug,
     this.openVoice = false,
     this.messageId,
+    this.jump,
   });
   final String slug;
 
@@ -66,6 +68,9 @@ class ChannelPage extends ConsumerStatefulWidget {
 
   /// Il messaggio su cui aprirsi (dalla ricerca o da una segnalazione).
   final String? messageId;
+
+  /// Cambia a ogni scelta dalla ricerca accanto: si torna anche sullo stesso messaggio.
+  final Object? jump;
 
   static void _exit(BuildContext context) =>
       context.canPop() ? context.pop() : context.go('/chat');
@@ -104,6 +109,7 @@ class _ChannelPageState extends ConsumerState<ChannelPage> {
               channel: channel,
               openVoice: widget.openVoice,
               messageId: widget.messageId,
+              jump: widget.jump,
               embedded: wide,
               emojiOpen: _emojiOpen,
             )
@@ -203,12 +209,14 @@ class _ChannelView extends ConsumerStatefulWidget {
     required this.channel,
     required this.openVoice,
     required this.messageId,
+    required this.jump,
     required this.embedded,
     required this.emojiOpen,
   });
   final Channel channel;
   final bool openVoice;
   final String? messageId;
+  final Object? jump;
 
   /// Il selettore di emoji è aperto (lo chiude anche "indietro", dalla pagina).
   final ValueNotifier<bool> emojiOpen;
@@ -322,7 +330,8 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
     super.didUpdateWidget(old);
     // Schermi larghi: un altro messaggio trovato nello stesso canale.
     final message = widget.messageId;
-    if (message != null && message != old.messageId) {
+    if (message != null &&
+        (message != old.messageId || widget.jump != old.jump)) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _goTo(message, fromBottom: true),
       );
@@ -1313,78 +1322,71 @@ class _ChannelViewState extends ConsumerState<_ChannelView> {
                         seconds: _recSeconds,
                         cancelling: _recCancel,
                       )
-                    : Semantics(
-                        label: 'Messaggio',
-                        child: Focus(
-                          // Con la tastiera del computer Invio manda il
-                          // messaggio e Maiusc+Invio va a capo.
-                          onKeyEvent: _enterSends,
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _inputFocus,
-                            // Sui telefoni la tastiera riprende il posto delle emoji.
-                            onTap: () {
-                              if (_emojiOpen && !_onDesktop) {
-                                widget.emojiOpen.value = false;
-                              }
-                            },
-                            minLines: 1,
-                            maxLines: 5,
-                            maxLength: _maxMessageLength,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: TextStyle(fontSize: 16, color: p.text),
-                            decoration: InputDecoration(
-                              // Sempre su una riga, più piccolo se non ci sta (320 px
-                              // con il testo grande). Il lettore di schermo ha già il
-                              // nome del campo: non lo ripete.
-                              hint: ExcludeSemantics(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'Messaggio',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      color: p.textDisabled,
-                                    ),
-                                  ),
+                    : Focus(
+                        // Con la tastiera del computer Invio manda il
+                        // messaggio e Maiusc+Invio va a capo.
+                        onKeyEvent: _enterSends,
+                        child: TextField(
+                          controller: _text,
+                          focusNode: _inputFocus,
+                          // Sui telefoni la tastiera riprende il posto delle emoji.
+                          onTap: () {
+                            if (_emojiOpen && !_onDesktop) {
+                              widget.emojiOpen.value = false;
+                            }
+                          },
+                          minLines: 1,
+                          maxLines: 5,
+                          maxLength: _maxMessageLength,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: TextStyle(fontSize: 16, color: p.text),
+                          decoration: InputDecoration(
+                            // Sempre su una riga, più piccolo se non ci sta (320 px
+                            // con il testo grande). È anche il nome del campo per i
+                            // lettori di schermo.
+                            hint: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Messaggio',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: p.textDisabled,
                                 ),
                               ),
-                              counterText: '',
-                              isDense: true,
-                              filled: true,
-                              fillColor: p.surfaceHigh,
-                              contentPadding: const EdgeInsets.fromLTRB(
-                                0,
-                                11,
-                                14,
-                                11,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              prefixIcon: IconButton(
-                                tooltip: _emojiOpen
-                                    ? 'Chiudi le emoji'
-                                    : 'Emoji',
-                                onPressed: _toggleEmoji,
-                                icon: Icon(
-                                  _emojiOpen && !_onDesktop
-                                      ? Icons.keyboard_rounded
-                                      : Icons.emoji_emotions_outlined,
-                                  size: 22,
-                                  color: _emojiOpen
-                                      ? p.accentText
-                                      : p.textSecondary,
-                                ),
-                              ),
-                              border: pill(p.borderStrong),
-                              enabledBorder: pill(p.borderStrong),
-                              focusedBorder: pill(p.chipBorder),
                             ),
-                            onSubmitted: (_) => _send(),
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: p.surfaceHigh,
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              0,
+                              11,
+                              14,
+                              11,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            prefixIcon: IconButton(
+                              tooltip: _emojiOpen ? 'Chiudi le emoji' : 'Emoji',
+                              onPressed: _toggleEmoji,
+                              icon: Icon(
+                                _emojiOpen && !_onDesktop
+                                    ? Icons.keyboard_rounded
+                                    : Icons.emoji_emotions_outlined,
+                                size: 22,
+                                color: _emojiOpen
+                                    ? p.accentText
+                                    : p.textSecondary,
+                              ),
+                            ),
+                            border: pill(p.borderStrong),
+                            enabledBorder: pill(p.borderStrong),
+                            focusedBorder: pill(p.chipBorder),
                           ),
+                          onSubmitted: (_) => _send(),
                         ),
                       ),
               ),
@@ -3339,7 +3341,7 @@ class _PhotoPage extends StatefulWidget {
   State<_PhotoPage> createState() => _PhotoPageState();
 }
 
-class _PhotoPageState extends State<_PhotoPage> {
+class _PhotoPageState extends State<_PhotoPage> with RotatesOnPhones {
   final _zoom = TransformationController();
   var _tapped = Offset.zero;
 

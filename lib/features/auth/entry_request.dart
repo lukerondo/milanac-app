@@ -111,8 +111,11 @@ class LeaveButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => OutlinedButton.icon(
     onPressed: () async {
+      // Dopo l'uscita questa pagina non c'è più: il contenitore sì.
+      final container = ProviderScope.containerOf(context, listen: false);
       await ref.read(entryRequestProvider).forget();
       if (context.mounted) await logout(ref);
+      container.invalidate(entryRefusedProvider);
     },
     style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
     icon: const Icon(Icons.logout_rounded),

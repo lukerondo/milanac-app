@@ -452,9 +452,10 @@ void main() {
         expect(find.byType(ChatListPage), findsOneWidget);
         expect(find.byType(NavigationBar), findsOneWidget);
 
-        // La Rosa: tre carte per riga.
+        // La Rosa va da un bordo all'altro: sul tablet ci sta una carta in più.
         await goToPath(tester, '/rosa');
-        expect(cardsPerRow(tester), 3);
+        expect(tester.getSize(find.byType(RosaPage)).width, size.width);
+        expect(cardsPerRow(tester), size.width > 900 ? 4 : 3);
         expect(tester.takeException(), isNull);
       },
     );

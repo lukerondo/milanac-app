@@ -9,6 +9,7 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/ui.dart';
 import '../formazione/formazione_page.dart' show formationPath;
 import '../presenze/evening.dart';
@@ -79,10 +80,12 @@ class _CalendarioPageState extends ConsumerState<CalendarioPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isDirettivo
-          ? FloatingActionButton.extended(
-              onPressed: () => showEventEditor(context, day: today),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuovo evento'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                onPressed: () => showEventEditor(context, day: today),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuovo evento'),
+              ),
             )
           : null,
       body: Column(
@@ -337,7 +340,8 @@ class EventRow extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 48,
+                // Il giorno resta su una riga anche con il testo grande.
+                width: MediaQuery.textScalerOf(context).scale(40).clamp(48, 80),
                 child: Column(
                   children: [
                     Text(

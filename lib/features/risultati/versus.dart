@@ -69,9 +69,9 @@ class Fixture extends StatelessWidget {
         ),
         TableRow(
           children: [
-            _SideName(home.name.toUpperCase()),
+            TeamName(home.name.toUpperCase()),
             const SizedBox.shrink(),
-            _SideName(away.name.toUpperCase()),
+            TeamName(away.name.toUpperCase()),
           ],
         ),
       ],
@@ -87,9 +87,10 @@ class Fixture extends StatelessWidget {
 /// Il nome sotto lo stemma: va a capo tra le parole, mai in mezzo. Se una parola non ci sta
 /// (schermo stretto, testo ingrandito) rimpicciolisce quanto basta, ma la riga resta alta
 /// uguale.
-class _SideName extends StatelessWidget {
-  const _SideName(this.name);
+class TeamName extends StatelessWidget {
+  const TeamName(this.name, {super.key, this.style = posterName});
   final String name;
+  final TextStyle style;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -98,7 +99,7 @@ class _SideName extends StatelessWidget {
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context),
         // Ogni parola su una riga: la larghezza è quella della più lunga.
-        text: TextSpan(text: name.replaceAll(' ', '\n'), style: posterName),
+        text: TextSpan(text: name.replaceAll(' ', '\n'), style: style),
       )..layout();
       final fit = box.maxWidth / (word.width + 1);
       word.dispose();
@@ -110,12 +111,12 @@ class _SideName extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: fit < 1
-              ? posterName.apply(
+              ? style.apply(
                   fontSizeFactor: fit,
                   letterSpacingFactor: fit,
                   heightFactor: 1 / fit,
                 )
-              : posterName,
+              : style,
         ),
       );
     },

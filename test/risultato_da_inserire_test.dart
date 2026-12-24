@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:milanac/features/risultati/event_results.dart';
 import 'package:milanac/features/risultati/match.dart';
 import 'package:milanac/features/risultati/matches_repository.dart';
 import 'package:milanac/features/risultati/result_poster.dart';
+import 'package:milanac/features/tornei/tournaments_repository.dart';
 import 'package:milanac/shared/editor_sheet.dart';
 
 import 'helpers.dart';
@@ -94,12 +97,22 @@ void main() {
     expect(of([]), isEmpty);
     // Collegato: vale anche con un altro nome.
     expect(of([_match('1', 'Prova', eventId: 'b')]), {'b': '1'});
-    // Scritti a mano: prima lo stesso avversario (maiuscole e punti non contano), poi in ordine.
+    // Scritti a mano: lo stesso avversario (maiuscole e punti non contano), o accorciato.
     expect(of([_match('1', 'LUPI grigi')]), {'b': '1'});
-    expect(of([_match('1', 'Lupi Grigi'), _match('2', 'Altri')]), {
+    expect(of([_match('1', 'Lupi'), _match('2', 'Prova')]), {
       'a': '2',
       'b': '1',
     });
+    // Un'altra partita della stessa sera: quella in calendario resta da giocare.
+    expect(of([_match('1', 'Lupi Grigi'), _match('2', 'Altri')]), {'b': '1'});
+    // Se il titolo non dice contro chi, è la partita di quella sera.
+    expect(
+      resultsByEvent(
+        [_event('t', 'Torneo del lunedì')],
+        [_match('1', 'Altri')],
+      ).values.single.id,
+      '1',
+    );
     // Un'altra squadra o un'altra sera non c'entrano.
     expect(of([_match('1', 'Real Brianza', team: Team.futuro)]), {'c': '1'});
     expect(
@@ -118,6 +131,43 @@ void main() {
         _match('2', 'Real Prova', eventId: 'a'),
       ]),
       {'a': '2'},
+    );
+  });
+
+  test('quanto manca a quando si potrà scrivere il prossimo risultato', () {
+    final now = DateTime.utc(2026, 12, 21, 21, 40);
+    expect(untilNextResult([], now), isNull);
+    expect(
+      untilNextResult([
+        _event('ieri', 'x', at: DateTime.utc(2026, 12, 20, 21, 30)),
+        _event('seconda', 'x', at: DateTime.utc(2026, 12, 21, 22, 15)),
+        _event('questa', 'x'),
+        _event(
+          'allenamento',
+          'x',
+          type: EventType.allenamento,
+          at: DateTime.utc(2026, 12, 21, 21, 25),
+        ),
+      ], now),
+      const Duration(minutes: 10),
+    );
+  });
+
+  testWidgets('Un\'amichevole scritta a mano la sera stessa non chiude la '
+      'partita in calendario', (tester) async {
+    var now = italyAt(2026, 12, 21, 21, 5);
+    final container = await startAppAt(tester, now, clock: () => now);
+    await _save(container, _event('', 'FVPA – 3ª giornata vs Real Prova'));
+    await container
+        .read(matchesRepositoryProvider)
+        .save(_match('', 'AC Lupi', at: DateTime.utc(2026, 12, 21, 20, 30)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Finale'), findsNothing);
+    now = italyAt(2026, 12, 21, 22, 5);
+    container.invalidate(missingResultsProvider);
+    expect(
+      container.read(missingResultsProvider).map(eventVersus),
+      contains('vs Real Prova'),
     );
   });
 
@@ -236,6 +286,75 @@ void main() {
     expect(_text(tester, 'Avversario'), isEmpty);
     expect(find.text('lunedì 21 dicembre 2026'), findsOneWidget);
   });
+
+  testWidgets('Cambiando partita non restano il torneo e il campo scelti per '
+      'l\'altra', (tester) async {
+    final container = await startAppAt(tester, italyAt(2026, 12, 22, 0, 20));
+    await _save(
+      container,
+      _event('', 'Coppa Riserve vs Real Prova', team: Team.futuro),
+    );
+    await _save(
+      container,
+      _event(
+        '',
+        'FVPA Serie B – 3ª giornata vs Lupi Grigi',
+        at: DateTime.utc(2026, 12, 18, 21, 30),
+      ),
+    );
+    await goToSection(tester, 'Sala Direttivo');
+    await _tapVisible(tester, find.text('Risultati da inserire'));
+    await _tapVisible(tester, find.text('Cambia'));
+    await _tapVisible(
+      tester,
+      find.byType(DropdownButtonFormField<String?>).first,
+    );
+    await tester.tap(find.text('Coppa Riserve').last);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Giocata in casa'));
+
+    await _tapVisible(tester, find.textContaining('vs Lupi Grigi ·'));
+    expect(find.textContaining('in trasferta'), findsNothing);
+    await tester.enterText(_score('MILANAC'), '2');
+    await tester.enterText(_score('Avversari'), '0');
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Salva partita'));
+    final saved = container
+        .read(matchesProvider)
+        .value!
+        .firstWhere((m) => m.opponent == 'Lupi Grigi');
+    expect(saved.home, isTrue);
+    expect(saved.tournamentId, 'tr1');
+  });
+
+  testWidgets(
+    'Una partita corretta prima che arrivino i tornei resta nel suo',
+    (tester) async {
+      final slow = StreamController<List<Tournament>>();
+      addTearDown(slow.close);
+      final container = await startAppAt(
+        tester,
+        italyAt(2026, 12, 21, 23),
+        overrides: [tournamentsProvider.overrideWith((ref) => slow.stream)],
+      );
+      ClubMatch match() => container
+          .read(matchesProvider)
+          .value!
+          .firstWhere((m) => m.id == 'm1');
+      expect(match().tournamentId, 'tr1');
+      await goToPath(tester, '/partita/m1');
+      await tester.tap(find.byTooltip('Altre azioni'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Modifica partita'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_score('Note / commento'));
+      await tester.enterText(_score('Note / commento'), 'Che rimonta');
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.text('Salva partita'));
+      expect(match().notes, 'Che rimonta');
+      expect(match().tournamentId, 'tr1');
+    },
+  );
 
   testWidgets(
     'Partita di tutto il club: chiede quale squadra ha giocato; senza '

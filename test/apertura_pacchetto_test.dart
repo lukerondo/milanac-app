@@ -110,6 +110,28 @@ int _count(List<String> haptics, String kind) =>
     haptics.where((h) => h == kind).length;
 
 void main() {
+  testWidgets(
+    'La bustina è un disegno: il testo grande del telefono non sposta '
+    'le sue scritte',
+    (tester) async {
+      Future<List<Rect>> words(double text) async {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Center(child: PackArt(name: 'NERO E ORO')),
+          ),
+        );
+        return [
+          for (final word in ['MILANAC', 'PRO CLUB', 'NERO E ORO', '1 CARTA'])
+            tester.getRect(find.text(word)),
+        ];
+      }
+
+      expect(await words(2), await words(1));
+    },
+  );
+
   testWidgets('Pacchetto: aspetta il tocco, poi strappo, walkout e carta', (
     tester,
   ) async {

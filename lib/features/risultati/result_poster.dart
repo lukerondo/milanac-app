@@ -156,7 +156,10 @@ class _ResultPosterPageState extends ConsumerState<ResultPosterPage> {
                   child: FittedBox(
                     child: RepaintBoundary(
                       key: _posterKey,
-                      child: ResultPoster(match: widget.match),
+                      // Un'immagine: il testo grande del telefono non la cambia.
+                      child: MediaQuery.withNoTextScaling(
+                        child: ResultPoster(match: widget.match),
+                      ),
                     ),
                   ),
                 ),

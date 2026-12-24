@@ -315,6 +315,31 @@ do $$ begin
   assert (select count(*) from messages where meta->>'type' in ('event_moved', 'event_cancelled')) = 0, 'allenamento';
 end $$;
 
+-- ---------------------------------------------------------------- dopo mezzanotte
+-- L'app 1.1.0 propone il giorno di oggi: il risultato salvato di notte andrebbe a stasera, che deve
+-- ancora venire. Gli altri giorni, le partite da giocare e quelle salvate di giorno non si toccano.
+create function pg_temp.giocata(p_match text) returns text language sql as $$
+  select to_char(played_at at time zone 'Europe/Rome', 'DD/MM HH24:MI') from matches
+  where id = ('00000000-0000-0000-0000-0000000480' || p_match)::uuid
+$$;
+select set_config('milanac.now', '2031-02-05 00:40 Europe/Rome', false);
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000480d0');
+insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against) values
+  ('00000000-0000-0000-0000-0000000480d1', 'amichevole', 'Appena finita', '2031-02-05 21:30 Europe/Rome', 'milanac', 2, 1),
+  ('00000000-0000-0000-0000-0000000480d2', 'amichevole', 'Data giusta', '2031-02-04 21:30 Europe/Rome', 'milanac', 2, 1),
+  ('00000000-0000-0000-0000-0000000480d3', 'amichevole', 'Domani', '2031-02-06 21:30 Europe/Rome', 'milanac', 2, 1),
+  ('00000000-0000-0000-0000-0000000480d4', 'amichevole', 'Da giocare', '2031-02-05 21:30 Europe/Rome', 'milanac', null, null);
+select set_config('milanac.now', '2031-02-05 08:00 Europe/Rome', false);
+insert into matches (id, kind, opponent, played_at, team, goals_for, goals_against) values
+  ('00000000-0000-0000-0000-0000000480d5', 'amichevole', 'Di giorno', '2031-02-05 21:30 Europe/Rome', 'milanac', 2, 1);
+reset role;
+do $$ begin
+  assert pg_temp.giocata('d1') = '04/02 21:30', 'la partita appena finita è di ieri sera: ' || pg_temp.giocata('d1');
+  assert pg_temp.giocata('d2') = '04/02 21:30' and pg_temp.giocata('d3') = '06/02 21:30'
+     and pg_temp.giocata('d4') = '05/02 21:30' and pg_temp.giocata('d5') = '05/02 21:30', 'le altre restano dove sono';
+end $$;
+
 -- Si rimette tutto com'era per i controlli che seguono.
 delete from matches where id::text like '%0000000480__';
 delete from auth.users where id::text like '%0000000480__';

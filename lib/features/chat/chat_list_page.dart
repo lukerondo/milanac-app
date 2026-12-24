@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/ui.dart';
 import '../voce/voice_call.dart';
 import '../voce/voice_repository.dart';
@@ -125,7 +126,7 @@ class _ChannelRow extends StatelessWidget {
                       Flexible(
                         child: Text(
                           channel.name,
-                          maxLines: 1,
+                          maxLines: hasBigText(context) ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 16,

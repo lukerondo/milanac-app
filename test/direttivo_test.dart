@@ -1,14 +1,76 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/features/chat/chat_repository.dart';
 import 'package:milanac/features/direttivo/direttivo_page.dart';
 import 'package:milanac/shared/ui.dart';
 
 import 'helpers.dart';
 import 'home_test.dart' show startAppAt, todayInItalyAt, weekdayInItalyAt;
 
+/// La chat senza rete finché [online] non torna.
+class _OfflineChat extends DemoChatRepository {
+  bool online = false;
+
+  @override
+  Future<ChatMessage> send(
+    String channelId, {
+    String? id,
+    String? body,
+    Uint8List? image,
+    Uint8List? audio,
+    int? durationS,
+    Uint8List? replay,
+    String? replyTo,
+    Map<String, dynamic>? meta,
+  }) async {
+    if (!online) throw const SocketException('rete assente');
+    return super.send(channelId, id: id, body: body, meta: meta);
+  }
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('it'));
+
+  testWidgets(
+    'Avviso a tutti senza rete: il testo resta nel foglio, si riprova',
+    (tester) async {
+      final chat = _OfflineChat();
+      await startAppAt(
+        tester,
+        todayInItalyAt(17),
+        overrides: [chatRepositoryProvider.overrideWithValue(chat)],
+      );
+      await goToSection(tester, 'Sala Direttivo');
+      await tester.scrollUntilVisible(
+        find.text('Avviso a tutti'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Avviso a tutti'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invia'));
+      await tester.pumpAndSettle();
+      expect(find.text('Scrivi il testo dell\'avviso.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Si gioca alle 22');
+      await tester.tap(find.text('Invia'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nessuna connessione'), findsOneWidget);
+      expect(find.text('Si gioca alle 22'), findsOneWidget);
+      chat.online = true;
+      await tester.tap(find.text('Invia'));
+      await tester.pumpAndSettle();
+      expect(find.text('Si gioca alle 22'), findsNothing);
+      expect(
+        find.text('Avviso inviato in Comunicazioni a tutto il club.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Sala Direttivo: avviso in Comunicazioni e chat riservata', (
     tester,

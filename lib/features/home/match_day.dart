@@ -16,6 +16,7 @@ import '../../core/push/alerts.dart';
 import '../../core/push/lobby_call.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/faces.dart';
 import '../../shared/ui.dart' show HeroText;
 import '../calendario/club_event.dart';
@@ -256,15 +257,18 @@ class _Countdown extends StatelessWidget {
       excludeSemantics: true,
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              box(parts[0]),
-              colon,
-              box(parts[1]),
-              colon,
-              box(parts[2]),
-            ],
+          // Le caselle hanno una misura fissa: al doppio le cifre andrebbero a capo.
+          LimitedText(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                box(parts[0]),
+                colon,
+                box(parts[1]),
+                colon,
+                box(parts[2]),
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -424,7 +428,7 @@ class MatchDayExtras extends ConsumerWidget {
             Expanded(
               child: ready.isEmpty
                   ? Text(
-                      'Ancora nessuno: rispondi tu per primo.',
+                      'Ancora nessuno.',
                       style: TextStyle(color: p.textSecondary, fontSize: 14),
                     )
                   : Faces(ready, what: 'pronti'),

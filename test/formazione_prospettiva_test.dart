@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/auth/profile.dart';
+import 'package:milanac/core/teams.dart';
+import 'package:milanac/features/formazione/formation_repository.dart';
+import 'package:milanac/features/formazione/modules.dart';
 import 'package:milanac/features/formazione/perspective_pitch.dart';
+import 'package:milanac/features/rosa/member.dart';
+import 'package:milanac/features/rosa/rosa_repository.dart';
 
 import 'helpers.dart';
 import 'home_test.dart' show startAppAt, todayAt;
@@ -60,4 +66,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Libera la posizione'), findsOneWidget);
   });
+
+  testWidgets('Formazione pubblicata: nessuna carta copre il nome di un altro, '
+      'nemmeno la propria, più grande', (tester) async {
+    const names = [
+      ...['Alfa', 'Bravo', 'Carlo', 'Delta', 'Echi'],
+      ...['Fermi', 'Golfo', 'Hotel', 'India', 'Lima'],
+    ];
+    final squad = [
+      for (final (i, name) in names.indexed)
+        Member(
+          id: 'x$i',
+          displayName: name,
+          role: ClubRole.giocatore,
+          joinedAt: DateTime(2025),
+        ),
+    ];
+    final formations = _Published();
+    final container = await startAppAt(
+      tester,
+      todayAt(17),
+      overrides: [
+        rosaRepositoryProvider.overrideWithValue(
+          DemoRosaRepository(extraMembers: squad),
+        ),
+        formationRepositoryProvider.overrideWithValue(formations),
+      ],
+    );
+    await goToSection(tester, 'Formazione');
+
+    for (final width in [360.0, 390.0]) {
+      tester.view.physicalSize = Size(width * 3, 780 * 3);
+      for (final module in formationModules.keys) {
+        for (var me = 0; me < 11; me++) {
+          // Chi guarda ("10 Direttivo" sulla carta) gioca nel posto [me].
+          final players = {
+            for (var i = 0; i < 11; i++)
+              i: i == me ? 'demo' : 'x${i > me ? i - 1 : i}',
+          };
+          formations.current = Formation(
+            id: 'f',
+            module: module,
+            players: players,
+            publishedAt: todayAt(17).toUtc(),
+            publishedModule: module,
+            publishedPlayers: players,
+          );
+          container.invalidate(formationProvider(Team.milanac));
+          await tester.pumpAndSettle();
+
+          Finder label(int i) =>
+              find.text(i == me ? '10 Direttivo' : names[i > me ? i - 1 : i]);
+          // Il bordo della carta com'è sullo schermo, ingrandimento compreso.
+          Rect card(int i) => tester.getRect(
+            find
+                .ancestor(of: label(i), matching: find.byType(DecoratedBox))
+                .first,
+          );
+          final slots = formationModules[module]!;
+          for (var under = 0; under < 11; under++) {
+            final name = tester.getRect(label(under));
+            for (var over = 0; over < 11; over++) {
+              // Le carte vicine (più in basso) si disegnano sopra.
+              if (slots[over].y <= slots[under].y) continue;
+              final hidden = name.intersect(card(over));
+              expect(
+                hidden.width > name.width / 3 &&
+                    hidden.height > name.height / 2,
+                isFalse,
+                reason:
+                    '$module a $width punti: il ${slots[over].label} copre il '
+                    'nome del ${slots[under].label}, chi guarda è '
+                    '${slots[me].label}',
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+/// Una formazione già pubblicata, quella che vuole il test.
+class _Published extends DemoFormationRepository {
+  Formation current = const Formation();
+
+  @override
+  Future<Formation> loadCurrent(Team team) async => current;
 }

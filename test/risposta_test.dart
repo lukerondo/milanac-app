@@ -7,6 +7,7 @@ import 'package:milanac/core/errors.dart';
 import 'package:milanac/features/presenze/answer_sheet.dart';
 import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/presenze/attendance_repository.dart';
+import 'package:milanac/features/presenze/presenze_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'helpers.dart';
@@ -167,6 +168,59 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('mentre il ritardo si salva l\'orologio non si apre sopra il '
+        'foglio', (tester) async {
+      final server = await _open(tester, _at(17));
+      await tester.tap(_answer('In ritardo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Studio'));
+      await tester.pumpAndSettle();
+      server.gate = Completer();
+      await tester.tap(find.text('Conferma'));
+      await tester.pump();
+      await tester.tap(find.text('Altro orario'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(Dialog), findsNothing);
+      server.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AnswerSheet), findsNothing);
+      expect(server.saved, hasLength(1));
+    });
+
+    testWidgets('dallo storico di un giocatore: una per volta, e si vede che '
+        'salva', (tester) async {
+      final server = await _open(tester, _at(17));
+      await tapVisible(tester, find.text('Luca Bianchi'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(DraggableScrollableSheet);
+      Finder inSheet(Finder f) => find.descendant(of: sheet, matching: f);
+      server.gate = Completer();
+      await tester.tap(inSheet(_answer('Presente')));
+      await tester.pump();
+      expect(inSheet(find.byType(CircularProgressIndicator)), findsOneWidget);
+      // Un secondo tocco, impaziente: non salva e non chiude niente.
+      await tester.tap(inSheet(_answer('Assente')), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 200));
+      server.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.byType(PresenzePage), findsOneWidget);
+      expect(find.text('Luca Bianchi: presente'), findsOneWidget);
+      expect(server.saved.single.status, AttendanceStatus.presente);
+    });
+
+    test('"Annulla" del Direttivo rimanda indietro "non ha risposto"', () {
+      Map<String, dynamic> sent({required bool auto}) => AttendanceEntry(
+        playerId: 'p2',
+        date: _monday,
+        status: AttendanceStatus.assente,
+        auto: auto,
+      ).toMap();
+      expect(sent(auto: true)['auto'], isTrue);
+      // Una risposta vera non ne parla: decide il server.
+      expect(sent(auto: false), isNot(contains('auto')));
     });
 
     testWidgets('fuori tempo lo si dice, senza "Riprova"', (tester) async {

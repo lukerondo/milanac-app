@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../core/clock.dart';
 import '../../core/italian_time.dart';
 import '../../core/theme.dart';
+import '../../shared/big_text.dart';
 import '../../shared/member_photo.dart';
 import '../../shared/ui.dart';
 import '../carta/card_colors.dart';
@@ -120,7 +121,8 @@ class TvScoreHeader extends ConsumerWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: _ScoreBoxes(match: match),
+                    // Già grande di suo: ingrandito toglierebbe spazio ai nomi.
+                    child: LimitedText(child: _ScoreBoxes(match: match)),
                   ),
                   Expanded(
                     child: _TeamSide(
@@ -156,20 +158,9 @@ class _TeamSide extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       badge,
-      const SizedBox(height: 6),
-      Text(
+      TeamName(
         name.toUpperCase(),
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontFamily: sportFont,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          letterSpacing: .5,
-          height: 1.2,
-          color: HeroText.primary,
-        ),
+        style: posterName.copyWith(fontSize: 16, letterSpacing: .5),
       ),
       for (final s in scorers)
         Padding(
@@ -186,7 +177,7 @@ class _TeamSide extends StatelessWidget {
               Flexible(
                 child: Text(
                   s,
-                  maxLines: 1,
+                  maxLines: hasBigText(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 13,
@@ -323,7 +314,9 @@ class MatchTimelineCard extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             ExcludeSemantics(
-              child: _TimeBar(goals: goals, end: end),
+              child: LimitedText(
+                child: _TimeBar(goals: goals, end: end),
+              ),
             ),
             const _Moment(minute: 0, text: "Calcio d'inizio"),
             for (final (i, g) in goals.indexed) ...[
@@ -587,7 +580,7 @@ class _GoalMoment extends StatelessWidget {
                 ),
                 Text(
                   who,
-                  maxLines: 1,
+                  maxLines: hasBigText(context) ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,

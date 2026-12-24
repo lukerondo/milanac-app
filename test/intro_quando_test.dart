@@ -21,8 +21,12 @@ import 'helpers.dart';
 
 /// Il lettore video del telefono, finto: segna quello che gli si chiede.
 class _Video extends VideoPlayerPlatform {
+  _Video({this.ready});
   final calls = <String>[];
   final _events = StreamController<VideoEvent>.broadcast();
+
+  /// Quando il video è pronto (null = subito).
+  final Future<void>? ready;
 
   @override
   Future<void> init() async {}
@@ -37,6 +41,7 @@ class _Video extends VideoPlayerPlatform {
 
   @override
   Stream<VideoEvent> videoEventsFor(int playerId) async* {
+    await ready;
     yield VideoEvent(
       eventType: VideoEventType.initialized,
       duration: const Duration(seconds: 20),
@@ -195,6 +200,26 @@ void main() {
     }
     // È il telefono a volerlo, non una scelta: la prossima volta i cori tornano.
     expect(flags.values[IntroPage.mutedFlag], isNull);
+  });
+
+  testWidgets('saltata mentre il video si prepara: poi non parte', (
+    tester,
+  ) async {
+    final before = VideoPlayerPlatform.instance;
+    addTearDown(() => VideoPlayerPlatform.instance = before);
+    final ready = Completer<void>();
+    final video = _Video(ready: ready.future);
+    VideoPlayerPlatform.instance = video;
+    // Il profilo non è ancora arrivato: la pagina resta aperta.
+    final c = await open(tester);
+    await tester.tap(find.text('Salta'));
+    await tester.pump();
+    expect(c.read(introDoneProvider), isTrue);
+    expect(find.text('Un attimo…'), findsOneWidget);
+    ready.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(video.calls, contains('video'));
+    expect(video.calls, isNot(contains('parte')));
   });
 
   testWidgets('Impostazioni: ogni quanto si vede l\'intro, e "Rivedi l\'intro" '

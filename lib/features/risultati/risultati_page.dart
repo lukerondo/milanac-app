@@ -6,6 +6,7 @@ import '../../core/auth/providers.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/faces.dart' show namesInBrief;
 import '../../shared/ui.dart';
 import 'match.dart';
@@ -41,10 +42,12 @@ class _RisultatiPageState extends ConsumerState<RisultatiPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isDirettivo
-          ? FloatingActionButton.extended(
-              onPressed: () => showMatchEditor(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nuova partita'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                onPressed: () => showMatchEditor(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuova partita'),
+              ),
             )
           : null,
       body: AsyncView(
@@ -396,7 +399,7 @@ class MatchRow extends ConsumerWidget {
                 children: [
                   Text(
                     match.opponent,
-                    maxLines: 2,
+                    maxLines: hasBigText(context) ? 4 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 16,
@@ -405,7 +408,7 @@ class MatchRow extends ConsumerWidget {
                   ),
                   Text(
                     matchSubtitle(match),
-                    maxLines: 2,
+                    maxLines: hasBigText(context) ? 4 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, color: p.textMuted),
                   ),
@@ -426,24 +429,27 @@ class MatchRow extends ConsumerWidget {
               ),
             ],
             const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  scoreText(match),
-                  style: const TextStyle(
-                    fontFamily: sportFont,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: .6,
-                    height: 1.15,
+            // Ingrandito meno del resto: il nome dell'avversario ha bisogno di spazio.
+            LimitedText(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    scoreText(match),
+                    style: const TextStyle(
+                      fontFamily: sportFont,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: .6,
+                      height: 1.15,
+                    ),
                   ),
-                ),
-                Text(
-                  DateFormat('d MMM', 'it').format(match.playedAt),
-                  style: TextStyle(fontSize: 12, color: p.textMuted),
-                ),
-              ],
+                  Text(
+                    DateFormat('d MMM', 'it').format(match.playedAt),
+                    style: TextStyle(fontSize: 12, color: p.textMuted),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -249,126 +249,132 @@ class _PlayerCardViewState extends ConsumerState<PlayerCardView> {
       builder: (context, box) {
         // Il palco va da un bordo all'altro; il resto è una colonna leggibile al centro.
         final side = math.max(16.0, (box.maxWidth - ContentWidth.maxWidth) / 2);
-        return ListView(
+        // Non una ListView: la carta, scorsa via, sparirebbe, e "Condividi" sta in fondo.
+        return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 32),
-          children: [
-            _CardStage(
-              color: special?.isBlue ?? false
-                  ? CardColors.blueRing
-                  : MilanacColors.gold,
-              card: _card(member, stats, special, isMine: isMine),
-              under: [
-                if (special != null) _SpecialLine(card: special, now: now),
-                if (_hint || _back)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    // La testata è sempre scura.
-                    child: Text(
-                      _back
-                          ? 'Tocca la carta per tornare al davanti'
-                          : 'Tocca la carta per girarla',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppPalette.dark.textMuted,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _CardStage(
+                color: special?.isBlue ?? false
+                    ? CardColors.blueRing
+                    : MilanacColors.gold,
+                card: _card(member, stats, special, isMine: isMine),
+                under: [
+                  if (special != null) _SpecialLine(card: special, now: now),
+                  if (_hint || _back)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      // La testata è sempre scura.
+                      child: Text(
+                        _back
+                            ? 'Tocca la carta per tornare al davanti'
+                            : 'Tocca la carta per girarla',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppPalette.dark.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                OutlinedButton.icon(
-                  // La testata è sempre scura: bordo e scritta d'oro anche nel chiaro.
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    foregroundColor: MilanacColors.goldLight,
-                    backgroundColor: MilanacColors.black.withValues(alpha: .5),
-                    side: BorderSide(
-                      color: AppPalette.dark.chipBorder,
-                      width: 1.5,
-                    ),
-                    textStyle: const TextStyle(
-                      fontFamily: bodyFont,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onPressed: () => _walkout(member, stats, special),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(
-                    isMine ? 'Rivedi il walkout' : 'Guarda il walkout',
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(side, 16, side, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (isMine) ..._toComplete(member),
-                  const _SectionTitle('STATISTICHE'),
-                  ClubNumbers(stats: stats),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Presenze, puntualità e serate degli ultimi 60 giorni; gol e '
-                    'vittorie delle partite delle ${isMine ? 'tue' : 'sue'} '
-                    'squadre.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: context.pal.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  AchievementsGrid(memberId: member.id),
-                  WonTrophies(joinedAt: member.joinedAt),
-                  const SizedBox(height: 24),
-                  _ActionsCard(
-                    actions: [
-                      if (isMine || isDirettivo)
-                        (
-                          Icons.edit_rounded,
-                          isMine ? 'Modifica la mia carta' : 'Modifica carta',
-                          'Ruolo, statistiche, archetipo e PlayStyle',
-                          () => showCardEditor(context, member),
-                        ),
-                      if (isMine)
-                        (
-                          Icons.photo_camera_rounded,
-                          member.avatarPath == null
-                              ? 'Carica la tua foto'
-                              : 'Cambia la foto',
-                          'Dalla galleria, inquadrata sulla carta',
-                          () => changeMemberPhoto(
-                            context,
-                            ref,
-                            memberId: member.id,
-                            previous: member.avatarPath,
-                          ),
-                        ),
-                      (
-                        Icons.ios_share_rounded,
-                        'Condividi la carta',
-                        "Come immagine, nelle chat o sui social",
-                        _sharing ? null : () => _share(member),
+                  OutlinedButton.icon(
+                    // La testata è sempre scura: bordo e scritta d'oro anche nel chiaro.
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      foregroundColor: MilanacColors.goldLight,
+                      backgroundColor: MilanacColors.black.withValues(
+                        alpha: .5,
                       ),
-                      if (isDirettivo && !isMine)
-                        (
-                          Icons.manage_accounts_rounded,
-                          'Dati del membro',
-                          'Squadre, ruolo nel club, gamertag',
-                          () => showMemberEditor(context, member),
-                        ),
-                    ],
+                      side: BorderSide(
+                        color: AppPalette.dark.chipBorder,
+                        width: 1.5,
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: bodyFont,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onPressed: () => _walkout(member, stats, special),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(
+                      isMine ? 'Rivedi il walkout' : 'Guarda il walkout',
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  ArchetypeCard(
-                    playStyle: member.playStyle,
-                    codes: member.playStyles,
-                  ),
-                  _InfoCard(member: member),
                 ],
               ),
-            ),
-          ],
+              Padding(
+                padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isMine) ..._toComplete(member),
+                    const _SectionTitle('STATISTICHE'),
+                    ClubNumbers(stats: stats),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Presenze, puntualità e serate degli ultimi 60 giorni; gol e '
+                      'vittorie delle partite delle ${isMine ? 'tue' : 'sue'} '
+                      'squadre.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: context.pal.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    AchievementsGrid(memberId: member.id),
+                    WonTrophies(joinedAt: member.joinedAt),
+                    const SizedBox(height: 24),
+                    _ActionsCard(
+                      actions: [
+                        if (isMine || isDirettivo)
+                          (
+                            Icons.edit_rounded,
+                            isMine ? 'Modifica la mia carta' : 'Modifica carta',
+                            'Ruolo, statistiche, archetipo e PlayStyle',
+                            () => showCardEditor(context, member),
+                          ),
+                        if (isMine)
+                          (
+                            Icons.photo_camera_rounded,
+                            member.avatarPath == null
+                                ? 'Carica la tua foto'
+                                : 'Cambia la foto',
+                            'Dalla galleria, inquadrata sulla carta',
+                            () => changeMemberPhoto(
+                              context,
+                              ref,
+                              memberId: member.id,
+                              previous: member.avatarPath,
+                            ),
+                          ),
+                        (
+                          Icons.ios_share_rounded,
+                          'Condividi la carta',
+                          "Come immagine, nelle chat o sui social",
+                          _sharing ? null : () => _share(member),
+                        ),
+                        if (isDirettivo && !isMine)
+                          (
+                            Icons.manage_accounts_rounded,
+                            'Dati del membro',
+                            'Squadre, ruolo nel club, gamertag',
+                            () => showMemberEditor(context, member),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    ArchetypeCard(
+                      playStyle: member.playStyle,
+                      codes: member.playStyles,
+                    ),
+                    _InfoCard(member: member),
+                  ],
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

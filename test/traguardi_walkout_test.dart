@@ -8,6 +8,7 @@ import 'package:milanac/features/carta/card_stats.dart';
 import 'package:milanac/features/intro/intro_state.dart';
 import 'package:milanac/features/rosa/member.dart';
 import 'package:milanac/features/traguardi/achievements.dart';
+import 'package:milanac/features/traguardi/achievements_view.dart';
 import 'package:milanac/features/traguardi/player_stats.dart';
 import 'package:milanac/features/walkout/celebrations.dart';
 import 'package:milanac/main.dart';
@@ -29,6 +30,29 @@ Future<void> startApp(WidgetTester tester) async {
 
 void main() {
   setUpAll(() => initializeDateFormatting('it'));
+
+  testWidgets('festa con tanti traguardi insieme (telefono nuovo): su uno '
+      'schermo piccolo si scorre fino a "Grande!"', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showUnlockCelebration(context, achievements.take(7).toList()),
+            child: const Text('Festa'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Festa'));
+    await tester.pumpAndSettle();
+    expect(find.text('7 TRAGUARDI SBLOCCATI!'), findsOneWidget);
+    await scrollAndTap(tester, find.text('Grande!'));
+    expect(find.text('7 TRAGUARDI SBLOCCATI!'), findsNothing);
+  });
 
   test('traguardi: avanzamento e badge più rari', () {
     final member = Member(

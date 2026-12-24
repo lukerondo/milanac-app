@@ -7,6 +7,7 @@ import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
 import '../news/news_page.dart';
@@ -40,11 +41,15 @@ class MondoPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: selected == 1
-          ? FloatingActionButton.extended(
-              heroTag: 'video',
-              onPressed: () => proposeVideo(context, ref),
-              icon: const Icon(Icons.add_link_rounded),
-              label: Text(isDirettivo ? 'Aggiungi video' : 'Proponi un video'),
+          ? LimitedText(
+              child: FloatingActionButton.extended(
+                heroTag: 'video',
+                onPressed: () => proposeVideo(context, ref),
+                icon: const Icon(Icons.add_link_rounded),
+                label: Text(
+                  isDirettivo ? 'Aggiungi video' : 'Proponi un video',
+                ),
+              ),
             )
           : null,
       body: Column(

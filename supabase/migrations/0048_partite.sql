@@ -96,7 +96,17 @@ revoke all on function public.match_goalkeeper(text, date) from public, anon, au
 -- cercano da capo in quella nuova.
 create or replace function public.matches_before_write() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  adesso timestamp := app_now() at time zone 'Europe/Rome';
 begin
+  -- L'app 1.1.0 propone il giorno di oggi anche dopo mezzanotte: il risultato della partita appena
+  -- finita andrebbe alle 21:30 di stasera, che deve ancora venire. È di ieri sera.
+  if tg_op = 'INSERT' and new.event_id is null
+     and new.goals_for is not null and new.goals_against is not null
+     and adesso::time < time '06:00' and new.played_at > app_now()
+     and (new.played_at at time zone 'Europe/Rome')::date = adesso::date then
+    new.played_at := (new.played_at at time zone 'Europe/Rome' - interval '1 day') at time zone 'Europe/Rome';
+  end if;
   if new.goalkeeper_id is null and new.goals_for is not null and new.goals_against is not null
      and (tg_op = 'INSERT' or old.goals_for is null or old.goals_against is null
           or (old.goalkeeper_id is not null
@@ -113,6 +123,30 @@ begin
   end if;
   return new;
 end $$;
+
+-- I risultati di questa settimana già salvati così, una volta sola: solo se la sera prima c'è
+-- proprio quella partita in calendario, e la sera scritta no.
+with partite as (
+  select id, team, starts_at at time zone 'Europe/Rome' as quando,
+         lower(regexp_replace(title, '[^[:alnum:]]', '', 'g')) as titolo
+  from public.events where type in ('torneo', 'amichevole')
+), sbagliate as (
+  select m.id, m.team, (m.played_at at time zone 'Europe/Rome')::date as giorno,
+         '%vs' || lower(regexp_replace(m.opponent, '[^[:alnum:]]', '', 'g')) as avversario
+  from public.matches m
+  where m.event_id is null and m.goals_for is not null and m.goals_against is not null
+    and m.created_at > now() - interval '8 days' and m.played_at > m.created_at
+    and (m.created_at at time zone 'Europe/Rome')::time < time '06:00'
+    and (m.created_at at time zone 'Europe/Rome')::date = (m.played_at at time zone 'Europe/Rome')::date
+)
+update public.matches m
+set played_at = (m.played_at at time zone 'Europe/Rome' - interval '1 day') at time zone 'Europe/Rome'
+from sbagliate s
+where m.id = s.id
+  and exists (select 1 from partite p where p.quando::date = s.giorno - 1
+              and p.titolo like s.avversario and (p.team is null or p.team = s.team))
+  and not exists (select 1 from partite p where p.quando::date = s.giorno
+                  and p.titolo like s.avversario and (p.team is null or p.team = s.team));
 
 -- Le partite già salvate, una volta sola: solo i nomi certi. Prima di rifare match_result, così
 -- non partono avvisi e le carte già date non si toccano.

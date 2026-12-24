@@ -19,10 +19,6 @@ import 'attendance.dart';
 import 'attendance_repository.dart';
 import 'evening.dart';
 
-/// Quanto si aspetta il server prima di dire che non risponde. Se poi risponde lo stesso, la
-/// risposta si vede comunque: riscriverla non fa danni, ce n'è una per giocatore e giorno.
-const answerTimeout = Duration(seconds: 10);
-
 /// Le risposte che si stanno salvando: il pulsante toccato gira finché il server non risponde.
 final savingAnswersProvider =
     NotifierProvider<SavingAnswers, Map<AnswerKey, AttendanceStatus>>(

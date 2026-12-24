@@ -807,17 +807,19 @@ class _DayView extends ConsumerWidget {
         member: m,
         // Le risposte già date per i prossimi giorni non gonfiano la percentuale.
         history: historyOf(m.id, entries, today),
-        onSetStatus: isDirettivo && m.id != me?.id && event != null
-            ? (s) => answer(
-                playerId: m.id,
-                playerName: m.displayName,
+        mark: isDirettivo && m.id != me?.id && event != null
+            ? (
                 day: day,
-                status: s,
-                current: entry,
-                event: event,
+                save: (s) => answer(
+                  playerId: m.id,
+                  playerName: m.displayName,
+                  day: day,
+                  status: s,
+                  current: entry,
+                  event: event,
+                ),
               )
             : null,
-        dayLabel: DateFormat('d MMMM', 'it').format(day),
       );
     }
 
@@ -1282,39 +1284,34 @@ class _HistoryStrip extends StatelessWidget {
   }
 }
 
-/// Storico di un giocatore; con [onSetStatus] il Direttivo segna la risposta per lui.
+/// Il giorno per cui il Direttivo segna la risposta di un altro, e come si salva.
+typedef MarkAnswer = ({
+  DateTime day,
+  Future<void> Function(AttendanceStatus) save,
+});
+
+/// Storico di un giocatore; con [mark] il Direttivo segna la risposta per lui.
 Future<void> showAttendanceHistory(
   BuildContext context, {
   required Member member,
   required List<AttendanceEntry> history,
-  Future<void> Function(AttendanceStatus)? onSetStatus,
-  String? dayLabel,
+  MarkAnswer? mark,
 }) => showModalBottomSheet(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
-  builder: (_) => _HistorySheet(
-    member: member,
-    history: history,
-    onSetStatus: onSetStatus,
-    dayLabel: dayLabel,
-  ),
+  builder: (_) => _HistorySheet(member: member, history: history, mark: mark),
 );
 
-class _HistorySheet extends StatelessWidget {
-  const _HistorySheet({
-    required this.member,
-    required this.history,
-    this.onSetStatus,
-    this.dayLabel,
-  });
+class _HistorySheet extends ConsumerWidget {
+  const _HistorySheet({required this.member, required this.history, this.mark});
   final Member member;
   final List<AttendanceEntry> history;
-  final Future<void> Function(AttendanceStatus)? onSetStatus;
-  final String? dayLabel;
+  final MarkAnswer? mark;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mark = this.mark;
     final p = context.pal;
     final stats = AttendanceStats(history);
     return DraggableScrollableSheet(
@@ -1364,18 +1361,27 @@ class _HistorySheet extends StatelessWidget {
               ],
             ),
           ),
-          if (onSetStatus != null) ...[
+          if (mark != null) ...[
             const SizedBox(height: 18),
             Text(
-              'Segna per questo giocatore${dayLabel == null ? '' : ' · $dayLabel'} (Direttivo):',
+              'Segna per questo giocatore · '
+              '${DateFormat('d MMMM', 'it').format(mark.day)} (Direttivo):',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 10),
             AttendanceButtons(
               selected: null,
+              // Una risposta per volta, e si vede che si sta salvando.
+              saving: ref.watch(
+                savingAnswersProvider.select((s) => s[(member.id, mark.day)]),
+              ),
               onAnswer: (s) async {
-                await onSetStatus!(s);
-                if (context.mounted) Navigator.of(context).pop();
+                await mark.save(s);
+                // Chiuso intanto, o con il foglio del ritardo sopra: non si toglie altro.
+                if (context.mounted &&
+                    (ModalRoute.of(context)?.isCurrent ?? false)) {
+                  Navigator.of(context).pop();
+                }
               },
             ),
           ],

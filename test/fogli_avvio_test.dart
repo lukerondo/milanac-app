@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/local_flags.dart';
@@ -173,6 +174,79 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     await open(tester);
     expect(find.text(newsTitle), findsNothing);
+    expect(find.text(_music), findsOneWidget);
+  });
+
+  testWidgets('uno per apertura: non ne arriva un altro tornando da una '
+      'conversazione aperta da un avviso', (tester) async {
+    Future<void> visitChat() async {
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/chat/main');
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsNothing);
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/chat');
+      await tester.pump(StartupSheets.delay * 2);
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+    }
+
+    flags.values['novita_vista'] = '1.0';
+    await open(tester);
+    await tester.tap(find.text('Ho capito'));
+    await tester.pumpAndSettle();
+    await visitChat();
+    expect(find.text(_music), findsNothing);
+
+    // Nemmeno alla prima apertura, che è della propria carta.
+    flags.values.clear();
+    await open(tester, known: false);
+    await visitChat();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('il foglio aspetta anche quello aperto dentro una scheda', (
+    tester,
+  ) async {
+    final c = await open(tester, known: false);
+    c.dispose();
+    flags.values[walkoutKey('demo')] = '85';
+    final container = ProviderContainer(
+      overrides: [
+        localFlagsProvider.overrideWithValue(flags),
+        soundtrackStoreProvider.overrideWithValue(music),
+        startupSheetsEnabledProvider.overrideWithValue(true),
+        whatsNewProvider.overrideWith((ref) => news),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(introDoneProvider.notifier).complete();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        key: UniqueKey(),
+        container: container,
+        child: const MilanacApp(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    // Un foglio sul navigatore della scheda, non su quello di tutta l'app.
+    final inTab = tester.element(
+      find
+          .descendant(
+            of: find.byType(StartupSheets),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    showModalBottomSheet<void>(
+      context: inTab,
+      builder: (_) => const Text('Che cosa stavo facendo'),
+    ).ignore();
+    await tester.pump(StartupSheets.delay * 3);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Che cosa stavo facendo'), findsOneWidget);
+    expect(find.text(_music), findsNothing);
+    Navigator.of(inTab).pop();
+    await tester.pump(StartupSheets.delay);
+    await tester.pumpAndSettle();
     expect(find.text(_music), findsOneWidget);
   });
 

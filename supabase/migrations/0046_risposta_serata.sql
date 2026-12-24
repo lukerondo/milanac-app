@@ -12,6 +12,22 @@ create policy "proprie presenze" on public.attendance for all
   with check (player_id = auth.uid() and is_member() and attendance_open(attendance.date)
               and attendance.date <= (app_now() at time zone 'Europe/Rome')::date + 62);
 
+-- "Annulla" del Direttivo, dopo le 18:30, su chi non aveva risposto: l'app rimette la riga di
+-- prima con auto = true e deve tornare "non ha risposto", non "assente per mano del Direttivo".
+-- Vale solo su una riga che adesso automatica non è: segnando "Assente" sopra un'assenza
+-- automatica l'app non manda auto, e quella resta una risposta vera.
+create or replace function public.attendance_before_write() returns trigger
+language plpgsql as $$
+begin
+  new.auto := new.auto and (
+    auth.uid() is null
+    or new.status = 'assente' and is_direttivo() and (tg_op = 'INSERT' or not old.auto));
+  new.set_by := case when auth.uid() is not null and auth.uid() <> new.player_id and not new.auto
+                     then auth.uid() end;
+  new.updated_at := now();
+  return new;
+end $$;
+
 -- ---------------------------------------------------------------- 2) "Non vengo più"
 -- Dalle 18:30 alle 23:30 chi aveva detto di esserci cambia la risposta di stasera: assente, con
 -- il motivo facoltativo, oppure in ritardo con un orario più tardi (p_arrival) e il motivo. In

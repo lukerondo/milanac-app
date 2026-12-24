@@ -184,19 +184,22 @@ begin
           end,
           p_reason, left(btrim(coalesce(p_note, '')), 500), app_now())
   on conflict (reporter_id, message_id) do nothing;
-  -- Se è segnalato uno del Direttivo, in Sala l'avviso lo leggerebbe anche lui: gli altri la
-  -- trovano in "Da fare oggi". Con un solo Direttivo l'avviso serve, la guarda lui.
-  if found and prima and sala is not null
-     and not (exists (select 1 from profiles where id = v_member and club_role = 'direttivo' and active)
-              and exists (select 1 from profiles where id <> v_member and club_role = 'direttivo' and active)) then
+  if found and prima and sala is not null then
     insert into messages (channel_id, author_id, kind, body, meta)
     values (sala, null, 'system',
             'È arrivata una segnalazione. Si guarda da Sala Direttivo, alla voce Segnalazioni.',
-            jsonb_build_object('type', 'report'));
+            jsonb_build_object('type', 'report', 'member', v_member));
   end if;
 end $$;
 revoke all on function public.report_content(text, uuid, uuid, text) from public, anon;
 grant execute on function public.report_content(text, uuid, uuid, text) to authenticated;
+
+-- L'avviso lo vede chi vede la segnalazione: uno del Direttivo che è segnalato troverebbe
+-- l'elenco vuoto e capirebbe che si parla di lui.
+drop policy if exists "avvisi delle segnalazioni" on public.messages;
+create policy "avvisi delle segnalazioni" on public.messages as restrictive for select to authenticated
+  using (kind <> 'system' or meta->>'type' is distinct from 'report'
+         or can_handle_report((meta->>'member')::uuid));
 
 -- La decisione del Direttivo: "elimina" il messaggio, "sospendi" chi l'ha scritto (il messaggio
 -- segnalato si elimina), "archivia" se non c'è niente da fare. Vale per tutte le segnalazioni
@@ -234,14 +237,16 @@ end $$;
 revoke all on function public.resolve_report(uuid, text) from public, anon;
 grant execute on function public.resolve_report(uuid, text) to authenticated;
 
--- Chi è sospeso esce anche dalla stanza vocale in cui si trova: al segno di vita successivo il
--- server risponde di no e l'app, anche quella vecchia, chiude la chiamata (era della 0023).
+-- Chi non vede più il canale (sospeso, tolto dal Direttivo, passato all'altra squadra) esce anche
+-- dalla stanza vocale in cui si trova: al segno di vita successivo il server risponde di no e
+-- l'app, anche quella vecchia, chiude la chiamata (era della 0023).
 create or replace function public.voice_heartbeat(p_session uuid, p_muted boolean default false)
 returns boolean
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  update voice_sessions set heartbeat_at = app_now(), muted = p_muted
-  where id = p_session and user_id = auth.uid() and left_at is null and is_member();
+  update voice_sessions s set heartbeat_at = app_now(), muted = p_muted
+  where s.id = p_session and s.user_id = auth.uid() and s.left_at is null
+    and exists (select 1 from voice_rooms r where r.id = s.room_id and can_see_channel(r.channel_id));
   return found;
 end $$;
 revoke all on function public.voice_heartbeat(uuid, boolean) from public, anon;

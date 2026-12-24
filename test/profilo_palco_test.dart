@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,6 +13,7 @@ import 'package:milanac/features/carta/card_stats.dart';
 import 'package:milanac/features/carta/club_numbers.dart';
 import 'package:milanac/features/carta/fut_card.dart';
 import 'package:milanac/features/carta/fut_stats.dart';
+import 'package:milanac/features/presenze/attendance.dart';
 import 'package:milanac/features/rosa/member.dart';
 import 'package:milanac/features/rosa/rosa_repository.dart';
 import 'package:milanac/features/traguardi/achievements.dart';
@@ -121,6 +125,71 @@ void main() {
         ]),
       );
     });
+  });
+
+  testWidgets('"Condividi la carta" sta in fondo e funziona anche con la carta '
+      'fuori dallo schermo', (tester) async {
+    final shares = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const share = MethodChannel('dev.fluttercommunity.plus/share');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(share, (call) async {
+      shares.add(call);
+      return 'dev.fluttercommunity.plus/share/success';
+    });
+    messenger.setMockMethodCallHandler(
+      paths,
+      (_) async => Directory.systemTemp.path,
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(share, null);
+      messenger.setMockMethodCallHandler(paths, null);
+    });
+    await startAppAt(tester, todayAt(17));
+    tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+    await tester.pumpAndSettle();
+    await goToPath(tester, '/profilo');
+    final button = find.text('Condividi la carta');
+    await Scrollable.ensureVisible(tester.element(button), alignment: .1);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(FutCard).first).bottom, lessThan(0));
+    await tester.runAsync(() async {
+      await tester.tap(button);
+      for (var i = 0; i < 40 && shares.isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(shares, hasLength(1));
+    expect(find.textContaining('Condivisione non riuscita'), findsNothing);
+  });
+
+  test('Presenze: chi non ha ancora avuto una serata non è a zero', () {
+    final member = Member(
+      id: 'n',
+      displayName: 'Appena Entrato',
+      role: ClubRole.giocatore,
+      joinedAt: DateTime(2026, 12, 21),
+    );
+    CardStats stats(List<AttendanceEntry> answers) => CardStats.of(
+      member,
+      roster: [member],
+      matches: const [],
+      attendance: answers,
+      now: DateTime(2026, 12, 22),
+    );
+    expect(stats(const []).presence, isNull);
+    expect(
+      stats([
+        AttendanceEntry(
+          playerId: 'n',
+          date: DateTime(2026, 12, 21),
+          status: AttendanceStatus.assente,
+        ),
+      ]).presence,
+      0,
+    );
   });
 
   testWidgets('Anelli: senza dati un trattino, non 0%', (tester) async {

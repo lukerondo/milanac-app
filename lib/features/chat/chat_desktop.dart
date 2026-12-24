@@ -54,8 +54,8 @@ class ChatDesktop extends ConsumerWidget {
       context.push(path);
     } else if (Uri.parse(path).path == '/chat/$selectedSlug') {
       // Un messaggio del canale già aperto: la pagina resta la stessa, con quello che
-      // si stava scrivendo.
-      context.replace(path);
+      // si stava scrivendo. Il numero cambia ogni volta: si può ricercare lo stesso.
+      context.replace(path, extra: DateTime.now().microsecondsSinceEpoch);
     } else {
       context.pushReplacement(path);
     }

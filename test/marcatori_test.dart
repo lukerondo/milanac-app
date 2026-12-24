@@ -121,6 +121,23 @@ void main() {
     expect(matchGoals(_match('Rossi (2), Verdi', null), roster), {'l': 2});
   });
 
+  test('Chi si iscrive all\'app dopo la partita ritrova i suoi gol; l\'ospite '
+      'confermato resta un ospite', () {
+    final match = _match('Rossi, Verdone (2), Ospite', {
+      'rossi': 'm',
+      'ospite': null,
+    });
+    final before = [_player('m', 'Marco Rossi')];
+    expect(unknownScorers(match, before), ['Verdone']);
+    final after = [
+      ...before,
+      _player('v', 'Carlo Verdone'),
+      _player('o', 'Luca Ospite'),
+    ];
+    expect(matchGoals(match, after), {'m': 1, 'v': 2});
+    expect(unknownScorers(match, after), isEmpty);
+  });
+
   test('Nomi non riconosciuti: né gli autogol né gli ospiti confermati', () {
     final roster = [
       _player('m', 'Marco Rossi'),
@@ -287,6 +304,33 @@ void main() {
     expect(goals(), 2);
   });
 
+  testWidgets(
+    'Tolto un marcatore e poi abbassato il punteggio, gli altri minuti '
+    'restano',
+    (tester) async {
+      final container = await startAppAt(tester, italyAt(2026, 12, 21, 23));
+      await _newMatch(tester, '3');
+      for (final name in ['Rossi', 'Neri', 'Bianchi']) {
+        await _tapVisible(tester, _scorer(name));
+      }
+      for (final (i, minute) in ['10', '30', '70'].indexed) {
+        await tester.ensureVisible(find.byKey(Key('minuto-noi-$i')));
+        await tester.enterText(find.byKey(Key('minuto-noi-$i')), minute);
+      }
+      await _tapVisible(tester, find.byTooltip('Togli Andrea Neri'));
+      await tester.ensureVisible(_field('MILANAC'));
+      await tester.enterText(_field('MILANAC'), '2');
+      await tester.pumpAndSettle();
+      // La riga rimasta senza nome se ne va.
+      expect(find.byKey(const Key('minuto-noi-2')), findsNothing);
+      await _tapVisible(tester, find.text('Salva partita'));
+      expect(_saved(container).timeline, const [
+        MatchGoal(minute: 10, ours: true, scorer: 'Marco Rossi'),
+        MatchGoal(minute: 70, ours: true, scorer: 'Luca Bianchi'),
+      ]);
+    },
+  );
+
   testWidgets('Un nome fuori rosa o gol che non tornano: avvisa prima di '
       'salvare; confermato, non lo segnala più', (tester) async {
     final container = await startAppAt(tester, italyAt(2026, 12, 21, 23));
@@ -359,38 +403,45 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Portiere: quello della formazione pubblicata quella sera, con il '
-    'suo nome; per un\'altra sera si sceglie',
-    (tester) async {
-      final container = await startAppAt(
-        tester,
-        italyAt(2026, 12, 21, 23),
-        overrides: [
-          formationRepositoryProvider.overrideWithValue(_Published()),
-        ],
-      );
-      await _newMatch(tester, '1');
-      expect(find.text('Andrea Neri (POR)'), findsOneWidget);
-      expect(
-        find.text('Dalla formazione pubblicata quella sera'),
-        findsOneWidget,
-      );
-      await _tapVisible(tester, _scorer('Rossi'));
-      await _tapVisible(tester, find.text('Salva partita'));
-      expect(_saved(container).goalkeeperId, 'p4');
-      await tester.tap(find.byType(CloseButton));
-      await tester.pumpAndSettle();
+  testWidgets('Portiere: quello della formazione pubblicata quella sera, con il '
+      'suo nome; per un\'altra sera si sceglie', (tester) async {
+    final container = await startAppAt(
+      tester,
+      italyAt(2026, 12, 21, 23),
+      overrides: [formationRepositoryProvider.overrideWithValue(_Published())],
+    );
+    await _newMatch(tester, '1');
+    expect(find.text('Andrea Neri (POR)'), findsOneWidget);
+    expect(
+      find.text('Dalla formazione pubblicata quella sera'),
+      findsOneWidget,
+    );
+    await _tapVisible(tester, _scorer('Rossi'));
+    await _tapVisible(tester, find.text('Salva partita'));
+    expect(_saved(container).goalkeeperId, 'p4');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
 
-      // Il giorno prima non c'era quella formazione.
-      await tester.tap(find.text('Nuova partita'));
-      await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('lunedì 21 dicembre 2026'));
-      await tester.tap(find.text('20'));
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      expect(find.text('Andrea Neri (POR)'), findsNothing);
-      expect(find.text('Nessuno'), findsWidgets);
-    },
-  );
+    // Riaprendola, "Nessuno" non si può scegliere: il server rimetterebbe lui.
+    await goToPath(tester, '/partita/${_saved(container).id}');
+    await tester.tap(find.byTooltip('Altre azioni'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Modifica partita'));
+    await tester.pumpAndSettle();
+    expect(find.text('Andrea Neri (POR)'), findsOneWidget);
+    expect(find.text('Nessuno'), findsNothing);
+    await tester.tap(find.byTooltip('Chiudi'));
+    await tester.pumpAndSettle();
+    await goToPath(tester, '/partite?scheda=risultati');
+
+    // Il giorno prima non c'era quella formazione.
+    await tester.tap(find.text('Nuova partita'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('lunedì 21 dicembre 2026'));
+    await tester.tap(find.text('20'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Andrea Neri (POR)'), findsNothing);
+    expect(find.text('Nessuno'), findsWidgets);
+  });
 }

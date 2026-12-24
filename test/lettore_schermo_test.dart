@@ -55,6 +55,23 @@ void main() {
     expect(at('SEGUICI'), greaterThan(at('Rosa')), reason: '$spoken');
   });
 
+  testWidgets('Chat: il campo vuoto ha il suo nome, una volta sola; poi si '
+      'legge quello che si è scritto', (tester) async {
+    await startAppAt(tester, weekdayInItalyAt(17));
+    await goToPath(tester, '/chat/main');
+    List<SemanticsData> named() => [
+      for (final n in tester.semantics.simulatedAccessibilityTraversal())
+        if (n.getSemanticsData() case final d
+            when d.flagsCollection.isTextField || d.label == 'Messaggio')
+          d,
+    ];
+    expect(named().single.flagsCollection.isTextField, isTrue);
+    expect(named().single.label, 'Messaggio');
+    await tester.enterText(find.byType(TextField), 'Ci sono');
+    await tester.pumpAndSettle();
+    expect(named().single.value, 'Ci sono');
+  });
+
   testWidgets('Home: i pulsanti nuovi sono abbastanza grandi', (tester) async {
     await startAppAt(tester, weekdayInItalyAt(17));
     final pill = find.ancestor(

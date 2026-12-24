@@ -129,7 +129,7 @@ begin
     'la persona: una volta sola, senza testo';
   -- Nella Sala Direttivo: un avviso per segnalazione, senza contenuto né nomi, con la notifica.
   assert (select count(*) from messages m join channels c on c.id = m.channel_id
-          where m.meta = '{"type": "report"}' and m.kind = 'system' and m.author_id is null
+          where m.meta->>'type' = 'report' and m.kind = 'system' and m.author_id is null
             and c.slug = 'direttivo') = 3, 'un avviso per ogni segnalazione';
   assert not exists (select 1 from messages where meta->>'type' = 'report'
                      and (body like '%scarso%' or body like '%LIBERO%' or body like '%ATTESA%')),
@@ -202,19 +202,20 @@ set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
 select report_content('molestie', p_message => (select id from ids where nome = 'capo'));
 reset role;
-do $$ begin
-  assert not exists (select 1 from messages where meta->>'type' = 'report'), 'in Sala non si scrive: la leggerebbe anche lui';
-end $$;
 insert into ids select 'segnalazione', id from content_reports;
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
 do $$ begin
   assert (select count(*) from content_reports) = 0, 'chi è segnalato non la vede';
+  assert not exists (select 1 from messages where meta->>'type' = 'report')
+     and not exists (select 1 from chat_overview() where last_type = 'report'),
+    'e in Sala non trova l''avviso, nemmeno nell''anteprima';
 end $$;
 select pg_temp.expect_error($q$select resolve_report((select id from ids where nome = 'segnalazione'), 'archivia')$q$, 'non trovata');
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 do $$ begin
   assert (select count(*) from content_reports) = 1, 'la vede l''altro';
+  assert (select count(*) from messages where meta->>'type' = 'report') = 1, 'e in Sala trova l''avviso';
 end $$;
 -- Rimasto solo lui, la segnalazione la guarda lui: meglio di nessuno. Sospendersi non può.
 reset role;
@@ -224,6 +225,7 @@ set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
 do $$ begin
   assert (select count(*) from content_reports) = 1, 'unico Direttivo: la vede';
+  assert (select count(*) from messages where meta->>'type' = 'report') = 1, 'con l''avviso';
 end $$;
 select pg_temp.expect_error($q$select resolve_report((select id from ids where nome = 'segnalazione'), 'sospendi')$q$, 'almeno un membro del Direttivo');
 do $$ begin
@@ -235,7 +237,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
 select report_content('offese', p_member => '00000000-0000-0000-0000-0000000044a3');
 reset role;
 do $$ begin
-  assert (select count(*) from messages where meta->>'type' = 'report') = 1, 'unico Direttivo: l''avviso arriva';
+  assert (select count(*) from messages where meta->>'type' = 'report') = 2, 'unico Direttivo: l''avviso arriva';
 end $$;
 rollback;
 
@@ -256,6 +258,24 @@ set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000044a4');
 do $$ begin
   assert not voice_heartbeat((select id from sessione)), 'sospeso: il segno di vita risponde di no';
+end $$;
+reset role;
+rollback;
+
+-- Lo stesso per chi non è più del Direttivo: dalla stanza della Sala Direttivo si esce.
+begin;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
+select open_voice_room((select id from channels where slug = 'direttivo'));
+create temp table sessione on commit drop as
+  select id from voice_sessions where user_id = auth.uid() and left_at is null;
+reset role;
+select pg_temp.as_user(null);
+update profiles set club_role = 'giocatore' where id = '00000000-0000-0000-0000-0000000044a3';
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000044a3');
+do $$ begin
+  assert is_member() and not voice_heartbeat((select id from sessione)), 'non più del Direttivo: è fuori';
 end $$;
 reset role;
 rollback;

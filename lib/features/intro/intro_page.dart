@@ -92,7 +92,8 @@ class _IntroPageState extends ConsumerState<IntroPage>
     try {
       await controller.initialize();
       await controller.setVolume(_muted ? 0 : 1);
-      if (!mounted) {
+      // Saltata mentre il video si preparava: non parte più.
+      if (!mounted || !widget.replay && ref.read(introDoneProvider)) {
         await controller.dispose();
         return;
       }

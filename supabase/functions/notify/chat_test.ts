@@ -60,8 +60,11 @@ Deno.test("chat: chi ha bloccato l'autore non riceve la notifica, salvo gli avvi
     conBlocco: await pushesFor({}, blocks),
     avviso: await pushesFor({ meta: { type: "announcement" } }, blocks),
     automatico: await pushesFor({ kind: "system", author_id: null }, blocks),
+    // Leo è del Direttivo ed è lui il segnalato: l'avviso va solo agli altri.
+    segnalato: await pushesFor(
+      { kind: "system", author_id: null, meta: { type: "report", member: "leo" } }, []),
   };
-  const want = { nessunBlocco: 2, conBlocco: 1, avviso: 2, automatico: 3 };
+  const want = { nessunBlocco: 2, conBlocco: 1, avviso: 2, automatico: 3, segnalato: 2 };
   if (JSON.stringify(got) !== JSON.stringify(want)) {
     throw new Error(`atteso ${JSON.stringify(want)}, trovato ${JSON.stringify(got)}`);
   }

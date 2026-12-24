@@ -107,6 +107,8 @@ class AttendanceEntry {
     'arrival_time': arrivalTime,
     'note': note,
     'updated_at': DateTime.now().toUtc().toIso8601String(),
+    // "Annulla" del Direttivo rimette "non ha risposto". Per gli altri il server decide da solo.
+    if (auto) 'auto': true,
   };
 }
 

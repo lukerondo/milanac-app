@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -99,7 +101,11 @@ class _SeasonPicker extends StatelessWidget {
       );
     }
     return SizedBox(
-      height: 36,
+      // Alta quanto i filtri, che crescono con il testo del telefono.
+      height: math.max(
+        36,
+        MediaQuery.textScalerOf(context).scale(14) * 1.3 + 10,
+      ),
       child: ListView(
         scrollDirection: Axis.horizontal,
         reverse: true,

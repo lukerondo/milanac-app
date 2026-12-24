@@ -470,6 +470,10 @@ async function chatPushes(db: SupabaseClient, messageId: string): Promise<Push[]
       .from("member_blocks").select("blocker_id").eq("blocked_id", msg.author_id);
     for (const b of blocks ?? []) muted.add(b.blocker_id);
   }
+  // L'avviso di una segnalazione non arriva a chi è segnalato, se c'è un altro a cui tocca (0051).
+  if (msg.kind === "system" && msg.meta?.type === "report" && (members ?? []).length > 1) {
+    muted.add(msg.meta.member);
+  }
   // Gli avvisi ufficiali arrivano anche a chi ha spento le notifiche della chat
   // (il silenzio esplicito del singolo canale invece vale sempre).
   const auto = msg.kind === "system" ? SYSTEM_PUSHES[msg.meta?.type] : undefined;

@@ -1116,7 +1116,8 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             controller: _next,
             obscureText: true,
             decoration: const InputDecoration(
-              labelText: 'Nuova password (almeno 8 caratteri)',
+              labelText: 'Nuova password',
+              helperText: 'Almeno 8 caratteri',
             ),
           ),
           const SizedBox(height: 10),
@@ -1205,7 +1206,8 @@ class _SignupPasswordDialogState extends State<_SignupPasswordDialog> {
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(
-                labelText: 'Nuova password (almeno 8 caratteri)',
+                labelText: 'Nuova password',
+                helperText: 'Almeno 8 caratteri',
                 suffixIcon: IconButton(
                   tooltip: _hidden ? 'Mostra' : 'Nascondi',
                   icon: Icon(

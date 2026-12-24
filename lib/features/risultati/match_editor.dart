@@ -168,6 +168,10 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
         : MatchKind.torneo;
     _opponent.text = headline?.opponent ?? '';
     _competition.text = headline?.detail ?? '';
+    // Torneo e campo scelti a mano erano di un'altra partita.
+    _tournamentChosen = false;
+    _tournamentId = null;
+    _home = true;
     _date = e?.startsAt ?? _lastEvening();
     _open = _opponent.text.isEmpty;
   }
@@ -214,10 +218,11 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
 
   /// Il portiere della formazione pubblicata quella sera: vale per il primo risultato, come
   /// sul server.
-  String? _publishedKeeper(Formation? f) {
-    if (f == null || hasResult(widget.match) || !f.isPublishedOn(_date)) {
-      return null;
-    }
+  String? _publishedKeeper(Formation? f) =>
+      hasResult(widget.match) ? null : _keeperOfTheNight(f);
+
+  String? _keeperOfTheNight(Formation? f) {
+    if (f == null || !f.isPublishedOn(_date)) return null;
     return f.publishedPlayers?[0];
   }
 
@@ -268,7 +273,7 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
                 x.team == m.team &&
                 (m.eventId != null && x.eventId == m.eventId ||
                     DateUtils.isSameDay(x.playedAt, m.playedAt) &&
-                        sameName(x.opponent, m.opponent)),
+                        similarName(x.opponent, m.opponent)),
           )
           .firstOrNull;
 
@@ -317,7 +322,8 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
       notes: _text(_notes),
       team: team,
       eventId: _event?.id ?? widget.match?.eventId,
-      tournamentId: _tournament()?.id,
+      // Quello già scelto vale anche se l'elenco dei tornei non è ancora arrivato.
+      tournamentId: _tournamentChosen ? _tournamentId : _tournament()?.id,
       goalkeeperId: _goalkeeperId ?? keeper,
       timeline: timeline!,
     );
@@ -388,10 +394,11 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
     // Il torneo riconosciuto dal testo segue l'elenco, che può arrivare dopo.
     ref.watch(tournamentsProvider);
     final event = _event;
-    final published = _publishedKeeper(switch (_team) {
+    final formation = switch (_team) {
       final team? => ref.watch(formationProvider(team)).value,
       null => null,
-    });
+    };
+    final published = _publishedKeeper(formation);
     Widget goals(TextEditingController c, String label) => Expanded(
       child: TextField(
         controller: c,
@@ -506,6 +513,11 @@ class _MatchEditorState extends ConsumerState<_MatchEditor> {
           team: _team,
           value: _goalkeeperId,
           published: published,
+          // Al posto di "Nessuno" il server rimette il portiere di quella sera.
+          canBeNone:
+              published == null &&
+              (widget.match?.goalkeeperId == null ||
+                  _keeperOfTheNight(formation) == null),
           onChanged: (id) => setState(() => _goalkeeperId = id),
         ),
         const SizedBox(height: 12),
@@ -611,11 +623,13 @@ class _GoalkeeperPicker extends ConsumerWidget {
     required this.team,
     required this.value,
     required this.published,
+    required this.canBeNone,
     required this.onChanged,
   });
   final Team? team;
   final String? value;
   final String? published;
+  final bool canBeNone;
   final ValueChanged<String?> onChanged;
 
   @override
@@ -649,8 +663,7 @@ class _GoalkeeperPicker extends ConsumerWidget {
             : null,
       ),
       items: [
-        // Con la formazione di quella sera il server lo mette comunque: niente "Nessuno".
-        if (published == null)
+        if (canBeNone)
           const DropdownMenuItem(value: null, child: Text('Nessuno')),
         for (final m in members)
           DropdownMenuItem(

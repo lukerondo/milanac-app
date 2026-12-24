@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/auth/providers.dart';
 import '../../core/config.dart';
 import '../../core/local_flags.dart';
+import '../../core/push/open_route.dart';
 import '../intro/intro_state.dart';
 import '../musica/soundtrack.dart';
 import '../musica/soundtrack_offer.dart';
@@ -14,6 +16,17 @@ import 'whats_new.dart';
 
 /// I fogli all'avvio partono? Spenti in demo e nei test, che li accendono quando servono.
 final startupSheetsEnabledProvider = Provider<bool>((ref) => !AppConfig.isDemo);
+
+/// In questa apertura dell'app il foglio c'è già stato, o non toccava. Le schede si
+/// ricostruiscono ogni volta che si torna da una conversazione aperta da un avviso.
+final _settledProvider = NotifierProvider<_Settled, bool>(_Settled.new);
+
+class _Settled extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void mark() => state = true;
+}
 
 /// L'ultima versione di cui si sono viste le novità su questo telefono.
 const _newsKey = 'novita_vista';
@@ -41,6 +54,7 @@ class _StartupSheetsState extends ConsumerState<StartupSheets> {
   }
 
   Future<void> _open() async {
+    if (ref.read(_settledProvider)) return;
     final me =
         ref.read(profileProvider).value ??
         await ref.read(profileProvider.future);
@@ -51,14 +65,21 @@ class _StartupSheetsState extends ConsumerState<StartupSheets> {
     final known = await flags.getString(walkoutKey(me.id)) != null;
     if (!mounted) return;
     final news = await ref.read(whatsNewProvider.future);
-    if (!known) return flags.setString(_newsKey, news.version);
+    if (!mounted) return;
+    if (!known) {
+      ref.read(_settledProvider.notifier).mark();
+      return flags.setString(_newsKey, news.version);
+    }
     final seen = await flags.getString(_newsKey) == news.version;
     if (!mounted || ref.read(openedFromLinkProvider)) return;
-    // Un walkout, un dialogo o un'altra pagina aperta sopra: si aspetta che si chiuda.
+    // Un walkout, un foglio o un'altra pagina aperta sopra: si aspetta che si chiuda.
     do {
       await Future<void>.delayed(StartupSheets.delay);
       if (!mounted) return;
-    } while (!(ModalRoute.of(context)?.isCurrent ?? false));
+    } while (!(ModalRoute.of(context)?.isCurrent ?? false) ||
+        !nothingAbove(GoRouter.of(context)));
+    if (ref.read(_settledProvider)) return;
+    ref.read(_settledProvider.notifier).mark();
     if (!seen) {
       await showWhatsNew(context, news);
       await flags.setString(_newsKey, news.version);

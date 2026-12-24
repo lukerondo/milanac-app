@@ -94,11 +94,13 @@ class PendingRoute extends Notifier<String?> {
     });
   }
 
-  /// La sezione in sospeso, una volta sola.
+  /// La sezione in sospeso, una volta sola. I vecchi indirizzi si traducono qui: a un redirect
+  /// che ne chiama un altro il router risponde con la Home.
   String? take() {
     final route = _route;
-    if (route != null) set(null);
-    return route;
+    if (route == null) return null;
+    set(null);
+    return _movedPaths[Uri.parse(route).path] ?? route;
   }
 }
 
@@ -223,6 +225,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             slug: state.pathParameters['slug']!,
             openVoice: state.uri.queryParameters['stanza'] == '1',
             messageId: state.uri.queryParameters['messaggio'],
+            jump: state.extra,
           );
           final name = state.name ?? state.path;
           final arguments = <String, String>{

@@ -24,6 +24,8 @@ import 'package:milanac/features/carta/fut_card.dart';
 import 'package:milanac/features/registrazione/registration_page.dart';
 import 'package:milanac/main.dart';
 
+import 'helpers.dart';
+
 const _attesa = Profile(
   id: 'n1',
   displayName: 'NUOVO',
@@ -48,6 +50,7 @@ class _FakeAuth extends DemoAuthRepository {
   bool exists = true;
   bool online = true;
   var signedOut = 0;
+  VoidCallback? onSignOut;
   final asked = <String>[];
 
   @override
@@ -58,7 +61,10 @@ class _FakeAuth extends DemoAuthRepository {
   }
 
   @override
-  Future<void> signOut() async => signedOut++;
+  Future<void> signOut() async {
+    signedOut++;
+    onSignOut?.call();
+  }
 }
 
 /// Un browser che non ha ancora risposto alla domanda delle notifiche.
@@ -337,6 +343,30 @@ void main() {
       expect(find.text(entryRefusedTitle), findsNothing);
       expect(auth.asked, isEmpty);
     });
+
+    testWidgets(
+      'uscendo la richiesta è chiusa, anche se il profilo si ricarica '
+      'con quello di prima',
+      (tester) async {
+        var inside = true;
+        await open(
+          tester,
+          const PendingPage(),
+          profile: Stream.multi((c) => c.add(inside ? _attesa : null)),
+        );
+        expect(await flags.getString(EntryRequest.key), 'n1');
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(PendingPage)),
+        );
+        auth.onSignOut = () {
+          inside = false;
+          container.invalidate(profileProvider);
+        };
+        await scrollAndTap(tester, find.text('Esci'));
+        expect(auth.signedOut, 1);
+        expect(await flags.getString(EntryRequest.key), isEmpty);
+      },
+    );
 
     testWidgets('accettato: la richiesta non è più in sospeso, anche se '
         'l\'account si elimina dopo', (tester) async {

@@ -186,8 +186,8 @@ void main() {
     expectLight(tester, find.text('Minuti voce del mese'));
     await tester.tap(find.text('Avviso a tutti'));
     await tester.pumpAndSettle();
-    expectLight(tester, find.text('Avviso a tutto il club'));
-    await tester.tap(find.text('Annulla'));
+    expectLight(tester, find.text('AVVISO A TUTTO IL CLUB'));
+    await tester.tap(find.byTooltip('Chiudi'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rosa e squadre'));
     await tester.pumpAndSettle();

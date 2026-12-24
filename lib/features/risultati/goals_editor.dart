@@ -81,14 +81,19 @@ class MatchGoals {
   }
 
   /// Le righe dei nostri gol: tante quante il risultato, o di più se i nomi scritti sono di
-  /// più. Non si accorciano mai davvero: un punteggio corretto per sbaglio non fa perdere
-  /// quello che c'era.
+  /// più. Se il punteggio scende se ne vanno prima quelle senza nome. Non si accorciano mai
+  /// davvero: un punteggio corretto per sbaglio non fa perdere quello che c'era.
   List<_Goal> _rows(int goalsFor) {
     while (_ours.length < goalsFor) {
       _ours.add(_Goal());
     }
     final named = _ours.lastIndexWhere((g) => g.scorer != null) + 1;
-    return _ours.sublist(0, named > goalsFor ? named : goalsFor);
+    final rows = _ours.sublist(0, named > goalsFor ? named : goalsFor);
+    var extra = rows.length - goalsFor;
+    return [
+      for (final g in rows)
+        if (g.scorer != null || extra-- <= 0) g,
+    ];
   }
 
   List<TextEditingController> _against(int goalsAgainst) {
@@ -137,10 +142,15 @@ class MatchGoals {
     _assign(name, goalsFor);
   }
 
-  /// Toglie il nome dalla riga [i]; se le righe sono più dei gol se ne va tutta la riga.
-  void _clear(int i, int goalsFor) => _rows(goalsFor).length > goalsFor
-      ? _removed.add(_ours.removeAt(i))
-      : _ours[i].scorer = null;
+  /// Toglie il nome dalla riga [g]; se le righe sono più dei gol se ne va tutta la riga.
+  void _clear(_Goal g, int goalsFor) {
+    if (_rows(goalsFor).length > goalsFor) {
+      _ours.remove(g);
+      _removed.add(g);
+    } else {
+      g.scorer = null;
+    }
+  }
 
   /// Quello che c'è scritto, per accorgersi di una modifica.
   String written(int goalsFor, int goalsAgainst) => [
@@ -335,7 +345,7 @@ class _GoalsFieldState extends ConsumerState<GoalsField> {
                 !ids.containsKey(scorerKey(g.scorer!)),
             onClear: g.scorer == null
                 ? null
-                : () => _change(() => goals._clear(i, goalsFor)),
+                : () => _change(() => goals._clear(g, goalsFor)),
           ),
         for (final (i, c) in against.indexed)
           _GoalRow(

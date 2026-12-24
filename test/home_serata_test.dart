@@ -128,4 +128,38 @@ void main() {
     expect(find.textContaining('SABATO 17 OTTOBRE'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Presente'), findsOneWidget);
   });
+
+  testWidgets(
+    'chi gioca in due squadre, la sera in cui il Futuro ha la partita: '
+    'Presenze apre su quella, come la Home',
+    (tester) async {
+      // Giovedì 15: il MILANAC ha solo l'allenamento.
+      final container = await startAppAt(
+        tester,
+        italyAt(2026, 10, 15, 17),
+        overrides: [
+          profileProvider.overrideWith((ref) => Stream.value(_inBothTeams)),
+        ],
+      );
+      await container
+          .read(eventsRepositoryProvider)
+          .save(
+            ClubEvent(
+              id: '',
+              type: EventType.torneo,
+              title: 'Coppa vs Rapid Virtuale',
+              team: Team.futuro,
+              startsAt: DateTime.utc(2026, 10, 15, 22, 30),
+            ),
+          );
+      await tester.pumpAndSettle();
+      await goToSection(tester, 'Presenze');
+      expect(find.textContaining('Rapid Virtuale'), findsWidgets);
+      // Il ritardo si conta dall'inizio della partita, non dell'allenamento.
+      await tester.tap(find.widgetWithText(OutlinedButton, 'In ritardo'));
+      await tester.pumpAndSettle();
+      expect(find.text('23:00'), findsOneWidget);
+      expect(find.text('22:00'), findsNothing);
+    },
+  );
 }

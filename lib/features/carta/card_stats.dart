@@ -16,8 +16,9 @@ class CardStats {
     required this.winRate,
   });
 
-  /// % di serate presenti (anche in ritardo) negli ultimi 60 giorni.
-  final int presence;
+  /// % di serate presenti (anche in ritardo) negli ultimi 60 giorni; null se non ne ha
+  /// ancora avuta una.
+  final int? presence;
 
   /// % di presenze puntuali (non in ritardo); null se non ha mai risposto "ci sono".
   final int? punctuality;
@@ -59,7 +60,7 @@ class CardStats {
         .toList();
     final record = MatchRecord(played);
     return CardStats(
-      presence: stats.percent,
+      presence: stats.total == 0 ? null : stats.percent,
       punctuality: came == 0 ? null : (stats.present / came * 100).round(),
       nights: came,
       goals: goalsOf(m, matches, roster),
@@ -144,14 +145,13 @@ Member? scorerMember(
 /// I nomi dei marcatori che non sono di nessuno e che il Direttivo non ha confermato come
 /// ospiti: i loro gol non contano, vanno corretti.
 List<String> unknownScorers(ClubMatch match, Iterable<Member> roster) {
-  final ids = match.scorerIds;
+  final ids = match.scorerIds ?? const {};
   final find = _finderFor(match, roster);
   return [
     for (final (name, _) in scorerItems(match.scorers))
       if (!isOwnGoal(name) &&
-          (ids == null
-              ? find(name) == null
-              : !ids.containsKey(scorerKey(name))))
+          !ids.containsKey(scorerKey(name)) &&
+          find(name) == null)
         name,
   ];
 }
@@ -260,18 +260,19 @@ Iterable<(String, int)> scorerItems(String? scorers) sync* {
 }
 
 /// Come si riconoscono i nomi di [match]: con gli id salvati (0048) in tutta la rosa, chi ha
-/// cambiato squadra o è uscito dal club compreso; senza, tra i giocatori di oggi.
+/// cambiato squadra o è uscito dal club compreso (null = un ospite). I nomi rimasti senza id si
+/// cercano tra i giocatori di oggi: chi si iscrive all'app dopo la partita ritrova i suoi gol.
 Member? Function(String name) _finderFor(
   ClubMatch match,
   Iterable<Member> roster,
 ) {
-  final ids = match.scorerIds;
-  if (ids == null) {
-    final players = matchPlayers(roster, match);
-    return (name) => findScorer(name, players);
-  }
+  final ids = match.scorerIds ?? const {};
   final members = {for (final m in roster) m.id: m};
-  return (name) => members[ids[scorerKey(name)]];
+  final players = matchPlayers(roster, match);
+  return (name) {
+    final key = scorerKey(name);
+    return ids.containsKey(key) ? members[ids[key]] : findScorer(name, players);
+  };
 }
 
 Map<String, int> _goals(String? scorers, Member? Function(String name) find) {

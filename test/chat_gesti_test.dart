@@ -118,6 +118,20 @@ void main() {
       expect(shown('Messaggio 7'), findsOneWidget);
       expect(shown('Rispondo a quello'), findsNothing);
       expect(find.text('A metà'), findsOneWidget);
+
+      // Tornati in fondo, la stessa ricerca ci riporta lì.
+      await tester.tap(find.byTooltip('Torna in fondo'));
+      await tester.pumpAndSettle();
+      expect(shown('Messaggio 7'), findsNothing);
+      await tester.tap(find.byTooltip('Cerca nei messaggi'));
+      await tester.pumpAndSettle();
+      await searchFor(tester, 'Messaggio 7');
+      await tester.tap(
+        find.textContaining('Messaggio 7', findRichText: true).last,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('Messaggio 7'), findsOneWidget);
+      expect(find.text('A metà'), findsOneWidget);
     });
 
     testWidgets('eliminato o di una persona bloccata: lo si dice', (

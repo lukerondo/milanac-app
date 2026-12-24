@@ -13,6 +13,7 @@ import '../../shared/app_shell.dart' show ContentWidth;
 import '../../shared/async_view.dart';
 import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
+import '../../shared/editor_sheet.dart';
 import '../../shared/ui.dart';
 import '../auth/gate_ui.dart' show BackArrow;
 import '../calendario/breaks_page.dart';
@@ -102,7 +103,7 @@ class DirettivoPage extends ConsumerWidget {
         const SizedBox(height: 8),
         _Management(
           push: push,
-          onAnnouncement: () => _sendAnnouncement(context, ref),
+          onAnnouncement: () => _sendAnnouncement(context),
         ),
         if (!voiceLow) ...[
           const SizedBox(height: 24),
@@ -190,37 +191,16 @@ class DirettivoPage extends ConsumerWidget {
 
   /// Avviso ufficiale: va in Comunicazioni, dove scrive solo il Direttivo,
   /// e arriva a tutti come notifica.
-  Future<void> _sendAnnouncement(BuildContext context, WidgetRef ref) async {
+  Future<void> _sendAnnouncement(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final text = await showDialog<String>(
-      context: context,
-      builder: (_) => const _AnnouncementDialog(),
+    final channel = await showEditorSheet<String>(
+      context,
+      builder: (_) => const _AnnouncementSheet(),
     );
-    if (text == null || text.trim().isEmpty) return;
-    try {
-      final channels =
-          ref.read(channelsProvider).value ??
-          await ref.read(chatRepositoryProvider).watchChannels().first;
-      final target =
-          channels.where((c) => c.slug == 'comunicazioni').firstOrNull ??
-          channels.firstWhere((c) => c.slug == 'main');
-      await ref
-          .read(chatRepositoryProvider)
-          .send(
-            target.id,
-            body: text.trim(),
-            meta: const {'type': 'announcement'},
-          );
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Avviso inviato in ${target.name} a tutto il club.'),
-        ),
-      );
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(friendlyError(e, action: 'Avviso non inviato'))),
-      );
-    }
+    if (channel == null) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text('Avviso inviato in $channel a tutto il club.')),
+    );
   }
 }
 
@@ -575,15 +555,20 @@ class _VoiceMinutes extends StatelessWidget {
   }
 }
 
-class _AnnouncementDialog extends StatefulWidget {
-  const _AnnouncementDialog();
+/// Il testo resta nel foglio finché l'invio non è riuscito. Restituisce il nome del canale.
+class _AnnouncementSheet extends ConsumerStatefulWidget {
+  const _AnnouncementSheet();
 
   @override
-  State<_AnnouncementDialog> createState() => _AnnouncementDialogState();
+  ConsumerState<_AnnouncementSheet> createState() => _AnnouncementSheetState();
 }
 
-class _AnnouncementDialogState extends State<_AnnouncementDialog> {
+class _AnnouncementSheetState extends ConsumerState<_AnnouncementSheet>
+    with EditorSheetState {
   final _text = TextEditingController();
+
+  @override
+  Object written() => _text.text.trim();
 
   @override
   void dispose() {
@@ -591,27 +576,48 @@ class _AnnouncementDialogState extends State<_AnnouncementDialog> {
     super.dispose();
   }
 
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    if (text.isEmpty) return showError('Scrivi il testo dell\'avviso.');
+    await saveAndClose(() async {
+      final chat = ref.read(chatRepositoryProvider);
+      final channels =
+          ref.read(channelsProvider).value ?? await chat.watchChannels().first;
+      final target =
+          channels.where((c) => c.slug == 'comunicazioni').firstOrNull ??
+          channels.firstWhere((c) => c.slug == 'main');
+      await chat.send(
+        target.id,
+        body: text,
+        meta: const {'type': 'announcement'},
+      );
+      return target.name;
+    }, failed: 'Avviso non inviato');
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Avviso a tutto il club'),
-    content: TextField(
-      controller: _text,
-      autofocus: true,
-      minLines: 2,
-      maxLines: 6,
-      maxLength: 500,
-      textCapitalization: TextCapitalization.sentences,
-      decoration: const InputDecoration(
-        hintText: 'es. Stasera si gioca alle 22: tutti in lobby alle 21:45',
+  Widget build(BuildContext context) => EditorSheet(
+    title: 'Avviso a tutto il club',
+    changed: changed,
+    saving: saving,
+    error: error,
+    fields: [
+      TextField(
+        controller: _text,
+        enabled: !saving,
+        autofocus: true,
+        minLines: 2,
+        maxLines: 6,
+        maxLength: 500,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          hintText: 'es. Stasera si gioca alle 22: tutti in lobby alle 21:45',
+        ),
       ),
-    ),
+    ],
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annulla'),
-      ),
       FilledButton.icon(
-        onPressed: () => Navigator.pop(context, _text.text),
+        onPressed: saving ? null : _send,
         icon: const Icon(Icons.campaign_rounded),
         label: const Text('Invia'),
       ),

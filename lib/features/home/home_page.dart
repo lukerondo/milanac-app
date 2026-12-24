@@ -10,6 +10,7 @@ import '../../core/italian_time.dart';
 import '../../core/teams.dart';
 import '../../core/theme.dart';
 import '../../shared/async_view.dart';
+import '../../shared/big_text.dart';
 import '../../shared/column_sides.dart';
 import '../../shared/shared_links.dart';
 import '../../shared/ui.dart';
@@ -554,32 +555,27 @@ class NextMatchCard extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
             ],
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: _posterButton,
-                    // La formazione della squadra che gioca la partita.
-                    onPressed: () => context.go(formationPath(team)),
-                    child: const Text('Formazione'),
-                  ),
+            FieldRow(
+              fields: [
+                OutlinedButton(
+                  style: _posterButton,
+                  // La formazione della squadra che gioca la partita.
+                  onPressed: () => context.go(formationPath(team)),
+                  child: const Text('Formazione'),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      foregroundColor: HeroText.accent,
-                      textStyle: const TextStyle(
-                        fontFamily: bodyFont,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    foregroundColor: HeroText.accent,
+                    textStyle: const TextStyle(
+                      fontFamily: bodyFont,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
-                    onPressed: () => context.go('/partite?scheda=calendario'),
-                    child: const Text('Calendario'),
                   ),
+                  onPressed: () => context.go('/partite?scheda=calendario'),
+                  child: const Text('Calendario'),
                 ),
               ],
             ),
@@ -719,7 +715,7 @@ class LastResultCard extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       'ULTIMO RISULTATO · ${round.toUpperCase()}',
-                      maxLines: 2,
+                      maxLines: hasBigText(context) ? 4 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: posterLabel,
                     ),
@@ -749,15 +745,18 @@ class LastResultCard extends ConsumerWidget {
               Fixture(
                 home: home,
                 away: away,
-                middle: Text(
-                  score,
-                  style: const TextStyle(
-                    fontFamily: sportFont,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 42,
-                    height: 1.1,
-                    letterSpacing: 2,
-                    color: HeroText.accent,
+                // Già grande di suo: ingrandito toglierebbe spazio ai nomi.
+                middle: LimitedText(
+                  child: Text(
+                    score,
+                    style: const TextStyle(
+                      fontFamily: sportFont,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 42,
+                      height: 1.1,
+                      letterSpacing: 2,
+                      color: HeroText.accent,
+                    ),
                   ),
                 ),
               ),
@@ -766,7 +765,7 @@ class LastResultCard extends ConsumerWidget {
                 Text(
                   details.join(' · '),
                   textAlign: TextAlign.center,
-                  maxLines: 2,
+                  maxLines: hasBigText(context) ? 5 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: HeroText.secondary,

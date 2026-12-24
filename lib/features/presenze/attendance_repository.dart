@@ -15,6 +15,10 @@ import 'evening.dart';
 /// Quanti giorni di storico caricare.
 const historyDays = 60;
 
+/// Quanto si aspetta il server prima di dire che non risponde. A tempo scaduto la richiesta si
+/// chiude davvero: se arrivasse dopo, cancellerebbe la risposta data nel frattempo.
+const answerTimeout = Duration(seconds: 10);
+
 abstract class AttendanceRepository {
   /// Tutte le presenze dal giorno [from] in poi, aggiornate in tempo reale.
   Stream<List<AttendanceEntry>> watchSince(DateTime from);
@@ -159,6 +163,7 @@ class _SupabaseAttendanceRepository implements AttendanceRepository {
   Future<void> save(AttendanceEntry e) async {
     final row = await _table
         .upsert(e.toMap(), onConflict: 'player_id,date')
+        .retry(requestTimeout: answerTimeout)
         .select()
         .single();
     _wrote(AttendanceEntry.fromMap(row));
@@ -168,6 +173,7 @@ class _SupabaseAttendanceRepository implements AttendanceRepository {
   Future<void> remove(AttendanceEntry e) async {
     final rows = await _table
         .delete()
+        .retry(requestTimeout: answerTimeout)
         .eq('player_id', e.playerId)
         .eq('date', dateKey(e.date))
         .select();
@@ -198,7 +204,10 @@ class _SupabaseAttendanceRepository implements AttendanceRepository {
 
   Future<Object?> _call(String name, [Map<String, dynamic>? params]) async {
     try {
-      return await _ref.read(supabaseProvider).rpc(name, params: params);
+      return await _ref
+          .read(supabaseProvider)
+          .rpc(name, params: params)
+          .retry(requestTimeout: answerTimeout);
     } catch (e) {
       if (!isMissingFunction(e)) rethrow;
       throw const AppError(serverNotUpdated);
