@@ -415,7 +415,8 @@ const SYSTEM_PUSHES: Record<
   },
   join_request: { title: "🙋 Richiesta d'ingresso", route: "/direttivo/rosa", official: true },
   club_break: { title: "⏸️ Serate del club", route: "/partite", official: true },
-  event_moved: { title: "📅 Partita spostata", route: "/partite", official: true },
+  // Spostata, oppure con un altro avversario o un'altra squadra: lo dice il testo.
+  event_moved: { title: "📅 Cambia una partita", route: "/partite", official: true },
   event_cancelled: { title: "❌ Partita annullata", route: "/partite", official: true },
   lobby_call: { silent: true },
   late_change: { title: "🙅 Cambio di programma", route: "/presenze", official: true },
@@ -547,6 +548,10 @@ async function voiceRoomPushes(db: SupabaseClient, roomId: string): Promise<Push
   const { data: mutes } = await db
     .from("channel_mutes").select("user_id").eq("channel_id", room.channel_id);
   const muted = new Set((mutes ?? []).map((m) => m.user_id));
+  // Chi ha bloccato chi apre la stanza non riceve il suo invito, come per i messaggi.
+  const { data: blocks } = await db
+    .from("member_blocks").select("blocker_id").eq("blocked_id", room.opened_by);
+  for (const b of blocks ?? []) muted.add(b.blocker_id);
   return (members ?? [])
     .filter((m) => m.id !== room.opened_by && !muted.has(m.id))
     .map((m) => ({

@@ -180,6 +180,7 @@ Future<void> _sharePdf(
   List<Member> all,
 ) async {
   final members = _activeMembers(all);
+  final tonight = ref.read(teamTonightProvider(formation.team));
   final photos = <String, Uint8List>{};
   await Future.wait([
     for (final id in formation.players.values)
@@ -197,7 +198,11 @@ Future<void> _sharePdf(
     context,
     formation: formation,
     members: members,
-    bench: _benchOf(formation, members.values),
+    bench: [
+      for (final m in _benchOf(formation, members.values))
+        // Come nella pagina e nell'annuncio: chi stasera è assente non è in panchina.
+        if (!formation.isPublishedOn(tonight.today) || !tonight.isOut(m.id)) m,
+    ],
     specials: ref.read(activeSpecialCardsProvider),
     photos: photos,
   );
