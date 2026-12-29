@@ -3,7 +3,8 @@
 Identificativo dell'app (Android e iOS): **`com.milanacproclub.milanac`**
 Nome sotto l'icona: **MILANAC** · Nome negli store: **MILANAC Pro Club**
 Versione: in `pubspec.yaml` (`version:`), quella che legge chi installa. Il numero di build lo mette la data
-(`tools/numero_build.sh`): cresce a ogni compilazione e gli store non lo rifiutano mai come "già usato".
+(`tools/numero_build.sh`): cresce a ogni compilazione e gli store non lo rifiutano mai come "già usato". Solo il codice
+per Google Play è un altro (sezione 2, *Build*).
 
 **Che cosa vuole il club**: chiunque può scaricare l'app; per iscriversi serve la password del club, e nel club si
 entra quando un membro del Direttivo accetta la richiesta. Per i test (TestFlight, test di Google) va bene così: i
@@ -125,9 +126,12 @@ Actions → **Rilascio Android** → Run workflow → in fondo alla pagina dell'
 
 - **L'intro.** Quella di sempre mostra maglie, stemmi e sponsor di altri. I workflow dei negozi (*Rilascio Android* e
   *TestFlight*) la sostituiscono con `tools/video/negozi/intro.mp4`, fatta dei soli striscioni dei ragazzi.
-- **Il numero.** Android non installa una versione con un numero più basso di quella che c'è. Ogni unione in `main`
-  pubblica un APK nuovo: finché i ragazzi stanno passando al Play Store si unisce con `[senza APK]` nel messaggio, e
-  l'APK di prova resta quello di prima.
+- **Il codice per Google Play** riparte da 263630857, pubblicato il 29 dicembre 2026, e sale di uno a ogni esecuzione
+  del workflow: Play segnala come errore un codice molto più alto del precedente (17367361), come il salto da 3 a
+  263630857. Nelle Impostazioni dell'app si legge sempre il numero con data e ora.
+- **Dall'APK al Play Store.** Android non installa una versione con un numero più basso di quella che c'è. Ogni unione in
+  `main` pubblica un APK nuovo, con un numero più alto di quello di Play: finché i ragazzi stanno passando al Play Store
+  si unisce con `[senza APK]` nel messaggio, e l'APK di prova resta quello di prima.
 
 ### Play Console, nell'ordine
 I nomi dei menu sono quelli di dicembre 2026; tra parentesi la pagina della guida di Google
