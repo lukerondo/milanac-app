@@ -1,12 +1,31 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import '../errors.dart';
 import 'terms.dart';
 
-/// Metodi di accesso social offerti nella schermata di login.
+/// Metodi di accesso social che la schermata di login può offrire.
 enum LoginMethod { google, microsoft, yahoo, apple }
+
+/// Quelli accesi su Supabase, dalla risposta di `/auth/v1/settings`: un pulsante che porta a
+/// "provider is not enabled" è peggio di nessun pulsante, e i negozi rifiutano l'app. Yahoo è
+/// un provider personalizzato e lì non compare: lo dice [yahoo].
+Set<LoginMethod> loginMethodsOf(Object? settings, {bool yahoo = false}) {
+  final external = settings is Map ? settings['external'] : null;
+  bool on(String provider) => external is Map && external[provider] == true;
+  return {
+    if (on('google')) LoginMethod.google,
+    if (on('azure')) LoginMethod.microsoft,
+    if (yahoo) LoginMethod.yahoo,
+    if (on('apple')) LoginMethod.apple,
+  };
+}
 
 /// Esito della registrazione con email: con la conferma dell'email attiva,
 /// la sessione parte solo dopo aver aperto il link ricevuto.
@@ -23,6 +42,11 @@ EmailSignUpResult signUpResultOf(AuthResponse res) {
   return EmailSignUpResult.needsConfirmation;
 }
 
+/// iOS risponde "errore sconosciuto" soprattutto quando sull'iPhone non c'è un account Apple.
+const appleFailedText =
+    'Accesso con Apple non riuscito: controlla nelle Impostazioni dell\'iPhone di essere entrato '
+    'con il tuo account Apple.';
+
 const alreadyRegisteredText =
     'Esiste già un account con questa email: prova ad accedere o recupera la password.';
 
@@ -36,6 +60,12 @@ String webAppUrl(Uri base) => Uri(
 ).toString();
 
 abstract class AuthRepository {
+  /// Nome e cognome dati da Apple, che li dice solo al primo accesso: la registrazione li fa
+  /// trovare già scritti (Apple non vuole che l'app li richieda).
+  ({String first, String last})? appleName;
+
+  /// Gli accessi social che funzionano adesso.
+  Future<Set<LoginMethod>> loginMethods();
   Future<void> signIn(LoginMethod method);
   Future<void> signInWithEmail(String email, String password);
   Future<EmailSignUpResult> signUpWithEmail(String email, String password);
@@ -57,10 +87,27 @@ class SupabaseAuthRepository implements AuthRepository {
 
   final SupabaseClient _client;
 
+  @override
+  ({String first, String last})? appleName;
+
   /// Dove riportano i link delle email (conferma, password dimenticata) e i login
   /// social: sul telefono all'app, nel browser alla pagina da cui la web app è aperta.
   String? get _redirect =>
       kIsWeb ? webAppUrl(Uri.base) : AppConfig.authRedirect;
+
+  @override
+  Future<Set<LoginMethod>> loginMethods() async {
+    final res = await http
+        .get(
+          Uri.parse('${AppConfig.supabaseUrl}/auth/v1/settings'),
+          headers: {'apikey': AppConfig.supabaseAnonKey},
+        )
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) {
+      throw http.ClientException('Accessi: ${res.statusCode}');
+    }
+    return loginMethodsOf(jsonDecode(res.body), yahoo: AppConfig.yahooLogin);
+  }
 
   @override
   Future<void> signIn(LoginMethod method) async {
@@ -78,10 +125,7 @@ class SupabaseAuthRepository implements AuthRepository {
           scopes: 'email openid profile',
         );
       case LoginMethod.apple:
-        await _client.auth.signInWithOAuth(
-          OAuthProvider.apple,
-          redirectTo: _redirect,
-        );
+        await _signInWithApple();
       case LoginMethod.yahoo:
         // Provider OIDC personalizzato configurato in Supabase con identificativo "custom:yahoo".
         await _client.auth.signInWithOAuth(
@@ -90,6 +134,36 @@ class SupabaseAuthRepository implements AuthRepository {
           scopes: 'openid email profile',
         );
     }
+  }
+
+  /// Con il pannello dell'iPhone, senza browser: su Supabase basta il nome del pacchetto
+  /// (docs/SETUP_SUPABASE.md, punto 6), senza la chiave da rifare ogni 6 mesi.
+  Future<void> _signInWithApple() async {
+    final nonce = _client.auth.generateRawNonce();
+    final AuthorizationCredentialAppleID apple;
+    try {
+      apple = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+        nonce: sha256.convert(utf8.encode(nonce)).toString(),
+      );
+    } on SignInWithAppleAuthorizationException catch (e) {
+      // Pannello chiuso: chi ha cambiato idea non ha bisogno di un avviso.
+      if (e.code == AuthorizationErrorCode.canceled) return;
+      throw const AuthException(appleFailedText);
+    }
+    final token = apple.identityToken;
+    if (token == null) throw const AuthException(appleFailedText);
+    final (first, last) = (apple.givenName ?? '', apple.familyName ?? '');
+    // Prima di entrare: la pagina di registrazione si apre appena c'è la sessione.
+    if ('$first$last'.isNotEmpty) appleName = (first: first, last: last);
+    await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.apple,
+      idToken: token,
+      nonce: nonce,
+    );
   }
 
   @override
@@ -152,6 +226,10 @@ class SupabaseAuthRepository implements AuthRepository {
 /// In demo (e nei test) non c'è nessun server: ogni azione è un finto successo.
 class DemoAuthRepository implements AuthRepository {
   @override
+  ({String first, String last})? appleName;
+  @override
+  Future<Set<LoginMethod>> loginMethods() async => LoginMethod.values.toSet();
+  @override
   Future<void> signIn(LoginMethod method) async {}
   @override
   Future<void> signInWithEmail(String email, String password) async {}
@@ -192,6 +270,11 @@ String friendlyAuthError(Object e) {
   // password del club (scaduto dopo 30 minuti, o app non aggiornata).
   if (m.contains('database error saving new user')) {
     return 'Per creare un account serve la password del club: riscrivila e riprova.';
+  }
+  // Il server di posta di prova di Supabase scrive solo a chi fa parte del progetto, e poche
+  // volte l'ora (docs/SETUP_SUPABASE.md, punto 7).
+  if (m.contains('not authorized') || m.contains('error sending')) {
+    return 'L\'email non è partita: entra con Google o avvisa il Direttivo.';
   }
   if (m.contains('password should be')) {
     return 'La password è troppo corta.';

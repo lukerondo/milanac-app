@@ -163,11 +163,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    // "Accedi con Apple" è obbligatorio su iOS quando si offrono altri login social.
-    final showApple =
-        kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
+    // Finché il server non ha risposto, o senza rete, resta solo Google.
+    final methods = {
+      ...ref.watch(loginMethodsProvider).value ?? {LoginMethod.google},
+    };
+    // "Accedi con Apple" è obbligatorio su iOS quando si offrono altri login social, e si fa
+    // con il pannello dell'iPhone: altrove non c'è.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      methods.remove(LoginMethod.apple);
+    }
     final signUp = _mode == _EmailMode.signUp;
     // Solo creando un account: serve la password del club, o le iscrizioni sono chiuse.
     final gate = signUp ? ref.watch(signupStatusProvider) : null;
@@ -329,15 +333,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               busy: _emailBusy,
                               onPressed: busy ? null : _submitEmail,
                             ),
-                            const SizedBox(height: 16),
-                            const _OrDivider('oppure'),
-                            const SizedBox(height: 16),
-                            _SocialButtons(
-                              busy: _busy,
-                              enabled: !busy,
-                              showApple: showApple,
-                              onPressed: _signIn,
-                            ),
+                            if (methods.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              const _OrDivider('oppure'),
+                              const SizedBox(height: 16),
+                              _SocialButtons(
+                                methods: methods,
+                                busy: _busy,
+                                enabled: !busy,
+                                onPressed: _signIn,
+                              ),
+                            ],
                             if (signUp) ...[
                               const SizedBox(height: 14),
                               Text(
@@ -464,17 +470,18 @@ class _Cover extends StatelessWidget {
   }
 }
 
-/// Accessi social: quelli su tutta la riga (Apple per primo, dove si vede), gli altri sotto.
+/// Accessi social: Apple per primo, poi Google, uno per riga; Microsoft e Yahoo si dividono
+/// l'ultima.
 class _SocialButtons extends StatelessWidget {
   const _SocialButtons({
+    required this.methods,
     required this.busy,
     required this.enabled,
-    required this.showApple,
     required this.onPressed,
   });
+  final Set<LoginMethod> methods;
   final LoginMethod? busy;
   final bool enabled;
-  final bool showApple;
   final ValueChanged<LoginMethod> onPressed;
 
   @override
@@ -488,27 +495,28 @@ class _SocialButtons extends StatelessWidget {
           busy: busy == method,
           onPressed: tap(method),
         );
+    final others = [
+      if (methods.contains(LoginMethod.microsoft))
+        button(LoginMethod.microsoft, 'Microsoft', fontSize: 15),
+      if (methods.contains(LoginMethod.yahoo))
+        button(LoginMethod.yahoo, 'Yahoo', fontSize: 15),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
-        if (showApple) ...[
+        if (methods.contains(LoginMethod.apple))
           AppleButton(
             busy: busy == LoginMethod.apple,
             onPressed: tap(LoginMethod.apple),
           ),
-          const SizedBox(height: 8),
-        ],
-        button(LoginMethod.google, 'Continua con Google'),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: button(LoginMethod.microsoft, 'Microsoft', fontSize: 15),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: button(LoginMethod.yahoo, 'Yahoo', fontSize: 15)),
-          ],
-        ),
+        if (methods.contains(LoginMethod.google))
+          button(LoginMethod.google, 'Continua con Google'),
+        if (others.isNotEmpty)
+          Row(
+            spacing: 8,
+            children: [for (final b in others) Expanded(child: b)],
+          ),
       ],
     );
   }

@@ -36,10 +36,16 @@ void main() {
     }
   });
 
-  for (final scale in [1.3, 2.0]) {
-    testWidgets('Testo a $scale su 320 px: niente numeri tagliati né parole '
-        'spezzate', (tester) async {
-      await startAppAt(tester, todayAt(17));
+  // Un giorno qualunque e uno vicino a Capodanno: la riga della Sala Direttivo dice la festa
+  // su cui decidere, e i nomi delle feste sono parole lunghe.
+  for (final (scale, day) in [
+    (1.3, italyAt(2026, 10, 14, 17)),
+    (2.0, italyAt(2026, 10, 14, 17)),
+    (2.0, italyAt(2026, 12, 29, 17)),
+  ]) {
+    testWidgets('Testo a $scale su 320 px, ${day.month}/${day.day}: niente '
+        'numeri tagliati né parole spezzate', (tester) async {
+      await startAppAt(tester, day);
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       // Lunga quanto basta per avere in vista tutta la pagina.

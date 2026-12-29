@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milanac/core/auth/auth_repository.dart';
 import 'package:milanac/core/auth/profile.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/router.dart';
@@ -30,6 +31,7 @@ void main() {
     Size size = const Size(1080, 2340),
     double ratio = 3,
     Profile? profile,
+    AuthRepository? auth,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = ratio;
@@ -38,6 +40,7 @@ void main() {
       overrides: [
         if (profile != null)
           profileProvider.overrideWith((ref) => Stream.value(profile)),
+        if (auth != null) authRepositoryProvider.overrideWithValue(auth),
       ],
     );
     addTearDown(container.dispose);
@@ -139,6 +142,25 @@ void main() {
   DemoRegistrationRepository repoOf(ProviderContainer container) =>
       container.read(registrationRepositoryProvider)
           as DemoRegistrationRepository;
+
+  testWidgets('chi entra con Apple trova nome e cognome già scritti', (
+    tester,
+  ) async {
+    final auth = DemoAuthRepository()..appleName = (first: 'Pio', last: 'Neri');
+    await startAt(
+      tester,
+      '/registrazione',
+      profile: const Profile(
+        id: 'n1',
+        displayName: 'x7k2',
+        role: ClubRole.pending,
+      ),
+      auth: auth,
+    );
+    String text(String label) =>
+        tester.widget<TextField>(labeledField(label)).controller!.text;
+    expect((text('Nome'), text('Cognome')), ('Pio', 'Neri'));
+  });
 
   testWidgets(
     'Registrazione: i dati essenziali, la foto, il giocatore con overall e '

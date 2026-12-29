@@ -14,6 +14,8 @@ import 'home_test.dart' show italyAt, startAppAt;
 import 'layout_pc_test.dart' show startApp;
 
 /// L'app demo su un telefono largo [width] punti, con il testo ingrandito [text] volte.
+/// Sempre lo stesso giorno (lunedì 12 ottobre 2026, alle 20): la Home cambia con le feste e
+/// con le partite vicine, e quello che si misura deve esserci.
 Future<void> startPhone(
   WidgetTester tester, {
   required double text,
@@ -21,7 +23,11 @@ Future<void> startPhone(
 }) async {
   tester.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await startApp(tester, size: Size(width, width == 320 ? 640 : 780));
+  await startApp(
+    tester,
+    size: Size(width, width == 320 ? 640 : 780),
+    now: italyAt(2026, 10, 12, 20),
+  );
 }
 
 /// Il testo si vede tutto: non è tagliato né in larghezza né in altezza.

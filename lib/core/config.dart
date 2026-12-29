@@ -28,6 +28,10 @@ class AppConfig {
   static bool get isMisconfigured =>
       !_hasServer && !demoRequested && kReleaseMode && !kIsWeb;
 
+  /// Accesso con Yahoo collegato su Supabase (docs/SETUP_SUPABASE.md, punto 5): gli altri
+  /// accessi li dice il server, i provider personalizzati no.
+  static const yahooLogin = bool.fromEnvironment('YAHOO_LOGIN');
+
   /// Le serate del club (regolamento): dalle 21:30 alle 23:30, dal lunedì al venerdì.
   static const defaultArrivalTime = '21:30';
   static const eveningEndTime = '23:30';

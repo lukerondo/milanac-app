@@ -316,7 +316,8 @@ void main() {
   testWidgets('la risposta data in anticipo non cambia la percentuale', (
     tester,
   ) async {
-    final now = weekdayInItalyAt(17);
+    // Un martedì: di venerdì "domani" non ha una serata.
+    final now = DateTime.parse('2026-10-13T17:00:00+02:00');
     final container = await openPresenze(tester, now);
     final today = italianDay(now);
     final tomorrow = DateTime(today.year, today.month, today.day + 1);

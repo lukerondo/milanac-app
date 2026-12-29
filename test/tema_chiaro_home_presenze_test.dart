@@ -137,7 +137,8 @@ void main() {
   );
 
   testWidgets('Tema chiaro: Formazione e Sala Direttivo', (tester) async {
-    await startLight(tester);
+    // La formazione di stasera e «STASERA» in Sala Direttivo ci sono solo nei giorni feriali.
+    await startLight(tester, now: weekdayInItalyAt(17));
 
     // Formazione non ancora pubblicata, poi l'editor: scelta del giocatore e pubblicazione.
     await goToSection(tester, 'Formazione');

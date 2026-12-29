@@ -1,34 +1,71 @@
 #!/usr/bin/env python3
 """TestFlight con la chiave API di App Store Connect (la stessa del workflow iPhone).
 
-Due passi, chiamati dal workflow TestFlight:
+Tre comandi, chiamati dal workflow TestFlight:
 
   testflight.py prepara      trova l'app su App Store Connect (bundle com.milanacproclub.milanac,
                              va creata una volta a mano dal sito) e sceglie il numero della build:
                              data e ora, come gli APK. Scrive app e build in $GITHUB_OUTPUT.
   testflight.py distribuisci aspetta che Apple finisca di elaborare la build caricata, la mette
                              nel gruppo di tester esterni "Club" (lo crea se manca, con il link
-                             pubblico attivo) e la manda alla revisione beta di Apple. Se mancano
-                             le informazioni sul test lo dice e si ferma senza errore: la build è
-                             comunque pronta per i tester interni.
+                             pubblico attivo), scrive il "Cosa testare" della build (NOVITA, o un
+                             testo standard dove manca) e le informazioni pubbliche rimaste vuote
+                             (descrizione, email del club, indirizzo della privacy), poi la manda
+                             alla revisione beta di Apple. Se manca l'account di prova, o se
+                             Apple rifiuta, dice quali campi mancano e si ferma senza errore: la
+                             build è comunque pronta per i tester interni.
+  testflight.py stato        legge soltanto: a che punto sono le ultime build, i gruppi di tester
+                             e le informazioni sul test.
 
-Stampa solo nomi, numeri e stati: i log di GitHub Actions sono pubblici. Il link pubblico di
-TestFlight non si stampa (chi lo trova potrebbe iscriversi): si copia da App Store Connect.
+Stampa solo nomi di campi, numeri e stati: i log di GitHub Actions sono pubblici. Il link pubblico
+di TestFlight non si stampa (chi lo trova potrebbe iscriversi): si copia da App Store Connect.
 
-Variabili d'ambiente: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8; per "distribuisci" anche APP_ID e
-BUILD_NUMBER (dati da "prepara").
+Variabili d'ambiente: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8; per "distribuisci", facoltative,
+BUILD_NUMBER (senza, l'ultima build caricata) e NOVITA.
 """
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import sys
 import time
 import urllib.parse
+from pathlib import Path
 from typing import Callable
 
 BUNDLE_ID = "com.milanacproclub.milanac"
 GROUP = "Club"
+
+# Le informazioni sul test che sono già pubbliche: si scrivono solo dove il campo è vuoto.
+# L'email è quella del club (env/prod.json, la stessa dell'app e del sito).
+PRIVACY_URL = "https://milanacproclub.vercel.app/privacy"
+DESCRIPTION = ("L'app del club MILANAC Pro Club: chi c'è stasera, partite e risultati, formazioni, "
+               "carte dei giocatori e chat. Dopo l'iscrizione un membro del Direttivo accetta la "
+               "richiesta, poi si vede tutto il resto.")
+PUBLIC_LABELS = {"description": "descrizione dell'app beta", "feedbackEmail": "email per i commenti",
+                 "privacyPolicyUrl": "URL dell'informativa sulla privacy"}
+WHATS_NEW = ("Nuova versione dell'app MILANAC: provala e segnala problemi o idee con "
+             "il pulsante Feedback di TestFlight.")
+
+# Lo stato di una build per i tester esterni (externalBuildState), detto in chiaro.
+EXTERNAL_STATES = {
+    "PROCESSING": "Apple la sta ancora elaborando",
+    "PROCESSING_EXCEPTION": "Apple non è riuscita a elaborarla",
+    "MISSING_EXPORT_COMPLIANCE": "manca la conformità all'esportazione",
+    "IN_EXPORT_COMPLIANCE_REVIEW": "Apple controlla la conformità all'esportazione",
+    "READY_FOR_BETA_SUBMISSION": "mai mandata alla revisione beta",
+    "WAITING_FOR_BETA_REVIEW": "in coda per la revisione beta",
+    "IN_BETA_REVIEW": "in revisione beta",
+    "BETA_REJECTED": "rifiutata dalla revisione beta (il motivo è su App Store Connect)",
+    "BETA_APPROVED": "approvata, non ancora aperta ai tester",
+    "READY_FOR_BETA_TESTING": "approvata, pronta per i tester",
+    "IN_BETA_TESTING": "aperta: i tester esterni la installano",
+    "EXPIRED": "scaduta",
+}
+# Da questi stati in poi una seconda richiesta di revisione non serve.
+ALREADY_SENT = {"WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED",
+                "READY_FOR_BETA_TESTING", "IN_BETA_TESTING"}
 
 Call = Callable[..., dict]
 Pages = Callable[[str], list]
@@ -96,27 +133,196 @@ def external_group(call: Call, pages: Pages, app_id: str) -> dict:
     }})["data"]
 
 
-def distribute(call: Call, pages: Pages, app_id: str, number: str, **wait) -> str:
+def _write(call: Call, method: str, path: str, data: dict, what: str) -> bool:
+    """Scrive su App Store Connect. Se Apple rifiuta lo dice e si va avanti: la build è già
+    caricata, e quello che manca si compila a mano."""
+    try:
+        call(method, path, {"data": data}, quiet=True)
+    except ApiError as e:
+        print(f"::warning::{what}: Apple non l'ha accettato ({e.code}). {e.detail[:200]}")
+        return False
+    print(f"{what}: scritto.")
+    return True
+
+
+def _get(call: Call, path: str) -> dict:
+    """Gli attributi di una risorsa singola ({} se Apple non la dà)."""
+    try:
+        return (call("GET", path, quiet=True).get("data") or {}).get("attributes") or {}
+    except ApiError:
+        return {}
+
+
+def _empty(value) -> bool:
+    return not (value or "").strip()
+
+
+def what_to_test(call: Call, pages: Pages, build_id: str, locale: str, text: str,
+                 overwrite: bool = False) -> None:
+    """Il testo "Cosa testare" della build: lo leggono i tester e chi fa la revisione beta.
+    Apple non dice se è obbligatorio: si scrive sempre dove manca (o ovunque, con [overwrite])."""
+    locs = pages(f"/builds/{build_id}/betaBuildLocalizations?limit=50")
+    if not locs:
+        _write(call, "POST", "/betaBuildLocalizations", {
+            "type": "betaBuildLocalizations",
+            "attributes": {"locale": locale, "whatsNew": text},
+            "relationships": {"build": {"data": {"type": "builds", "id": build_id}}},
+        }, f"\"Cosa testare\" ({locale})")
+    for loc in locs:
+        if overwrite or _empty(loc["attributes"].get("whatsNew")):
+            _write(call, "PATCH", f"/betaBuildLocalizations/{loc['id']}", {
+                "type": "betaBuildLocalizations", "id": loc["id"], "attributes": {"whatsNew": text},
+            }, f"\"Cosa testare\" ({loc['attributes'].get('locale')})")
+
+
+def public_info() -> dict[str, str]:
+    prod = Path(__file__).resolve().parents[2] / "env" / "prod.json"
+    email = json.loads(prod.read_text(encoding="utf-8")).get("CONTACT_EMAIL", "").strip()
+    info = {"description": DESCRIPTION, "feedbackEmail": email, "privacyPolicyUrl": PRIVACY_URL}
+    return {k: v for k, v in info.items() if v}
+
+
+def fill_public_info(call: Call, pages: Pages, app_id: str, locale: str) -> None:
+    """Descrizione, email del club e privacy nelle "Informazioni sul test", solo dove il campo è
+    vuoto: quello che ha scritto una persona non si tocca. Contatto e account di prova sono dati
+    personali e restano da compilare a mano."""
+    info = public_info()
+    locs = pages(f"/apps/{app_id}/betaAppLocalizations?limit=50")
+    if not locs:
+        _write(call, "POST", "/betaAppLocalizations", {
+            "type": "betaAppLocalizations", "attributes": {"locale": locale, **info},
+            "relationships": {"app": {"data": {"type": "apps", "id": app_id}}},
+        }, f"Informazioni sul test ({locale})")
+    for loc in locs:
+        empty = {k: v for k, v in info.items() if _empty(loc["attributes"].get(k))}
+        if empty:
+            _write(call, "PATCH", f"/betaAppLocalizations/{loc['id']}", {
+                "type": "betaAppLocalizations", "id": loc["id"], "attributes": empty,
+            }, f"Informazioni sul test ({loc['attributes'].get('locale')}), "
+               + ", ".join(PUBLIC_LABELS[k] for k in empty))
+
+
+def missing_test_info(call: Call, pages: Pages, app_id: str, build: dict) -> list[str]:
+    """Le voci di App Store Connect che la revisione beta chiede e che sono vuote: solo i nomi
+    dei campi, mai i valori (i log sono pubblici)."""
+    missing = []
+    info = "TestFlight → Informazioni sul test"
+    locs = pages(f"/apps/{app_id}/betaAppLocalizations?limit=50")
+    if not locs:
+        missing.append(f"{info}: descrizione dell'app beta ed email per i commenti")
+    for loc in locs:
+        for key, label in PUBLIC_LABELS.items():
+            if _empty(loc["attributes"].get(key)):
+                missing.append(f"{info} ({loc['attributes'].get('locale', '?')}): {label}")
+    a = _get(call, f"/apps/{app_id}/betaAppReviewDetail")
+    review = f"{info} → Informazioni per la revisione beta"
+    for key, label in (("contactFirstName", "nome del contatto"),
+                       ("contactLastName", "cognome del contatto"),
+                       ("contactPhone", "telefono del contatto"),
+                       ("contactEmail", "email del contatto")):
+        if _empty(a.get(key)):
+            missing.append(f"{review}: {label}")
+    # L'app chiede l'accesso: senza un account Apple vede solo la schermata di ingresso.
+    for key, label in (("demoAccountName", "nome utente dell'account di prova"),
+                       ("demoAccountPassword", "password dell'account di prova")):
+        if _empty(a.get(key)):
+            missing.append(f"{review}: {label}")
+    if build["attributes"].get("usesNonExemptEncryption") is None:
+        missing.append("Build: conformità all'esportazione (uso della crittografia) non indicata")
+    return missing
+
+
+def reviewer_locked_out(call: Call, app_id: str) -> bool:
+    """Apple accetta la richiesta anche senza account di prova, ma poi chi controlla vede solo la
+    schermata di accesso e rifiuta: si perde un giorno. Se i dati non si leggono si va avanti."""
+    a = _get(call, f"/apps/{app_id}/betaAppReviewDetail")
+    return bool(a) and _empty(a.get("demoAccountName"))
+
+
+def latest_builds(pages: Pages, app_id: str) -> list[dict]:
+    q = urllib.parse.urlencode({"filter[app]": app_id, "sort": "-uploadedDate", "limit": 200})
+    return pages(f"/builds?{q}")
+
+
+def distribute(call: Call, pages: Pages, app_id: str, number: str, *, whats_new: str = "",
+               **wait) -> str:
     """Build nel gruppo esterno e alla revisione beta. Restituisce com'è andata, in breve."""
     build = wait_for_build(pages, app_id, number, **wait)
     group = external_group(call, pages, app_id)
     call("POST", f"/betaGroups/{group['id']}/relationships/builds",
          {"data": [{"type": "builds", "id": build["id"]}]})
     print(f"Build {number} nel gruppo \"{GROUP}\".")
+    locale = _get(call, f"/apps/{app_id}").get("primaryLocale") or "it"
+    what_to_test(call, pages, build["id"], locale, whats_new.strip() or WHATS_NEW,
+                 overwrite=bool(whats_new.strip()))
+    fill_public_info(call, pages, app_id, locale)
+    state = _get(call, f"/builds/{build['id']}/buildBetaDetail").get("externalBuildState")
+    if state in ALREADY_SENT:
+        print(f"Build {number}: {EXTERNAL_STATES[state]}. Non serve chiedere di nuovo.")
+        return EXTERNAL_STATES[state]
+    missing = missing_test_info(call, pages, app_id, build)
+    if reviewer_locked_out(call, app_id):
+        print("::warning::Build non mandata alla revisione beta: Apple deve poter entrare nell'app "
+              "e manca l'account di prova. Su App Store Connect mancano: " + "; ".join(missing)
+              + ". Compilali e rilancia il workflow con \"solo revisione\": non serve ricompilare. "
+              "I tester interni la vedono già.")
+        return "nel gruppo, manca l'account di prova per Apple"
     try:
         call("POST", "/betaAppReviewSubmissions", {"data": {
             "type": "betaAppReviewSubmissions",
             "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}},
         }}, quiet=True)
     except ApiError as e:
-        print(f"::warning::Revisione beta non richiesta (Apple ha risposto {e.code}): di solito "
-              "mancano le informazioni sul test in App Store Connect (TestFlight → Informazioni "
-              "sul test: email per i commenti, contatto e account di prova). Compilale e "
-              "rilancia il workflow; i tester interni la vedono già.")
-        print(e.detail[:300])
+        if missing:
+            print(f"::warning::Revisione beta non richiesta (Apple ha risposto {e.code}). Su App "
+                  "Store Connect mancano: " + "; ".join(missing) + ". Compilali e rilancia il "
+                  "workflow con \"solo revisione\": non serve ricompilare. I tester interni la "
+                  "vedono già.")
+        else:
+            print(f"::warning::Revisione beta non richiesta (Apple ha risposto {e.code}): le "
+                  "informazioni sul test risultano compilate, guarda il dettaglio qui sotto. "
+                  "I tester interni la vedono già.")
+        print(e.detail[:500])
         return "nel gruppo, revisione non richiesta"
+    if missing:
+        print("::warning::Mandata lo stesso, ma su App Store Connect mancano: "
+              + "; ".join(missing) + ".")
     print(f"Build {number} mandata alla revisione beta di Apple.")
     return "in revisione"
+
+
+def report(call: Call, pages: Pages, app_id: str, how_many: int = 6) -> list[str]:
+    """A che punto è TestFlight, una riga per cosa. Niente nomi, indirizzi o link: del gruppo si
+    dice solo se il link pubblico è acceso e quanti tester ci sono."""
+    lines = []
+    builds = latest_builds(pages, app_id)
+    numbers = {b["id"]: str(b["attributes"].get("version")) for b in builds}
+    for b in builds[:how_many]:
+        version = _get(call, f"/builds/{b['id']}/preReleaseVersion").get("version", "?")
+        state = _get(call, f"/builds/{b['id']}/buildBetaDetail").get("externalBuildState", "?")
+        if b["attributes"].get("expired"):
+            state = "EXPIRED"
+        lines.append(f"Versione {version}, build {numbers[b['id']]}: "
+                     f"{EXTERNAL_STATES.get(state, state)}.")
+    if not builds:
+        lines.append("Nessuna build caricata.")
+    q = urllib.parse.urlencode({"filter[app]": app_id, "limit": 200})
+    for g in pages(f"/betaGroups?{q}"):
+        a = g["attributes"]
+        kind = "interno" if a.get("isInternalGroup") else "esterno"
+        name = f"\"{GROUP}\"" if a.get("name") == GROUP else "con un altro nome"
+        testers = len(pages(f"/betaGroups/{g['id']}/relationships/betaTesters?limit=200"))
+        inside = [numbers.get(b["id"], "?")
+                  for b in pages(f"/betaGroups/{g['id']}/relationships/builds?limit=200")]
+        link = "" if a.get("isInternalGroup") else (
+            ", link pubblico acceso" if a.get("publicLinkEnabled") else ", link pubblico spento")
+        lines.append(f"Gruppo {kind} {name}: {testers} tester{link}, build "
+                     f"{', '.join(inside) or 'nessuna'}.")
+    if builds:
+        missing = missing_test_info(call, pages, app_id, builds[0])
+        lines.append("Da compilare su App Store Connect: " + "; ".join(missing) + "."
+                     if missing else "Informazioni sul test: ci sono tutte.")
+    return lines
 
 
 class ApiError(Exception):
@@ -127,7 +333,6 @@ class ApiError(Exception):
 
 def _api() -> tuple[Call, Pages, object]:
     """Le chiamate vere, con la firma della chiave API (apple_api.py)."""
-    import json
     import urllib.error
     import urllib.request
 
@@ -151,15 +356,25 @@ def _api() -> tuple[Call, Pages, object]:
     return call, apple_api.all_pages, apple_api
 
 
+def _summary(lines: list[str]) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("".join(f"- {line}\n" for line in lines))
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] not in ("prepara", "distribuisci"):
-        raise SystemExit("Uso: testflight.py prepara|distribuisci")
+    if len(argv) != 2 or argv[1] not in ("prepara", "distribuisci", "stato"):
+        raise SystemExit("Uso: testflight.py prepara|distribuisci|stato")
     for v in ("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"):
         if not os.environ.get(v, "").strip():
             raise SystemExit(f"::error::Manca il secret {v}")
+    number = os.environ.get("BUILD_NUMBER", "").strip()
+    if number and not number.isdigit():
+        raise SystemExit("::error::Il numero della build è fatto di sole cifre.")
     call, pages, apple_api = _api()
+    app = find_app(pages)
     if argv[1] == "prepara":
-        app = find_app(pages)
         number = next_build_number(pages, app["id"])
         team = apple_api.bundle_id()["attributes"].get("seedId", "")
         print(f"App \"{app['attributes'].get('name')}\" trovata (team {team}): la nuova build "
@@ -167,13 +382,21 @@ def main(argv: list[str]) -> int:
         out = os.environ.get("GITHUB_OUTPUT")
         if out:
             with open(out, "a") as f:
-                f.write(f"app={app['id']}\nbuild={number}\nteam={team}\n")
+                f.write(f"build={number}\nteam={team}\n")
         return 0
-    esito = distribute(call, pages, os.environ["APP_ID"], os.environ["BUILD_NUMBER"])
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a") as f:
-            f.write(f"- TestFlight, build {os.environ['BUILD_NUMBER']}: {esito}\n")
+    if argv[1] == "stato":
+        lines = report(call, pages, app["id"])
+        print("\n".join(lines))
+        _summary(lines)
+        return 0
+    if not number:
+        builds = latest_builds(pages, app["id"])
+        if not builds:
+            raise SystemExit("::error::Nessuna build caricata: rilancia con \"nuova build\".")
+        number = str(builds[0]["attributes"]["version"])
+        print(f"L'ultima build caricata è la {number}.")
+    esito = distribute(call, pages, app["id"], number, whats_new=os.environ.get("NOVITA", ""))
+    _summary([f"TestFlight, build {number}: {esito}"])
     return 0
 
 

@@ -120,9 +120,13 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     if (_prefilled) return;
     _prefilled = true;
     final words = p.displayName.trim().split(RegExp(r'\s+'));
-    _firstName.text = p.firstName ?? (words.length > 1 ? words.first : '');
+    final apple = ref.read(authRepositoryProvider).appleName;
+    _firstName.text =
+        p.firstName ?? apple?.first ?? (words.length > 1 ? words.first : '');
     _lastName.text =
-        p.lastName ?? (words.length > 1 ? words.sublist(1).join(' ') : '');
+        p.lastName ??
+        apple?.last ??
+        (words.length > 1 ? words.sublist(1).join(' ') : '');
     _cardName.text = p.lastName != null ? p.displayName : '';
     _motto.text = p.motto ?? '';
     if (p.birthYear != null) _birthYear.text = '${p.birthYear}';

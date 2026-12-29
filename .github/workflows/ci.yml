@@ -229,8 +229,13 @@ jobs:
           PY
       # Solo a mano o da main: le build delle pull request restano come artifact, così la release
       # non viene sostituita a ogni push (un download a metà sostituzione dà un APK rotto).
+      # Con "[senza APK]" nel messaggio dell'unione main va avanti e l'APK resta quello di prima:
+      # serve mentre i ragazzi passano a Google Play, perché un telefono con un numero più alto
+      # non può installare la versione del Play Store.
       - name: Pubblica nella release "APK di prova"
-        if: github.event_name != 'pull_request'
+        if: >
+          github.event_name != 'pull_request' &&
+          !contains(github.event.head_commit.message, '[senza APK]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

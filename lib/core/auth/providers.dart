@@ -17,6 +17,11 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return SupabaseAuthRepository(ref.watch(supabaseProvider));
 });
 
+/// Accessi social da mostrare nella schermata di login.
+final loginMethodsProvider = FutureProvider<Set<LoginMethod>>(
+  (ref) => ref.watch(authRepositoryProvider).loginMethods(),
+);
+
 /// Sessione corrente (null = non autenticato). In demo è sempre "autenticato".
 ///
 /// `onAuthStateChange` ripete a ogni nuovo ascolto tutta la storia, errori compresi (un

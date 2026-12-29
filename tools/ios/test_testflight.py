@@ -12,16 +12,32 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import testflight as tf  # noqa: E402
 
+VUOTE = {"locale": "it", "description": "", "feedbackEmail": None, "privacyPolicyUrl": None}
+
 
 class FakeAsc:
     def __init__(self):
         self.apps = [{"id": "A1", "attributes": {"bundleId": tf.BUNDLE_ID, "name": "MILANAC"}}]
-        self.builds = []
-        self.groups = []
-        self.calls = []
+        self.builds = [{"id": "B5", "attributes": {"version": "5", "usesNonExemptEncryption": False}}]
+        self.groups = [{"id": "G1", "attributes": {"name": "Club", "isInternalGroup": False,
+                                                   "publicLinkEnabled": True,
+                                                   "publicLink": "https://testflight.example/join/x"}}]
+        self.testers = {"G1": 3}
+        self.calls, self.bodies = [], []
         self.review_error = None
+        self.write_errors = {}
         # Stati che la build attraversa, uno per ogni lettura.
         self.states = ["PROCESSING", "VALID"]
+        self.external = "READY_FOR_BETA_SUBMISSION"
+        # Informazioni sul test compilate su App Store Connect.
+        self.app_localizations = [{"id": "L1", "attributes": {
+            "locale": "it", "description": "App del club", "feedbackEmail": "club@example.org",
+            "privacyPolicyUrl": "https://example.org/privacy"}}]
+        self.review_detail = {"contactFirstName": "Mario", "contactLastName": "Rossi",
+                              "contactPhone": "+39 333 0000000", "contactEmail": "m@example.org",
+                              "demoAccountRequired": True, "demoAccountName": "prova@example.org",
+                              "demoAccountPassword": "segreta"}
+        self.build_localizations = []
 
     def pages(self, path):
         url = urlparse(path)
@@ -37,17 +53,48 @@ class FakeAsc:
             return self.builds
         if url.path == "/betaGroups":
             return self.groups
+        if url.path == "/apps/A1/betaAppLocalizations":
+            return self.app_localizations
+        if url.path.startswith("/builds/") and url.path.endswith("/betaBuildLocalizations"):
+            return self.build_localizations
+        if url.path.endswith("/relationships/betaTesters"):
+            return [{"id": f"T{n}"} for n in range(self.testers[url.path.split("/")[2]])]
+        if url.path.endswith("/relationships/builds"):
+            return [{"id": b["id"]} for b in self.builds]
         raise AssertionError(path)
 
     def call(self, method, path, body=None, quiet=False):
+        if method == "GET":
+            found = {
+                "/apps/A1": {"primaryLocale": "it"},
+                "/apps/A1/betaAppReviewDetail": self.review_detail,
+                "/builds/B5/buildBetaDetail": {"externalBuildState": self.external},
+                "/builds/B5/preReleaseVersion": {"version": "1.2.0"},
+            }.get(path)
+            if found is None:
+                raise tf.ApiError(404, "not found")
+            return {"data": {"attributes": found}}
         self.calls.append((method, path))
+        self.bodies.append(body)
+        if path in self.write_errors:
+            raise tf.ApiError(*self.write_errors[path])
         if path == "/betaGroups":
             g = {"id": "G9", "attributes": body["data"]["attributes"]}
             self.groups.append(g)
             return {"data": g}
         if path == "/betaAppReviewSubmissions" and self.review_error:
             raise tf.ApiError(*self.review_error)
+        # Le informazioni scritte si rileggono, come da Apple.
+        if path == "/betaAppLocalizations":
+            self.app_localizations.append({"id": "L9", "attributes": body["data"]["attributes"]})
+        if path.startswith("/betaAppLocalizations/"):
+            for loc in self.app_localizations:
+                if path.endswith(loc["id"]):
+                    loc["attributes"].update(body["data"]["attributes"])
         return {}
+
+    def body(self, method, path):
+        return self.bodies[self.calls.index((method, path))]["data"]
 
 
 def quiet(fn, *a, **k):
@@ -55,9 +102,14 @@ def quiet(fn, *a, **k):
         return fn(*a, **k), out.getvalue()
 
 
+def distribute(asc, **k):
+    return quiet(tf.distribute, asc.call, asc.pages, "A1", "5", pause=0, sleep=lambda _: None, **k)
+
+
 class TestFlight(unittest.TestCase):
     def test_app_e_numero_della_build(self):
         asc = FakeAsc()
+        asc.builds = []
         self.assertEqual(tf.find_app(asc.pages)["id"], "A1")
         # Data e ora UTC, come gli APK.
         now = datetime.datetime(2026, 12, 24, 14, 5, tzinfo=datetime.timezone.utc)
@@ -77,33 +129,144 @@ class TestFlight(unittest.TestCase):
 
     def test_distribuzione_crea_il_gruppo_e_chiede_la_revisione(self):
         asc = FakeAsc()
-        asc.builds = [{"id": "B5", "attributes": {"version": "5"}}]
-        esito, out = quiet(tf.distribute, asc.call, asc.pages, "A1", "5", pause=0,
-                           sleep=lambda _: None)
+        asc.groups = []
+        esito, out = distribute(asc)
         self.assertEqual(esito, "in revisione")
         self.assertEqual(asc.calls, [
             ("POST", "/betaGroups"),
             ("POST", "/betaGroups/G9/relationships/builds"),
+            ("POST", "/betaBuildLocalizations"),
             ("POST", "/betaAppReviewSubmissions"),
         ])
         self.assertTrue(asc.groups[0]["attributes"]["publicLinkEnabled"])
+        # Il "Cosa testare" che Apple chiede per i tester esterni, nella lingua dell'app.
+        whats_new = asc.body("POST", "/betaBuildLocalizations")
+        self.assertEqual(whats_new["attributes"], {"locale": "it", "whatsNew": tf.WHATS_NEW})
+        self.assertEqual(whats_new["relationships"]["build"]["data"]["id"], "B5")
         self.assertIn("PROCESSING", out)
         self.assertNotIn("http", out)
+        self.assertNotIn("mancano", out)
 
-    def test_gruppo_esistente_e_informazioni_sul_test_mancanti(self):
+    def test_scrive_solo_le_informazioni_pubbliche_vuote(self):
         asc = FakeAsc()
-        asc.builds = [{"id": "B5", "attributes": {"version": "5"}}]
-        asc.groups = [{"id": "G1", "attributes": {"name": "Club", "isInternalGroup": False}}]
-        asc.review_error = (409, '{"errors":[{"detail":"Missing beta app review detail"}]}')
-        esito, out = quiet(tf.distribute, asc.call, asc.pages, "A1", "5", pause=0,
-                           sleep=lambda _: None)
+        asc.app_localizations = [{"id": "L1", "attributes": {**VUOTE, "description": "La mia"}}]
+        esito, out = distribute(asc)
+        self.assertEqual(esito, "in revisione")
+        scritto = asc.body("PATCH", "/betaAppLocalizations/L1")["attributes"]
+        # La descrizione scritta a mano resta; email e privacy sono quelle pubbliche del club.
+        self.assertEqual(scritto, {"feedbackEmail": tf.public_info()["feedbackEmail"],
+                                   "privacyPolicyUrl": tf.PRIVACY_URL})
+        self.assertIn("@", scritto["feedbackEmail"])
+        self.assertIn("email per i commenti", out)
+        self.assertNotIn(scritto["feedbackEmail"], out)
+
+    def test_senza_nessuna_lingua_la_crea(self):
+        asc = FakeAsc()
+        asc.app_localizations = []
+        esito, _ = distribute(asc)
+        self.assertEqual(esito, "in revisione")
+        creata = asc.body("POST", "/betaAppLocalizations")
+        self.assertEqual(creata["attributes"], {"locale": "it", **tf.public_info()})
+        self.assertEqual(creata["relationships"]["app"]["data"]["id"], "A1")
+
+    def test_dice_quali_campi_mancano_senza_mostrarne_i_valori(self):
+        asc = FakeAsc()
+        asc.builds[0]["attributes"]["usesNonExemptEncryption"] = None
+        asc.review_detail.update(contactPhone="", demoAccountPassword=None)
+        asc.review_error = (422, '{"errors":[{"code":"ENTITY_UNPROCESSABLE.MISSING_REQUIRED_DATA"}]}')
+        esito, out = distribute(asc)
         self.assertEqual(esito, "nel gruppo, revisione non richiesta")
         self.assertEqual(asc.calls[0], ("POST", "/betaGroups/G1/relationships/builds"))
-        self.assertIn("Informazioni sul test", out)
+        for campo in ("telefono del contatto", "password dell'account di prova",
+                      "conformità all'esportazione", "solo revisione"):
+            self.assertIn(campo, out)
+        self.assertNotIn("email per i commenti", out)
+        for valore in ("club@example.org", "Mario", "prova@example.org", "m@example.org"):
+            self.assertNotIn(valore, out)
+
+    def test_senza_account_di_prova_non_si_manda(self):
+        asc = FakeAsc()
+        asc.review_detail.update(demoAccountName=None, demoAccountPassword=None,
+                                 demoAccountRequired=False)
+        esito, out = distribute(asc)
+        self.assertEqual(esito, "nel gruppo, manca l'account di prova per Apple")
+        self.assertNotIn(("POST", "/betaAppReviewSubmissions"), asc.calls)
+        # Il resto è fatto: quando c'è l'account basta "solo revisione".
+        self.assertIn(("POST", "/betaBuildLocalizations"), asc.calls)
+        self.assertIn("nome utente dell'account di prova", out)
+        self.assertIn("solo revisione", out)
+        # Dati non letti: decide Apple.
+        asc = FakeAsc()
+        asc.review_detail = None
+        self.assertEqual(distribute(asc)[0], "in revisione")
+
+    def test_tutto_compilato_ma_apple_rifiuta_lo_stesso(self):
+        asc = FakeAsc()
+        asc.review_error = (422, '{"errors":[{"title":"Missing required information"}]}')
+        esito, out = distribute(asc)
+        self.assertEqual(esito, "nel gruppo, revisione non richiesta")
+        self.assertIn("risultano compilate", out)
+        self.assertIn("Missing required information", out)
+
+    def test_un_campo_rifiutato_non_ferma_la_revisione(self):
+        asc = FakeAsc()
+        asc.app_localizations = [{"id": "L1", "attributes": dict(VUOTE)}]
+        asc.write_errors = {"/betaAppLocalizations/L1": (409, "no"), "/betaBuildLocalizations": (409, "no")}
+        esito, out = distribute(asc)
+        self.assertEqual(esito, "in revisione")
+        self.assertIn("non l'ha accettato (409)", out)
+        self.assertIn("mancano: ", out)
+
+    def test_gia_mandata_non_si_chiede_di_nuovo(self):
+        for stato in ("WAITING_FOR_BETA_REVIEW", "IN_BETA_TESTING"):
+            asc = FakeAsc()
+            asc.external = stato
+            esito, out = distribute(asc)
+            self.assertEqual(esito, tf.EXTERNAL_STATES[stato])
+            self.assertNotIn(("POST", "/betaAppReviewSubmissions"), asc.calls)
+            self.assertIn("Non serve chiedere di nuovo", out)
+
+    def test_cosa_testare_esistente_resta_o_si_sostituisce_con_le_novita(self):
+        asc = FakeAsc()
+        asc.build_localizations = [{"id": "W1", "attributes": {"locale": "it",
+                                                               "whatsNew": "Già scritto"}}]
+        distribute(asc)
+        self.assertNotIn(("PATCH", "/betaBuildLocalizations/W1"), asc.calls)
+
+        asc.states = ["VALID"]
+        distribute(asc, whats_new="Colonna sonora")
+        self.assertEqual(asc.body("PATCH", "/betaBuildLocalizations/W1")["attributes"],
+                         {"whatsNew": "Colonna sonora"})
+
+    def test_stato_legge_soltanto_e_non_mostra_dati(self):
+        asc = FakeAsc()
+        asc.groups.append({"id": "G2", "attributes": {"name": "Amici di Mario", "isInternalGroup": False,
+                                                      "publicLinkEnabled": False}})
+        asc.groups.append({"id": "G3", "attributes": {"name": "Interni", "isInternalGroup": True}})
+        asc.testers = {"G1": 3, "G2": 1, "G3": 2}
+        asc.review_detail["demoAccountName"] = None
+        righe, _ = quiet(tf.report, asc.call, asc.pages, "A1")
+        testo = "\n".join(righe)
+        self.assertEqual(asc.calls, [])
+        self.assertIn("Versione 1.2.0, build 5: mai mandata alla revisione beta.", righe)
+        self.assertIn('Gruppo esterno "Club": 3 tester, link pubblico acceso, build 5.', righe)
+        self.assertIn("Gruppo esterno con un altro nome: 1 tester, link pubblico spento, build 5.", righe)
+        self.assertIn("Gruppo interno con un altro nome: 2 tester, build 5.", righe)
+        self.assertIn("nome utente dell'account di prova", testo)
+        for privato in ("Mario", "http", "@", "segreta"):
+            self.assertNotIn(privato, testo)
+
+    def test_stato_senza_build_e_con_uno_stato_nuovo_di_apple(self):
+        asc = FakeAsc()
+        asc.external = "STATO_NUOVO"
+        self.assertIn("Versione 1.2.0, build 5: STATO_NUOVO.", tf.report(asc.call, asc.pages, "A1"))
+        asc.builds[0]["attributes"]["expired"] = True
+        self.assertIn("Versione 1.2.0, build 5: scaduta.", tf.report(asc.call, asc.pages, "A1"))
+        asc.builds = []
+        self.assertIn("Nessuna build caricata.", tf.report(asc.call, asc.pages, "A1"))
 
     def test_build_scartata_o_mai_pronta(self):
         asc = FakeAsc()
-        asc.builds = [{"id": "B5", "attributes": {"version": "5"}}]
         asc.states = ["INVALID"]
         with self.assertRaises(SystemExit) as e:
             quiet(tf.wait_for_build, asc.pages, "A1", "5", pause=0, sleep=lambda _: None)

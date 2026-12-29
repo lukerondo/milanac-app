@@ -5,24 +5,45 @@ name: TestFlight
 # Connect del workflow iPhone (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): nessun secret in più.
 #
 # Una volta sola, a mano: l'app va creata su App Store Connect (bundle com.milanacproclub.milanac)
-# e per i tester esterni vanno compilate le "Informazioni sul test" (vedi docs/PUBBLICAZIONE.md,
-# "TestFlight"). Poi ogni giro: compila, carica la build con un numero nuovo, aspetta che Apple
-# la elabori, la mette nel gruppo "Club" e la manda alla revisione beta.
+# e per i tester esterni vanno compilati il contatto e l'account di prova (vedi
+# docs/PUBBLICAZIONE.md, "TestFlight"). Poi ogni giro: compila, carica la build con un numero
+# nuovo, aspetta che Apple la elabori, la mette nel gruppo "Club", scrive il "Cosa testare" e le
+# informazioni pubbliche rimaste vuote e la manda alla revisione beta.
+#
+# "solo revisione" rimanda ad Apple una build già caricata, senza ricompilare; "stato" legge
+# soltanto e dice a che punto è. Per questi due non serve un Mac.
 on:
   workflow_dispatch:
     inputs:
+      lavoro:
+        description: "Che cosa fare"
+        required: false
+        default: nuova build
+        type: choice
+        options: [nuova build, solo revisione, stato]
+      build:
+        description: "Solo revisione: il numero della build (vuoto = l'ultima caricata)"
+        required: false
+        default: ""
+        type: string
+      novita:
+        description: "Il testo «Cosa testare» per i tester (vuoto = testo standard dove manca)"
+        required: false
+        default: ""
+        type: string
       runner:
-        description: "Mac di GitHub (serve Xcode 26 o più recente)"
+        description: "Nuova build: Mac di GitHub (serve Xcode 26 o più recente)"
         required: false
         default: macos-26
         type: choice
         options: [macos-26, macos-15]
 
-concurrency: testflight
+# "stato" non cambia niente: non aspetta una build in corso.
+concurrency: testflight${{ inputs.lavoro == 'stato' && '-stato' || '' }}
 
 jobs:
   testflight:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.lavoro == 'nuova build' && inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -35,6 +56,7 @@ jobs:
       # App Store Connect accetta solo app compilate con l'SDK di iOS 26 (Xcode 26 o più
       # recente): si sceglie l'Xcode più nuovo installato sul Mac di GitHub.
       - name: Xcode 26
+        if: ${{ inputs.lavoro == 'nuova build' }}
         run: |
           XCODE=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
           if [ -z "$XCODE" ]; then
@@ -45,32 +67,46 @@ jobs:
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
       - uses: subosito/flutter-action@v2
+        if: ${{ inputs.lavoro == 'nuova build' }}
         with:
           flutter-version: "3.47.7"
           channel: stable
           cache: true
       # Corregge un errore di Flutter che blocca i lettori di schermo (vedi lo script).
       - run: tools/flutter/prepara.sh
+        if: ${{ inputs.lavoro == 'nuova build' }}
       - run: flutter pub get
+        if: ${{ inputs.lavoro == 'nuova build' }}
 
-      - name: App e numero della build
-        id: asc
+      - name: Strumenti per App Store Connect
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install -q "pyjwt[crypto]==2.10.1"
-          "$RUNNER_TEMP/venv/bin/python" tools/ios/testflight.py prepara
+
+      - name: App e numero della build
+        if: ${{ inputs.lavoro == 'nuova build' }}
+        id: asc
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/ios/testflight.py prepara'
+
+      # Come per Google Play (release-android.yml): anche Apple guarda l'app prima dei tester esterni.
+      - name: Intro per i negozi
+        if: ${{ inputs.lavoro == 'nuova build' }}
+        run: cp tools/video/negozi/intro.mp4 assets/video/intro.mp4
 
       # Senza togliere le estensioni di Agora come nell'IPA ad hoc: su TestFlight non c'è il
       # limite dei 50 MB di Diawi, e l'app resta quella del pacchetto originale.
       - name: Archivio
+        if: ${{ inputs.lavoro == 'nuova build' }}
         run: |
           xcodebuild -version
           flutter build ipa --release --no-codesign --build-number=${{ steps.asc.outputs.build }} \
             --dart-define-from-file=env/prod.json
+          cmp tools/video/negozi/intro.mp4 build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app/Frameworks/App.framework/flutter_assets/assets/video/intro.mp4
 
       # Firma per l'App Store (certificato e profilo gestiti da Apple tramite la chiave API) e
       # caricamento diretto su App Store Connect.
       - name: Firma e caricamento
+        if: ${{ inputs.lavoro == 'nuova build' }}
         env:
           TEAM: ${{ steps.asc.outputs.team }}
         run: |
@@ -100,9 +136,13 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8"
           echo "Build ${{ steps.asc.outputs.build }} caricata su App Store Connect."
 
+      # I testi scritti a mano passano dall'ambiente: la shell non li interpreta.
       - name: Ai tester
+        if: ${{ inputs.lavoro != 'stato' }}
         env:
-          APP_ID: ${{ steps.asc.outputs.app }}
-          BUILD_NUMBER: ${{ steps.asc.outputs.build }}
-        run: |
-          "$RUNNER_TEMP/venv/bin/python" tools/ios/testflight.py distribuisci
+          BUILD_NUMBER: ${{ inputs.lavoro == 'nuova build' && steps.asc.outputs.build || inputs.build }}
+          NOVITA: ${{ inputs.novita }}
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/ios/testflight.py distribuisci'
+
+      - name: A che punto è
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/ios/testflight.py stato'
