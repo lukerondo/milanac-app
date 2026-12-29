@@ -361,7 +361,9 @@ void main() {
   group('bloccare', () {
     testWidgets('nasconde i suoi messaggi in chat, nelle citazioni, nella '
         'ricerca e nel conto dei non letti', (tester) async {
-      final repo = DemoChatRepository();
+      // Le 20 come nell'app di prova: con l'ora vera, di sera tardi, il messaggio qui
+      // sotto risulterebbe già letto.
+      final repo = DemoChatRepository(clock: () => todayAt(20));
       // Marco cita Luca: la citazione non deve far leggere quello che ha scritto.
       repo.receive(
         ChatMessage(
