@@ -484,8 +484,11 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000053d1');
 insert into shared_links (category, title, url) select 'video', 'Video ' || n, 'https://example.com/d' || n from generate_series(1, 7) n;
 
 -- Stanza vocale aperta e chiusa di continuo: una notifica ogni dieci minuti per canale.
+-- Le stanze lasciate dagli altri controlli hanno l'ora vera: dal 25 dicembre 2026 era più avanti di
+-- quella fissata qui, e contavano come appena aperte.
 reset role;
 delete from net.calls where true;
+delete from voice_rooms where true;
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000053e3');
 do $$
