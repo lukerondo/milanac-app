@@ -88,6 +88,11 @@ jobs:
         id: asc
         run: '"$RUNNER_TEMP/venv/bin/python" tools/ios/testflight.py prepara'
 
+      # Come per Google Play (release-android.yml): anche Apple guarda l'app prima dei tester esterni.
+      - name: Intro per i negozi
+        if: ${{ inputs.lavoro == 'nuova build' }}
+        run: cp tools/video/negozi/intro.mp4 assets/video/intro.mp4
+
       # Senza togliere le estensioni di Agora come nell'IPA ad hoc: su TestFlight non c'è il
       # limite dei 50 MB di Diawi, e l'app resta quella del pacchetto originale.
       - name: Archivio
@@ -96,6 +101,7 @@ jobs:
           xcodebuild -version
           flutter build ipa --release --no-codesign --build-number=${{ steps.asc.outputs.build }} \
             --dart-define-from-file=env/prod.json
+          cmp tools/video/negozi/intro.mp4 build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app/Frameworks/App.framework/flutter_assets/assets/video/intro.mp4
 
       # Firma per l'App Store (certificato e profilo gestiti da Apple tramite la chiave API) e
       # caricamento diretto su App Store Connect.
