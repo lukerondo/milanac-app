@@ -159,8 +159,8 @@ def _empty(value) -> bool:
 
 def what_to_test(call: Call, pages: Pages, build_id: str, locale: str, text: str,
                  overwrite: bool = False) -> None:
-    """Il testo "Cosa testare" della build: per i tester esterni Apple lo vuole prima della
-    revisione beta. Si scrive dove manca (o ovunque, con [overwrite])."""
+    """Il testo "Cosa testare" della build: lo leggono i tester e chi fa la revisione beta.
+    Apple non dice se è obbligatorio: si scrive sempre dove manca (o ovunque, con [overwrite])."""
     locs = pages(f"/builds/{build_id}/betaBuildLocalizations?limit=50")
     if not locs:
         _write(call, "POST", "/betaBuildLocalizations", {

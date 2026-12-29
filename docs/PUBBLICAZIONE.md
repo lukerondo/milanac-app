@@ -5,9 +5,12 @@ Nome sotto l'icona: **MILANAC** · Nome negli store: **MILANAC Pro Club**
 Versione: in `pubspec.yaml` (`version:`), quella che legge chi installa. Il numero di build lo mette la data
 (`tools/numero_build.sh`): cresce a ogni compilazione e gli store non lo rifiutano mai come "già usato".
 
-**Che cosa vuole il club**: chiunque può scaricare l'app e iscriversi; nel club si entra quando un membro del
-Direttivo accetta la richiesta. Va detto così ovunque, nei testi e ai revisori: un'app che si presenta come
-"riservata ai soci" per Apple è un'app privata, e la rifiuta dallo store pubblico (linea guida 3.2).
+**Che cosa vuole il club**: chiunque può scaricare l'app; per iscriversi serve la password del club, e nel club si
+entra quando un membro del Direttivo accetta la richiesta. Per i test (TestFlight, test di Google) va bene così: i
+revisori usano l'account di prova. **Prima di aprire l'app a tutti** la password va spenta, e resta l'approvazione del
+Direttivo: un'app in cui ci si iscrive solo con una password data a voce per Apple è un'app privata, e la può
+rifiutare dallo store pubblico (linea guida 3.2). Dall'app non si può ancora spegnere: solo dall'SQL Editor
+(`docs/SETUP_SUPABASE.md`, punto 8b).
 
 ---
 
@@ -72,14 +75,12 @@ Prove manuali: Actions → *Notizie* o *Promemoria presenze* → Run workflow co
    controlla che siano aggiornate. Gli stessi testi sono nell'app: nella schermata di accesso e in
    Impostazioni → **Privacy** e **Termini d'uso**. Se cambiano i Termini si cambia anche
    `termsVersion` (`lib/core/auth/terms.dart`): il server la segna con la data a chi si iscrive.
-3. Nell'app è presente **Elimina il mio account** (richiesto da Apple) – Impostazioni → Account.
+3. Nell'app è presente **Elimina il mio account** (richiesto da Apple), in fondo alle Impostazioni.
    Google Play chiede anche una pagina web per chi non ha più l'app:
    https://milanacproclub.vercel.app/elimina-account (`sito/elimina-account.html`). Chi scrive da lì
    si cancella dalla Rosa con "Elimina l'account", entro 30 giorni; poi gli si risponde.
-4. **Servizio in primo piano di tipo microfono** (stanza vocale con lo schermo spento): su Google
-   Play va dichiarato in *Play Console → Contenuti dell'app → Servizi in primo piano* scegliendo
-   "Microfono" e spiegando l'uso ("chiamata vocale di gruppo avviata dall'utente nella chat del
-   club"). Su iOS la modalità *audio* in background è già nell'Info.plist.
+4. **Servizio in primo piano di tipo microfono** (stanza vocale con lo schermo spento): su Google Play va
+   dichiarato, le risposte sono nella sezione 3. Su iOS la modalità *audio* in background è già nell'Info.plist.
 
 ## 3. Android – Google Play
 
@@ -120,43 +121,89 @@ pubblicare aggiornamenti (in quel caso si può chiedere a Google il reset della 
 ma gli APK di prova andrebbero reinstallati di nuovo da tutti).
 
 ### Build
-Actions → **Rilascio Android** → Run workflow → scarica l'artifact `milanac-android-N` (file `.aab`).
+Actions → **Rilascio Android** → Run workflow → in fondo alla pagina dell'esecuzione scarica l'artifact
+`milanac-android-N`: è uno zip, dentro c'è `app-release.aab`. **Solo quello** va su Play Console, mai un APK della CI
+(ha l'avviso "C'è una versione nuova", vietato alle app del Play Store).
 
-### Play Console
-1. **Crea app** → nome "MILANAC Pro Club", lingua italiano, App, Gratuita.
-2. **Scheda dello store**: testi nella sezione 5, icona 512×512 (`assets/icon/icon.png` ridimensionata),
-   immagine in primo piano 1024×500, da 2 a 8 schermate del telefono.
-3. **Contenuti dell'app**: le risposte sono qui sotto.
-4. **Test chiuso**: carica l'.aab. ⚠️ Gli account sviluppatore **personali** creati dopo il 13 novembre 2023
-   devono fare un test chiuso con **almeno 12 tester iscritti per 14 giorni di fila** prima di chiedere la
-   produzione: invita i giocatori del club (serve l'email con cui usano il Play Store). Conviene caricare
-   presto il primo pacchetto: i 14 giorni partono da lì.
-5. Dopo i 14 giorni: *Richiedi accesso alla produzione*, poi **Produzione** → nuova release → revisione.
+- **L'intro.** Quella di sempre mostra maglie, stemmi e sponsor di altri. I workflow dei negozi (*Rilascio Android* e
+  *TestFlight*) la sostituiscono con `tools/video/negozi/intro.mp4`, fatta dei soli striscioni dei ragazzi.
+- **Il numero.** Android non installa una versione con un numero più basso di quella che c'è. Ogni unione in `main`
+  pubblica un APK nuovo: finché i ragazzi stanno passando al Play Store si unisce con `[senza APK]` nel messaggio, e
+  l'APK di prova resta quello di prima.
 
-⚠️ **Chi ha già l'APK di prova.** Se non gli si dà la nostra, Google firma l'app del Play Store con una chiave
-sua: con due firme diverse non si installa sopra l'APK, e ognuno deve prima disinstallarlo. Per evitarlo dagli una
-copia della nostra (`upload-keystore.jks`): *Protetta con Play → Distribuzione sul Play Store → Firma dell'app →
-Cambia chiave*, e segui le istruzioni della pagina. Si può fare solo **prima** della prima release in test aperto o in
-produzione ([guida di Google](https://support.google.com/googleplay/android-developer/answer/9842756)).
+### Play Console, nell'ordine
+I nomi dei menu sono quelli di dicembre 2026; tra parentesi la pagina della guida di Google
+(`support.google.com/googleplay/android-developer/answer/NUMERO`).
 
-Dal 2027 Google vuole uno sviluppatore verificato anche per gli APK installati fuori dal Play Store
-([annuncio](https://developer.android.com/developer-verification)): con l'app sul Play Store gli APK di prova
-servono solo a provare una versione prima degli altri.
+1. **Verifiche dell'account**: nella Home completa quello che manca, nell'ordine email e documento, telefono Android
+   (con l'app Play Console), numero di telefono (10841920, 14316361). Finché mancano non si può inviare niente.
+2. **Professionista o no**: *Gestisci account → Dettagli account → Informazioni personali* → "non professionista".
+   Il club non vende niente. Entro il 1° febbraio 2027 (17594752).
+3. **Crea app**: nome "MILANAC Pro Club", pacchetto `com.milanacproclub.milanac` (poi non si cambia più), italiano,
+   app, gratuita, email del club (9859152). In *Home → Verifica dello sviluppatore Android* il nome deve risultare
+   registrato (16984799).
+4. **La chiave del club** (facoltativo, ma solo adesso): se non gli si dà la nostra, Google firma con una sua e l'app
+   del Play Store non si installa sopra l'APK, che va prima disinstallato (vedi *Dare a Google la chiave del club*,
+   qui sotto). Prima di caricare l'.aab; dopo un test aperto o la produzione non si può più.
+5. **Test interno** con una o due persone: *Testa e rilascia → Test → Test interni*. Senza aver compilato il resto
+   arriva in pochi minuti e senza revisione; ad app tutta configurata invece passa dalla revisione (9845334). Chi lo
+   prova deve uscirne prima del test chiuso. Non conta per i 14 giorni.
+6. **Contenuti app** (*Monitora e migliora → Norme e programmi → Contenuti app*, 9859455): le risposte sono qui sotto.
+7. **Store**: *Aumenta il numero di utenti → Presenza nello Store → Impostazioni dello Store* (categoria Sport, email
+   del club) e *Scheda dello Store principale* (testi nella sezione 5, icona 512×512, immagine 1024×500, da 2 a 8
+   schermate). Per ogni immagine si dice se è fatta con l'intelligenza artificiale (9866151, 17262077).
+8. **Test chiuso**: *Testa e rilascia → Test → Test chiusi → Gestisci canale*. Paesi: Italia e quelli degli account
+   dei ragazzi. Tester: *Crea mailing list* con le email degli account Google, poi **spuntala** e *Salva modifiche*.
+   *Crea nuova release* → carica l'.aab → Avanti → Salva.
+9. **Panoramica della pubblicazione → Invia per la revisione** (9859654): senza questo a Google non arriva niente. Da
+   qualche ora a 7 giorni, a volte di più. Mentre controllano non inviare altre modifiche: si torna in coda.
+10. A "Pubblicata" copia il link dalla scheda Tester e mandalo: ognuno accetta e installa dal Play Store.
+11. **12 persone per 14 giorni**: vale per gli account **personali** creati dopo il 13 novembre 2023 (14151465).
+    Almeno 12 persone iscritte al test per 14 giorni di fila, contati da quando ciascuna accetta: chi esce riparte da
+    zero. Conviene invitarne 15-20.
+12. **Dashboard → Richiedi per la produzione**: tre pagine di domande sul test, risposta in genere entro 7 giorni.
+    Poi *Produzione* → paesi → *Aggiungi dalla raccolta* → Invia per la revisione.
 
-#### Contenuti dell'app: le risposte
+In tutto almeno 3-5 settimane. Dal 2027 Google vuole uno sviluppatore verificato anche per gli APK installati fuori dal
+Play Store ([annuncio](https://developer.android.com/developer-verification)): la chiave dell'APK si può registrare già
+adesso nella stessa pagina del punto 3.
+
+#### Dare a Google la chiave del club
+Il file cifrato lo prepara il workflow **Chiave per Google Play**, con gli stessi secret del rilascio: niente Java sul
+computer, e il `.jks` non si carica mai da nessuna parte. Al computer, con Chrome, tutto di seguito: la chiave pubblica
+di Google scade in fretta.
+
+1. Play Console: *Protetto con Play → Protezione del Play Store → Gestisci la firma dell'app di Google Play → Cambia
+   chiave* (9842756) → l'opzione con l'archivio chiavi Java (*Java Keystore*). Scarica `encryption_public_key.pem`,
+   aprilo con Blocco note o TextEdit e copia tutto. Lo strumento PEPK e il comando mostrati lì non servono.
+2. GitHub: Actions → **Chiave per Google Play** → Run workflow → incolla nel campo → Run workflow. **Mai una chiave
+   ricevuta da qualcuno**: chi la dà può aprire il file che esce.
+3. A spunta verde apri l'esecuzione e sotto *Artifacts* scarica `chiave-google-play.zip`, senza aprirlo.
+4. Torna in Play Console, carica quel file, salta la nuova chiave di caricamento (è facoltativa) e premi *Salva*. Se
+   dice che la chiave è scaduta, ricomincia dal punto 1.
+5. L'impronta SHA-256 della *chiave di firma dell'app* deve cominciare come quella scritta nel riepilogo
+   dell'esecuzione. Se è un'altra, Google sta ancora usando la sua.
+6. Finito il passaggio, togli il workflow dal repository: chi può scriverci potrebbe usarlo per farsi dare la chiave.
+
+Su Android 17 la firma è cambiata e Google non dice che cosa succede con una chiave nostra: prima di annunciarlo a
+tutti prova l'aggiornamento su un telefono con Android 17 che ha già l'APK.
+
+#### Contenuti app: le risposte
 | Domanda | Risposta |
 |---|---|
 | Norme sulla privacy | <https://milanacproclub.vercel.app/privacy> |
 | Annunci | No |
-| Accesso all'app | Alcune funzioni sono limitate: email e password dell'account di prova (sezione 6) |
+| Dettagli di accesso | Alcune funzioni sono limitate: email e password dell'account di prova e il testo in inglese (sezione 6) |
 | Pubblico di destinazione | 13-15, 16-17 e 18+. Per iscriversi servono 14 anni: non è un'app per bambini |
-| App di notizie | No |
-| ID pubblicità | No, l'app non lo usa |
+| App di notizie, ID pubblicità (se compaiono) | No |
 | Funzioni finanziarie, app per la salute, app governative | No |
-| Servizi in primo piano | Solo **Microfono**, con un video di mezzo minuto: apri la chat, entri nella stanza vocale, spegni lo schermo, resta la notifica "Sei nella stanza vocale". Testo: "Chiamata vocale di gruppo avviata dall'utente nella chat del club" |
+| Autorizzazioni: servizi in primo piano | Compare dopo il primo .aab. Solo **Microfono**, uso *Accesso all'audio in background* o, se manca, le frasi qui sotto; e il link a un video |
 
-**Stato di operatore commerciale** (*Gestisci account → Dettagli account*, una volta sola, entro il 1° febbraio 2027):
-"Non sono un operatore". Il club non vende niente, e così telefono e indirizzo non finiscono sulla scheda dell'app.
+**Servizio in primo piano, le frasi**: a che serve: "Chiamata vocale di gruppo avviata dall'utente nella chat del
+club". Se parte in ritardo: "Chi entra nella stanza vocale non sente e non viene sentito". Se viene interrotto: "La
+chiamata cade a schermo spento e bisogna rientrare a mano". Il video (mezzo minuto, su YouTube non in elenco): un canale
+della chat, le cuffie in alto, *Entra nella stanza*, il tocco che accende il microfono, lo schermo che si spegne, la
+notifica "Sei nella stanza vocale" che resta.
 
 **Classificazione dei contenuti** (questionario IARC), categoria *Tutti gli altri tipi di app*:
 - violenza, sesso, linguaggio volgare, droghe, gioco d'azzardo: no;
@@ -178,11 +225,14 @@ servono solo a provare una versione prima degli altri.
 | Altre informazioni (anno di nascita, città, nazionalità) | sì | sì (città e nazionalità sono facoltative) |
 | Altri messaggi in-app | sì | no |
 | Foto e video | sì | no |
-| Registrazioni vocali o sonore (vocali e replay) | sì | no |
+| Registrazioni vocali o audio (vocali e replay) | sì | no |
 | Altri contenuti generati dagli utenti (presenze, motto, note) | sì | no |
-| ID dispositivo o altri ID (notifiche) | sì, solo con Firebase acceso | no |
+| Altre azioni (voti dopo la partita, sondaggi, reazioni) | sì | no |
+| Dati diagnostici (stanza vocale: Agora riceve modello, sistema, rete) | sì | no |
+| ID dispositivo o altri ID (notifiche) | **no**, finché Firebase è spento | |
 
-Finalità di tutti: *Funzionalità dell'app*; per nome, email e ID utente anche *Gestione dell'account*. Alla domanda
+Finalità di tutti: *Funzionalità dell'app*; per nome, email e ID utente anche *Gestione dell'account*; per i dati
+diagnostici anche *Analisi*. "Foto" e "Video" sono due caselle: si spuntano tutte e due. Alla domanda
 "i dati sono elaborati in modo temporaneo?" la risposta è no: la voce della stanza vocale passa e basta, ma vocali e
 replay restano sul server per qualche giorno.
 
@@ -198,29 +248,37 @@ replay restano sul server per qualche giorno.
 5. Codemagic → *Code signing identities*: genera/carica il certificato di distribuzione (Codemagic può crearlo
    automaticamente con la chiave API).
 6. Avvia il workflow **iOS → TestFlight** (file `codemagic.yaml`): la build arriva su TestFlight.
-7. App Store Connect → compila la scheda (testi nella sezione 5, risposte qui sotto) e invia per la revisione.
+7. **Accedi con Apple**: chi offre Google deve offrire anche Apple (linea guida 4.8). Si accende su Supabase con un
+   interruttore (`docs/SETUP_SUPABASE.md`, punto 6) e il pulsante compare da solo. Provalo su un iPhone vero.
+8. App Store Connect → compila la scheda (testi nella sezione 5, risposte qui sotto), scegli la build nella pagina
+   della versione, poi **Aggiungi per la revisione** e infine **Invia per la revisione**: sono due passi, dopo il primo
+   non è ancora partito niente. Per la privacy, finite le risposte, va premuto **Pubblica** in alto a destra.
 
 #### Scheda e risposte
 | Voce | Risposta |
 |---|---|
 | Schermate iPhone | da 1 a 10, 1206×2622 (la misura di iPhone 17 Pro, l'unica obbligatoria): Apple le adatta agli altri |
 | Schermate iPad | da 1 a 10, 2064×2752 (13 pollici): servono perché l'app funziona anche su iPad |
-| URL dell'assistenza | <https://milanacproclub.vercel.app> |
+| URL dell'assistenza | <https://milanacproclub.vercel.app/assistenza> |
 | URL della privacy | <https://milanacproclub.vercel.app/privacy> |
 | Categoria | Sport |
 | Prezzo | Gratuita |
-| Diritti sui contenuti | L'app mostra contenuti di terzi: sì (titoli e link delle notizie) |
+| Copyright | l'anno e il nome di chi pubblica, per esempio "2026 Mario Rossi" |
+| Diritti sui contenuti | L'app mostra contenuti di terzi: sì (titoli, riassunti e foto delle notizie). Con il sì si dichiara di poterli usare: prima togli le foto e la fonte Reddit dal raccoglitore (`tools/news_fetcher`) |
 | Crittografia | Già dichiarata nell'app (`ITSAppUsesNonExemptEncryption`): nessuna domanda |
-| Stato di operatore (Unione europea) | Non sono un operatore |
+| Stato di operatore (Unione europea) | *Business* → "This is not a trader account". Lo risponde il titolare dell'account |
 
 **Età**: contenuti generati dagli utenti **sì**, messaggi e chat **sì**, social media no (non c'è un flusso pubblico
-di contenuti), controlli dei genitori no, accesso libero al web no, pubblicità no, tutto il resto "nessuno". Poi alza
-l'età a **13+** (*Scegli una classificazione più alta*): per iscriversi servono 14 anni.
+di contenuti), controlli dei genitori no, verifica dell'età no (l'app chiede l'anno ma non lo controlla), accesso
+libero al web no, pubblicità no, gare e concorsi **frequenti** (partite e tornei), le voci nuove su posizione condivisa
+e incontri no (entro il 12 gennaio 2027), tutto il resto "nessuno". Poi alza l'età a **16+** (*Scegli una
+classificazione più alta*): i Termini chiedono 14 anni e Apple vuole un'età che li rispetti; 13+ non basta.
 
 **Privacy dell'app** (le stesse voci di `ios/Runner/PrivacyInfo.xcprivacy`; se cambia una cambia l'altra):
 nome, indirizzo email, ID utente, ID dispositivo, foto o video, dati audio, messaggi email o di testo, altri
-contenuti dell'utente, altri dati (anno di nascita, città, nazionalità). Per ognuno: *Funzionalità dell'app*,
-**collegato all'identità**, **nessun tracciamento**.
+contenuti dell'utente, interazione con il prodotto (fin dove hai letto), altri dati diagnostici (stanza vocale), altri
+dati (anno di nascita, città, nazionalità). Per ognuno: *Funzionalità dell'app*, **collegato all'identità**,
+**nessun tracciamento**.
 
 ### iPhone con TestFlight (consigliato: niente UDID)
 
@@ -231,26 +289,30 @@ dura 90 giorni. Il workflow **TestFlight** usa la stessa chiave API del workflow
 
 1. **Una volta sola**: appstoreconnect.apple.com → **App → + → Nuova app**, piattaforma iOS,
    bundle ID `com.milanacproclub.milanac`, nome MILANAC. La chiave API non può crearla.
-2. **Una volta sola, per i tester esterni**: App Store Connect → l'app → **TestFlight →
-   Informazioni sul test**: il **contatto** per Apple (nome, cognome, telefono, email) e un
-   **account di prova** (sezione 6), perché l'app chiede l'accesso. Descrizione, email per i
-   commenti e indirizzo della privacy li scrive il workflow, se sono vuoti.
-3. **GitHub → Actions → TestFlight → Run workflow** (*nuova build*). Il workflow sceglie un numero
-   di build nuovo, compila, carica, aspetta che Apple elabori la build (10-30 minuti), la mette
-   nel gruppo esterno **Club** (lo crea con il link pubblico attivo), scrive il **Cosa testare**
-   (il testo del campo *novita*, o uno standard dove manca: per i tester esterni Apple lo vuole)
-   e la manda alla revisione beta. La prima revisione di solito richiede meno di un giorno, le
-   successive spesso sono immediate.
-   - **stato** legge soltanto e dice a che punto è: le ultime build, i gruppi di tester, i campi
-     ancora vuoti (solo i nomi, mai i valori). Si può lanciare quando si vuole, dura un minuto.
-   - **solo revisione** rimanda ad Apple una build già caricata, senza ricompilare: serve dopo
-     aver compilato i campi che mancavano.
-4. **Il link**: TestFlight → gruppo **Club** → *Link pubblico* → copia e mandalo ai ragazzi. Si
-   apre dall'iPhone, installa TestFlight se manca e poi MILANAC. Il workflow non lo stampa nei log
-   (sono pubblici). In alternativa si aggiungono le email nel gruppo.
+2. **Una volta sola, per i tester esterni**: App Store Connect → l'app → **TestFlight → Informazioni sul test**
+   (*Test Information*, nella colonna di sinistra): spunta *Accesso obbligatorio* e scrivi email e password
+   dell'**account di prova** (sezione 6), con le note in inglese; controlla che ci sia il **contatto** per Apple (nome,
+   cognome, telefono con +39, email). Descrizione, email per i commenti e indirizzo della privacy li scrive il
+   workflow, se sono vuoti.
+3. **GitHub → Actions → TestFlight → Run workflow** (*nuova build*). Il workflow sceglie un numero di build nuovo,
+   compila, carica, aspetta che Apple elabori la build (10-30 minuti), la mette nel gruppo esterno **Club** (lo crea con
+   il link pubblico attivo), scrive il **Cosa testare** (il testo del campo *novita*, o uno standard dove manca:
+   scrivilo sempre) e la manda alla revisione beta. Apple dice: metà delle app in 24 ore, nove su dieci in 48. Le build
+   dopo la prima, della stessa versione, di solito non la ripetono.
+   - **stato** legge soltanto e dice a che punto è: le ultime build, i gruppi di tester, i campi ancora vuoti (solo i
+     nomi, mai i valori). Si può lanciare quando si vuole, dura un minuto.
+   - **solo revisione** rimanda ad Apple una build già caricata, senza ricompilare: serve dopo aver compilato i campi
+     che mancavano.
+4. **Il link**: quando la build è verde (*In test*), TestFlight → gruppo **Club** → *Link pubblico* → copia e mandalo ai
+   ragazzi. Prima dell'approvazione chi lo apre legge "Al momento non si accettano nuovi tester". Si apre dall'iPhone,
+   installa TestFlight se manca e poi MILANAC. Il workflow non lo stampa nei log (sono pubblici). In alternativa si
+   aggiungono le email nel gruppo.
+5. Se la build è verde ma i ragazzi non la ricevono, premi **Avvisa i tester**. Se è **Rifiutata**, il motivo è in
+   *Generali → App Review*: si risponde lì, e di solito serve una build nuova.
 
 Senza le informazioni del passo 2 il workflow carica comunque la build e avvisa: i **tester
-interni** (gli utenti del team su App Store Connect, fino a 100, senza revisione) la vedono subito.
+interni** (gli utenti del team su App Store Connect, fino a 100, senza revisione) la vedono subito, se il loro gruppo
+ha la distribuzione automatica. Chi è tester interno non può essere anche esterno.
 
 ### iPhone senza App Store (ad hoc, con gli UDID)
 
@@ -333,7 +395,7 @@ squadre vere, stadi. E niente "ufficiale": è la parola che fa pensare a un'app 
 > L'app è gratuita e senza pubblicità, fatta da un gruppo di amici. Non siamo affiliati a squadre professionistiche,
 > case di videogiochi, console o organizzatori di tornei.
 
-**Schermate**: nell'ordine Home, Presenze, La tua carta, Formazione, Carte speciali, Partita, Chat, Bacheca, con una
+**Schermate**: nell'ordine Home, Presenze, La tua carta, Formazione, Carte speciali, Partita, Chat, Albo d'oro, con una
 frase breve sopra ("La tua serata in un tocco", "Chi c'è stasera?", "La formazione in campo"). Si fanno in demo, con
 giocatori e avversari inventati o con il permesso di chi si vede, e senza notizie di altri siti. Vanno rifatte quando
 l'app cambia aspetto.
@@ -343,30 +405,66 @@ l'app cambia aspetto.
 Apple e Google provano l'app da soli: devono poter entrare, altrimenti la rifiutano. Serve una volta sola, e vale
 anche per TestFlight.
 
-1. Iscriviti dall'app con un'email del club diversa dalla tua (per esempio `milanacproclub+revisione@gmail.com`:
-   i messaggi arrivano alla stessa casella), completa i tre passi come **Giocatore** e accetta il regolamento.
-2. **Accettalo** dalla Sala Direttivo → Rosa e squadre.
-3. Scrivi email e password in App Store Connect (*Informazioni per la revisione* e *TestFlight → Informazioni sul
-   test*) e in Play Console (*Contenuti dell'app → Accesso all'app*). **Mai nel repository**: è pubblico.
-4. Lascialo nella rosa finché l'app è negli store: ricontrollano a ogni aggiornamento.
+1. Prima sistema quello che i revisori leggeranno (sezione 7: posta, regolamento, parole non ammesse): ogni nuova
+   versione del regolamento ferma tutti finché non la riaccettano, questo account compreso.
+2. Iscriviti dall'app con un'email del club diversa dalla tua (per esempio `milanacproclub+revisione@gmail.com`:
+   i messaggi arrivano alla stessa casella) e la password di iscrizione del club; apri il link di conferma, completa i
+   tre passi come **Giocatore** e accetta il regolamento.
+3. **Accettalo** dalla Sala Direttivo → Rosa e squadre.
+4. Rientra con quell'account: si deve aprire la Home, e in chat ci dev'essere qualche messaggio **di altri** ("Segnala"
+   e "Blocca" compaiono solo su quelli).
+5. Scrivi email e password in App Store Connect (*TestFlight → Informazioni sul test*, e per l'App Store
+   *Informazioni per la revisione*) e in Play Console (*Contenuti app → Dettagli di accesso*). **Mai nel repository**: è
+   pubblico.
+6. Lascialo nella rosa e non cambiargli la password finché l'app è negli store: ricontrollano a ogni aggiornamento.
+
+Se l'email di conferma non arriva: `docs/SETUP_SUPABASE.md`, punto 7.
 
 Note per la revisione, da incollare:
-> The app organizes an amateur online football club: attendance, matches, lineups, chat. Anyone can download it and
-> sign up; a club manager then approves each request, so new accounts wait on a "pending" page. The demo account
-> below is already approved and shows every feature a player has. User-generated content: long-press a chat message to
-> report it or to block its author; reports reach the club managers, who answer within 24 hours. Account deletion:
-> profile photo → Impostazioni → "Elimina il mio account". The voice room uses the microphone only after the user
-> joins it.
+> The app organizes an amateur online football club: attendance, matches, lineups, chat. New members sign up with the
+> club password they get from a manager, who then approves each request; until then they see a "pending" page. Please use
+> the demo account below: it is already approved and shows every feature a player has.
+>
+> User-generated content: long-press a chat message written by someone else to report it or to block its author; you can
+> also report or block from the ⋮ menu on a person's card. Reports reach the club managers, who answer within 24 hours,
+> and a list of banned words filters the chat.
+>
+> Account deletion: tap the profile photo (top right), then the gear icon, scroll to the bottom and tap "Elimina il mio
+> account". On iPad in landscape the gear icon is at the bottom of the left menu.
+>
+> Attendance for tonight closes at 18:30 Italian time, Monday to Friday; after that you can still answer for the
+> following evenings. The voice room uses the microphone only after the user joins it. Name and year of birth are asked
+> to check the minimum age (14) and so that the managers recognize the person.
+>
+> We are a group of friends, not affiliated with any professional club or game publisher. Services used: Supabase
+> (data), Agora (voice room), Google and Apple sign-in. No regional differences.
+
+Per l'App Store aggiungi i modelli di iPhone e le versioni di iOS su cui l'app è stata provata, e un breve video della
+Sala Direttivo (l'account di prova è di un giocatore e non la vede).
 
 ## 7. Prima di inviare: la lista
-- [ ] La **password di iscrizione** è spenta (Impostazioni → Password di iscrizione): entra comunque solo chi accetta
-      il Direttivo, e così chi scarica l'app dallo store può davvero iscriversi.
-- [ ] Le **email arrivano**: iscriviti con un indirizzo mai usato e prova "Password dimenticata". Senza un servizio
-      di posta collegato, Supabase scrive solo a chi fa parte del progetto (`docs/SETUP_SUPABASE.md`, punto 7).
-- [ ] Il **video d'apertura** non mostra maglie, stemmi, stadi o immagini di gioco di altri.
-- [ ] Nel **regolamento** il party e il canale si chiamano ancora "AC MILAN CLUB" e "AC MILAN PRO CLUB": cambia nome a
-      loro e al testo (Club → Regolamento e storia → *Modifica il regolamento*; tutti lo dovranno riaccettare), oppure
-      lascialo sapendo che un revisore può contestarlo.
+Prima di tutto, anche per i test:
+- [ ] Le **email arrivano**: senza un servizio di posta collegato Supabase scrive solo a chi fa parte del progetto
+      (`docs/SETUP_SUPABASE.md`, punto 7). Iscriviti con un indirizzo mai usato e prova "Password dimenticata".
+- [ ] L'**accesso con Google** è aperto a tutti: su console.cloud.google.com la schermata di consenso dev'essere "In
+      produzione". Se è "In test" entrano solo le persone in elenco.
+- [ ] Su iPhone c'è **Continua con Apple** (`docs/SETUP_SUPABASE.md`, punto 6).
+- [ ] Il **regolamento** (Club → Regolamento e Storia, la matita) non nomina altri: "AC MILAN CLUB", "AC MILAN PRO
+      CLUB", "ufficiale", "selezioni", e nella Storia via AC MILAN e "il più fedele possibile all'originale". Le
+      correzioni al regolamento restano una bozza finché non premi **PUBBLICA**; poi lo riaccettano tutti.
+- [ ] La **lista delle parole non ammesse** (Sala Direttivo → Moderazione) non è vuota: all'inizio lo è, e Apple chiede
+      un filtro.
+- [ ] La **password del Direttivo** non è più la prima, che è scritta nella storia pubblica di questo repository.
+- [ ] L'account per i revisori entra, vede le partite e la chat ha messaggi di altri.
+- [ ] La pagina della privacy online ha la stessa data di `assets/legal/privacy.md`: il sito si ripubblica a mano
+      (`docs/SITO.md`).
+- [ ] Il pacchetto viene da *Rilascio Android* o *TestFlight*: all'apertura si vedono solo striscioni e fumo rosso.
+
+Prima di aprire l'app a tutti:
+- [ ] La **password di iscrizione** è spenta (`docs/SETUP_SUPABASE.md`, punto 8b) e l'approvazione dei nuovi iscritti è
+      accesa: entra comunque solo chi accetta il Direttivo.
 - [ ] La **stanza vocale** è stata provata su un telefono vero, anche con lo schermo spento.
-- [ ] L'account per i revisori entra, vede le partite e la chat ha qualche messaggio.
 - [ ] Le schermate sono quelle della versione che si invia.
+
+Durante la revisione: non rifiutare richieste d'ingresso di sconosciuti (può essere un revisore che si iscrive da solo)
+e guarda Moderazione ogni giorno.
