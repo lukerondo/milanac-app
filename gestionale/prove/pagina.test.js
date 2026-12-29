@@ -78,6 +78,20 @@ test('un nome di filmato pieno di segni si apre lo stesso', async () => {
   await p.fine();
 });
 
+test('gestionale sul PC, filmati sulla chiavetta: si vedono', { skip: !process.env.CHIAVETTA && 'solo su Windows, con due dischi' }, async () => {
+  const dove = path.join(tmp, 'pc');
+  finta.crea(dove);
+  const radice = `${dove}\\`;
+  const filmato2 = path.join(piena, finta.PS5, 'EA SPORTS FC 27_20261229214812.mp4');
+  fs.writeFileSync(path.join(dove, 'MILANAC/Dati/elenco.js'), `window.MILANAC_CARTELLA=function(){/*\r\n@radice ${radice}\r\n@video\r\n1790123|29/12/2026 22:05|${filmato2}\r\n*/};\r\n`);
+  assert.notEqual(path.parse(dove).root, path.parse(filmato2).root);
+  const p = await apri(dove);
+  await p.locator('#elenco .riga', { hasText: 'Video delle 21:48' }).click();
+  await p.waitForFunction(() => document.querySelector('.lettore video').readyState >= 1);
+  assert.equal(await p.locator('.problema').isVisible(), false);
+  await p.fine();
+});
+
 test('la regola citata si apre a destra e la testata resta al suo posto', async () => {
   for (const [largo, alto] of [[1366, 768], [1920, 1080]]) {
     const p = await apri(vuota, { largo, alto });

@@ -66,7 +66,7 @@ if not defined BROWSER (start "" "%PAGINA%" & exit /b 0)
 rem Con lettere accentate o segni strani nel percorso la finestra sua non si apre: si usa una scheda.
 set "FINESTRA=1"
 for /f "delims=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:\._-() " %%X in ("%PAGINA%") do set "FINESTRA="
-if defined FINESTRA (start "" %BROWSER% --app="file:///%PAGINA:\=/%" --start-maximized --no-first-run) else start "" %BROWSER% --start-maximized "%PAGINA%"
+if defined FINESTRA (start "" %BROWSER% --app="file:///%PAGINA:\=/%" --start-maximized --no-first-run) else start "" %BROWSER% --start-maximized --no-first-run "%PAGINA%"
 exit /b 0
 
 :elenca
@@ -122,7 +122,9 @@ rem Se un altro file si scrive, un altro "Apri MILANAC" sta gia lavorando: la pa
 del "%DATI%\altra.tmp" 2>nul
 echo.
 echo   Sto gia' leggendo i video in un'altra finestra: tra poco si apre da sola.
-for /l %%I in (1,1,15) do (
+set "GIRI=15"
+if defined MILANAC_PROVA set "GIRI=2"
+for /l %%I in (1,1,%GIRI%) do (
   ping -n 5 127.0.0.1 >nul
   if not exist "%DATI%\elenco.tmp" exit /b 0
 )

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync, execSync, spawnSync } = require('child_process');
+const { execFileSync, execSync, spawn, spawnSync } = require('child_process');
 const finta = require('./chiavetta_finta.js');
 
 const windows = process.platform === 'win32';
@@ -17,7 +17,7 @@ const scaricati = windows && (/REG_\w+\s+(.+?)\s*$/m.exec(execSync('reg query "H
 
 /** Come fs.cpSync, che su Windows sbaglia le cartelle con le lettere accentate (Node 22). */
 function copia(da, a) {
-  fs.mkdirSync(a, { recursive: true });
+  if (!fs.existsSync(a)) fs.mkdirSync(a, { recursive: true }); // mkdir sulla radice di un disco dà errore
   for (const v of fs.readdirSync(da, { withFileTypes: true })) {
     if (v.isDirectory()) copia(path.join(da, v.name), path.join(a, v.name));
     else fs.copyFileSync(path.join(da, v.name), path.join(a, v.name));
@@ -143,25 +143,29 @@ prova('sul PC, in una cartella qualunque, trova i filmati della chiavetta inseri
   fs.rmSync(pc, { recursive: true });
 });
 
-prova('se un\'altra finestra sta già leggendo lo dice, senza falsi allarmi', () => {
-  const f = fs.openSync(path.join(base, 'MILANAC/Dati/elenco.tmp'), 'w');
-  try {
+prova('se un\'altra finestra sta già leggendo la aspetta, ma non per sempre', () => {
+  const lista = path.join(base, 'MILANAC/Dati/elenco.tmp');
+  // L'altra finestra tiene aperto l'elenco per un po', poi lo toglie come fa l'avvio quando ha finito.
+  for (const [secondi, minimo, massimo] of [[3, 3000, 7500], [30, 7500, 20000]]) {
+    const altra = spawn(process.execPath, ['-e', `const fs = require('fs'); const f = fs.openSync(process.argv[1], 'w'); setTimeout(() => { fs.closeSync(f); fs.unlinkSync(process.argv[1]); }, ${secondi * 1000});`, lista]);
+    while (!fs.existsSync(lista)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     const r = avvia(`${LETTERA}\\`);
+    altra.kill();
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /Sto gia' leggendo i video in un'altra finestra/);
     assert.doesNotMatch(r.stdout, /Non riesco a scrivere/);
-  } finally { fs.closeSync(f); }
-  fs.unlinkSync(path.join(base, 'MILANAC/Dati/elenco.tmp'));
+    assert.ok(r.durata > minimo && r.durata < massimo, `occupata per ${secondi} s, avvio in ${r.durata} ms`);
+    fs.rmSync(lista, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
 });
 
 prova('su un disco exFAT vero, anche quando è pieno fino all\'ultimo', () => {
-  const disco = path.join(os.tmpdir(), 'chiavetta.vhdx');
-  const diskpart = (...righe) => {
-    const f = path.join(os.tmpdir(), 'diskpart.txt');
-    fs.writeFileSync(f, righe.join('\r\n'));
-    return execFileSync('diskpart', ['/s', f]).toString();
-  };
-  diskpart(`create vdisk file="${disco}" maximum=64 type=expandable`, 'attach vdisk', 'create partition primary', 'format fs=exfat quick label=MILANAC', 'assign letter=V');
+  const tmp = fs.realpathSync.native(os.tmpdir()); // senza nomi accorciati, tipo RUNNER~1
+  const disco = path.join(tmp, 'chiavetta.vhdx');
+  const comandi = path.join(tmp, 'diskpart.txt');
+  fs.writeFileSync(comandi, [`create vdisk file="${disco}" maximum=64 type=expandable`, 'attach vdisk', 'create partition primary', 'format fs=exfat quick label=MILANAC', 'assign letter=V'].join('\r\n'));
+  const nuovo = spawnSync('diskpart', ['/s', comandi], { encoding: 'utf8' });
+  assert.equal(nuovo.status, 0, nuovo.stdout);
   try {
     copia(base, 'V:\\');
     let r = avvia('V:\\');
@@ -169,7 +173,9 @@ prova('su un disco exFAT vero, anche quando è pieno fino all\'ultimo', () => {
     console.log(`avvio da exFAT in ${r.durata} ms`);
     const { cartella } = finta.leggiDati('V:\\');
     assert.equal(cartella.radice, 'V:\\');
-    assert.equal(cartella.video.length, 3);
+    const [suoi, altri] = [false, true].map((x) => cartella.video.filter((v) => v.percorso.startsWith(LETTERA) === x).length);
+    assert.deepEqual([suoi, altri], [3, 2], 'i filmati di questo disco, e quelli della PS5 sull\'altro');
+    assert.ok(cartella.resoconti.length >= 7);
     assert.equal(cartella.analisi.length, cartella.resoconti.length);
     assert.ok(cartella.libero > 1e6 && cartella.libero < 64 * 1024 * 1024, `spazio libero: ${cartella.libero}`);
     const prima = fs.readFileSync('V:\\MILANAC\\Dati\\elenco.js', 'utf8');
@@ -182,8 +188,11 @@ prova('su un disco exFAT vero, anche quando è pieno fino all\'ultimo', () => {
     assert.match(r.stdout, /Non riesco a scrivere nella cartella MILANAC/);
     assert.equal(fs.readFileSync('V:\\MILANAC\\Dati\\elenco.js', 'utf8'), prima, 'resta l\'ultimo elenco buono');
   } finally {
-    diskpart(`select vdisk file="${disco}"`, 'detach vdisk');
-    fs.rmSync(disco, { force: true });
+    // Senza coprire con un altro errore quello della prova; e senza lasciare filmati in giro per le prove dopo.
+    try { fs.rmSync('V:\\PS5', { recursive: true, force: true }); } catch (e) { console.log(e.message); }
+    const via = spawnSync('powershell', ['-NoProfile', '-Command', `Dismount-DiskImage -ImagePath '${disco}' | Out-Null`], { encoding: 'utf8' });
+    if (via.stderr) console.log(via.stderr);
+    try { fs.rmSync(disco, { force: true }); } catch (e) { console.log(e.message); }
   }
 });
 

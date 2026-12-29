@@ -1,5 +1,5 @@
 # Apre "Apri MILANAC" come farebbe un doppio clic, aspetta la finestra, la misura e fotografa lo schermo.
-# Tre volte: con il browser chiuso, con il browser gia' aperto, da una cartella con lettere accentate.
+# Con il browser chiuso, con il browser gia' aperto, da una cartella con lettere accentate, e con il solo Edge.
 param([string]$Dove)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Dove | Out-Null
@@ -67,4 +67,14 @@ New-Item -ItemType Directory -Force $accenti | Out-Null
 Copy-Item 'X:\Apri MILANAC.bat' $accenti
 Copy-Item 'X:\MILANAC' $accenti -Recurse
 DoppioClic '3-cartella-con-accenti' $accenti
+Chiudi
+# Un PC senza Chrome: l'avvio lo cerca qui.
+foreach ($k in 'HKLM:', 'HKCU:') {
+  $c = "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+  if (Test-Path $c) { Rename-Item $c 'chrome-via.exe' }
+}
+DoppioClic '4-solo-edge' 'X:\'
+if (-not (Get-Process msedge -ErrorAction SilentlyContinue)) { throw 'non si e'' aperto Edge' }
+Chiudi
+DoppioClic '5-solo-edge-con-accenti' $accenti
 Chiudi

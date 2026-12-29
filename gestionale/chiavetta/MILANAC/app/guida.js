@@ -20,7 +20,8 @@ window.MILANAC_GUIDA = [
   {
     titolo: 'Copia i filmati e apri il gestionale',
     testo: ['Sulla PS5: Galleria multimediale, scegli il filmato, Altro, Copia su unità USB. Non cambiargli nome: dentro ci sono il giorno e l\'ora.',
-      'Metti la chiavetta nel PC e fai doppio clic su Apri MILANAC. Windows non lascia partire da solo un programma da una chiavetta, ma può aprirti la cartella: Impostazioni, Bluetooth e dispositivi, AutoPlay, Unità rimovibile, Apri cartella.'],
+      'Metti la chiavetta nel PC e fai doppio clic su Apri MILANAC. Windows non lascia partire da solo un programma da una chiavetta, ma può aprirti la cartella: Impostazioni, Bluetooth e dispositivi, AutoPlay, Unità rimovibile, Apri cartella.',
+      'Se invece registri direttamente sul PC, per esempio con OBS, scegli come cartella delle registrazioni Video, dentro MILANAC, e il formato MP4: il filmato è già al suo posto e non c\'è niente da copiare.'],
   },
   {
     titolo: 'Prepara l\'analisi',
