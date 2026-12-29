@@ -5,11 +5,15 @@ import contextlib
 import datetime
 import io
 import sys
+import types
 import unittest
+from unittest import mock
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.modules.setdefault("jwt", types.ModuleType("jwt"))  # serve solo a firmare le chiamate vere
+import apple_api  # noqa: E402
 import testflight as tf  # noqa: E402
 
 VUOTE = {"locale": "it", "description": "", "feedbackEmail": None, "privacyPolicyUrl": None}
@@ -38,6 +42,8 @@ class FakeAsc:
                               "demoAccountRequired": True, "demoAccountName": "prova@example.org",
                               "demoAccountPassword": "segreta"}
         self.build_localizations = []
+        # I permessi letti da Apple nella firma della build (None: non li dice).
+        self.entitlements = {"MILANAC.app/Runner": {tf.APPLE_SIGN_IN: "Default"}}
 
     def pages(self, path):
         url = urlparse(path)
@@ -64,6 +70,8 @@ class FakeAsc:
         raise AssertionError(path)
 
     def call(self, method, path, body=None, quiet=False):
+        if path == "/builds/B5?include=buildBundles":
+            return {"data": {}, "included": [{"attributes": {"entitlements": self.entitlements}}]}
         if method == "GET":
             found = {
                 "/apps/A1": {"primaryLocale": "it"},
@@ -200,6 +208,19 @@ class TestFlight(unittest.TestCase):
         asc.review_detail = None
         self.assertEqual(distribute(asc)[0], "in revisione")
 
+    def test_senza_il_permesso_di_apple_non_si_manda(self):
+        asc = FakeAsc()
+        asc.entitlements = {"MILANAC.app/Runner": {"get-task-allow": "false"}}
+        esito, out = distribute(asc)
+        self.assertEqual(esito, "nel gruppo, manca il permesso di Apple")
+        self.assertNotIn(("POST", "/betaAppReviewSubmissions"), asc.calls)
+        self.assertIn("Continua con Apple", out)
+        lines, _ = quiet(tf.report, asc.call, asc.pages, "A1")
+        self.assertIn("senza il permesso di Apple", lines[0])
+        # Apple non dice i permessi: si va avanti.
+        asc.entitlements = None
+        self.assertEqual(distribute(asc)[0], "in revisione")
+
     def test_tutto_compilato_ma_apple_rifiuta_lo_stesso(self):
         asc = FakeAsc()
         asc.review_error = (422, '{"errors":[{"title":"Missing required information"}]}')
@@ -276,6 +297,25 @@ class TestFlight(unittest.TestCase):
             quiet(tf.wait_for_build, asc.pages, "A1", "5", timeout=60, pause=30,
                   sleep=lambda _: None)
         self.assertIn("non è pronta", str(e.exception))
+
+
+class Funzioni(unittest.TestCase):
+    def test_accende_solo_quelle_che_mancano(self):
+        fatte = []
+
+        def call(method, path, body=None):
+            if method == "GET":
+                return {"data": [{"attributes": {"capabilityType": "PUSH_NOTIFICATIONS"}}]}
+            fatte.append((path, body["data"]))
+            return {}
+
+        with mock.patch.object(apple_api, "call", call):
+            nuove, _ = quiet(apple_api.enable_capabilities, {"id": "ID1"})
+        self.assertEqual(nuove, ["APPLE_ID_AUTH"])
+        (path, data), = fatte
+        self.assertEqual(path, "/bundleIdCapabilities")
+        self.assertEqual(data["attributes"]["settings"][0]["options"], [{"key": "PRIMARY_APP_CONSENT"}])
+        self.assertEqual(data["relationships"]["bundleId"]["data"]["id"], "ID1")
 
 
 if __name__ == "__main__":

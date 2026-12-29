@@ -38,10 +38,8 @@ rifiutare dallo store pubblico (linea guida 3.2). Dall'app non si può ancora sp
    di GitHub chiamato **`FIREBASE_SERVICE_ACCOUNT`**. (È una chiave segreta: non metterla nel repository.)
 6. **iPhone**: su developer.apple.com → *Keys* → nuova chiave con **Apple Push Notifications service (APNs)** →
    scarica il `.p8` → Firebase → Impostazioni → **Cloud Messaging** → *Configurazione app Apple* → carica la chiave
-   (Key ID e Team ID). Le app dei workflow *iPhone* e *TestFlight* per ora non ricevono le push:
-   l'archivio non firmato non porta il permesso `aps-environment`, che va rimesso nella firma
-   prima dell'esportazione quando si attivano. Fino ad allora su quegli iPhone il token non
-   arriva e restano i promemoria del telefono.
+   (Key ID e Team ID). Il permesso per le push lo mettono nella firma i workflow *iPhone* e
+   *TestFlight* (`tools/ios/permessi.sh`).
 
 7. **Notifiche personali** (formazione, chat): dopo aver creato il secret `FIREBASE_SERVICE_ACCOUNT`
    vai su GitHub → **Actions → Funzioni → Run workflow**. Il workflow passa la chiave alla funzione

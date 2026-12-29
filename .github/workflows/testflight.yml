@@ -102,22 +102,25 @@ jobs:
           flutter build ipa --release --no-codesign --build-number=${{ steps.asc.outputs.build }} \
             --dart-define-from-file=env/prod.json
           cmp tools/video/negozi/intro.mp4 build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app/Frameworks/App.framework/flutter_assets/assets/video/intro.mp4
+          tools/ios/permessi.sh archivio build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
 
       # Firma per l'App Store (certificato e profilo gestiti da Apple tramite la chiave API) e
-      # caricamento diretto su App Store Connect.
+      # caricamento diretto su App Store Connect. Quello che si carica così non si può riaprire:
+      # prima la stessa esportazione esce in un file, e ci si guardano dentro i permessi.
       - name: Firma e caricamento
         if: ${{ inputs.lavoro == 'nuova build' }}
         env:
           TEAM: ${{ steps.asc.outputs.team }}
         run: |
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          esporta() {
+            cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$1</string>
             <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>$TEAM</string>
             <key>uploadSymbols</key><true/>
@@ -125,14 +128,18 @@ jobs:
           </dict>
           </plist>
           PLIST
-          xcodebuild -exportArchive \
-            -archivePath build/ios/archive/Runner.xcarchive \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath build/ios/testflight \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+            xcodebuild -exportArchive \
+              -archivePath build/ios/archive/Runner.xcarchive \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+              -exportPath "$2" \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          }
+          esporta export build/ios/controllo
+          tools/ios/permessi.sh controlla build/ios/controllo/*.ipa
+          esporta upload build/ios/testflight
           rm -f "$RUNNER_TEMP/AuthKey.p8"
           echo "Build ${{ steps.asc.outputs.build }} caricata su App Store Connect."
 
