@@ -269,6 +269,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Rosa e squadre a 320 punti con il testo doppio: il titolo e la '
+      'voce per il gestionale si leggono interi', (tester) async {
+    await startPhone(tester, text: 2, width: 320);
+    await goToPath(tester, '/direttivo/rosa');
+    expectOneLine(tester, find.text('ROSA E SQUADRE'));
+    await tester.tap(find.byTooltip('Altre azioni'));
+    await tester.pumpAndSettle();
+    final item = find.byType(PopupMenuItem<VoidCallback>);
+    expectWholeWords(tester, item);
+    final box = tester.getRect(item);
+    expect(box.left, greaterThanOrEqualTo(0));
+    expect(box.right, lessThanOrEqualTo(320));
+    expect(box.bottom, lessThanOrEqualTo(640));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Regolamento da scrivere: con il testo doppio il benvenuto scorre '
     'insieme agli articoli',

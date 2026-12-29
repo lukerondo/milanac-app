@@ -1,0 +1,171 @@
+/* Prove delle funzioni senza pagina: node --test gestionale/prove/dati.test.js */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const D = require('../chiavetta/MILANAC/app/dati.js');
+const P = require('../chiavetta/MILANAC/app/pacchetto.js');
+const finta = require('./chiavetta_finta.js');
+const esempio = require('../strumenti/esempio/dati.js');
+
+const iso = (d) => (d ? D.scriviData(d) : null);
+
+test('la data si legge dal nome del filmato', () => {
+  assert.equal(iso(D.dataDaNome('EA SPORTS FC 27_20261229214530.mp4')), '2026-12-29T21:45');
+  assert.equal(iso(D.dataDaNome('EA SPORTS FC™ 27_20261229214530_1.webm')), '2026-12-29T21:45');
+  assert.equal(iso(D.dataDaNome('Resoconto MILANAC 2026-12-28 21.45 Dinamo Pixel.pdf')), '2026-12-28T21:45');
+  assert.equal(iso(D.dataDaNome('allenamento 2026-11-03.mp4')), '2026-11-03T00:00');
+  assert.equal(D.dataDaNome('EA SPORTS FC 27_20261399994530.mp4'), null);
+  assert.equal(D.dataDaNome('finale.mp4'), null);
+});
+
+test('le date di Windows, italiane e americane', () => {
+  assert.equal(iso(D.dataDiWindows('29/12/2026 21:45')), '2026-12-29T21:45');
+  assert.equal(iso(D.dataDiWindows('05/12/2026 09:05')), '2026-12-05T09:05');
+  assert.equal(iso(D.dataDiWindows('12/05/2026 09:05 PM')), '2026-12-05T21:05');
+  assert.equal(iso(D.dataDiWindows('12/05/2026 12:05 AM')), '2026-12-05T00:05');
+  assert.equal(iso(D.dataDiWindows('2026-12-29 21:45')), '2026-12-29T21:45');
+  assert.equal(D.dataDiWindows('ieri'), null);
+});
+
+test('mesi e settimane, dalla più recente, da lunedì a domenica', () => {
+  const v = ['2026-12-27T22:00', '2026-12-28T21:00', '2027-01-02T21:00', '2026-11-30T21:00', '2026-12-01T21:00'].map((x) => ({ data: D.leggiData(x), x }));
+  const g = D.raggruppa(v);
+  assert.deepEqual(g.map((m) => [m.titolo, m.quante, m.settimane.map((s) => s.titolo)]), [
+    ['Gennaio 2027', 1, ['28 dic - 3 gen']],
+    ['Dicembre 2026', 3, ['28 dic - 3 gen', '21-27 dicembre', '30 nov - 6 dic']],
+    ['Novembre 2026', 1, ['30 nov - 6 dic']],
+  ]);
+});
+
+test('tempi scritti a mano e mostrati', () => {
+  assert.equal(D.tempo(754), '12:34');
+  assert.equal(D.tempo(3723), '1:02:03');
+  assert.equal(D.leggiTempo('12:34'), 754);
+  assert.equal(D.leggiTempo('1:02:03'), 3723);
+  for (const no of ['1:75', 'abc', '', '1:2:3:4', '-5']) assert.equal(D.leggiTempo(no), null, no);
+});
+
+test('gli indirizzi reggono spazi, accenti e segni', () => {
+  assert.equal(D.indirizzo('../PS5/CREATE/Video Clips/a & b #1 100%.mp4'), '../PS5/CREATE/Video%20Clips/a%20%26%20b%20%231%20100%25.mp4');
+  assert.equal(D.indirizzo('E:\\PS5\\più.mp4'), 'file:///E:/PS5/pi%C3%B9.mp4');
+});
+
+test('l\'elenco della chiavetta: percorsi, doppioni, cestino, file vuoti', () => {
+  const testo = ['@radice E:\\', '@libero 123', '@video', '10|29/12/2026 21:50|E:\\PS5\\a.mp4', '10|29/12/2026 21:50|E:\\PS5\\A.MP4', '0|29/12/2026 21:50|E:\\vuoto.mp4',
+    '9|29/12/2026 21:50|E:\\$RECYCLE.BIN\\S-1\\$R1.mp4', '9|29/12/2026 21:50|E:\\a\\._b.mp4', '9|29/12/2026 21:50|E:\\MILANAC\\app\\esempio\\partita.mp4',
+    '9||E:\\senza data.mp4', 'riga che non c\'entra', '@tattiche', '5|29/12/2026 21:50|E:\\MILANAC\\Tattiche\\x|y.pdf'].join('\r\n');
+  const c = D.leggiCartella(testo);
+  assert.deepEqual(c.video.map((v) => [v.percorso, v.data]), [['../PS5/a.mp4', '2026-12-29T21:50'], ['../senza data.mp4', null]]);
+  assert.deepEqual(c.tattiche.map((v) => v.percorso), ['../MILANAC/Tattiche/x|y.pdf']);
+  assert.equal(c.libero, 123);
+  // Se il gestionale sta in una sottocartella, i filmati fuori di lì tengono il percorso intero.
+  const s = D.leggiCartella('@radice E:\\Club\n@video\n1||E:\\Club\\a.mp4\n1||E:\\Club2\\b.mp4\n1||E:\\PS5\\c.mp4');
+  assert.deepEqual(s.video.map((v) => v.percorso), ['../a.mp4', 'E:\\Club2\\b.mp4', 'E:\\PS5\\c.mp4']);
+});
+
+test('un nome di file non può rompere lo script dell\'elenco', () => {
+  const w = {};
+  new Function('w', 'w.X=function(){/*\r\n@video\r\n9||E:\\`${alert(1)}` \' " \\u0041.mp4\r\n*/};')(w); // eslint-disable-line no-new-func
+  assert.equal(D.leggiCartella(`@radice E:\\\n${D.testoDi(w.X)}`).video[0].percorso, '../`${alert(1)}` \' " /u0041.mp4');
+  assert.equal(D.testoDi(undefined), '');
+});
+
+test('i dati vanno nel PDF e tornano uguali, anche con gli accenti', () => {
+  const a = { ...esempio.analisi[0], sintesi: 'Perché così? “Più” è meglio: €10, ™ e 😀.' };
+  const pdf = `%PDF-1.4\nroba\n${D.righePerPdf(a).join('\n')}\nstartxref\n1\n%%EOF\n`;
+  const [b] = D.leggiAnalisi([{ pdf: 'x.pdf', dati: D.datiNelPdf(pdf) }]);
+  assert.equal(b.sintesi, a.sintesi);
+  assert.equal(b.voti.length, 11);
+  assert.equal(b.pdf, 'x.pdf');
+  assert.ok(D.righePerPdf(a).every((r) => r.length < 3100), 'righe corte per il comando findstr');
+  assert.equal(D.datiNelPdf(pdf.replace(/%MILANAC-DATI:2.*\n/, '')), null, 'un pezzo mancante si vede');
+  assert.deepEqual(D.leggiAnalisi(['non è base64!', Buffer.from('{}').toString('base64')]), []);
+});
+
+test('un\'analisi sbagliata viene fermata con parole chiare', () => {
+  const buona = esempio.analisi[0];
+  assert.deepEqual(D.controlla(buona), []);
+  const con = (cambio) => D.controlla({ ...structuredClone(buona), ...cambio }).join(' | ');
+  const voto = (cambio) => con({ voti: [{ ...buona.voti[0], ...cambio }] });
+  assert.match(voto({ voto: 11 }), /da 1 a 10/);
+  assert.match(voto({ voto: 7.3 }), /mezzo punto/);
+  assert.equal(voto({ voto: null, compito: null }), '');
+  assert.match(voto({ motivo: 'x'.repeat(421) }), /massimo è 420/);
+  assert.match(voto({ motivo: 'Bravo.' }), /manca il perché/);
+  assert.match(voto({ ruolo: 'LIBERO' }), /ruolo sconosciuto/);
+  assert.match(voto({ gioco: 12 }), /voto dato dal gioco/);
+  assert.match(voto({ momenti: [{ t: 5, testo: 'x', video: 3 }] }), /video che non c'è/);
+  assert.match(con({ voti: [buona.voti[0], buona.voti[0]] }), /due voti/);
+  assert.match(con({ limiti: '' }), /limiti/);
+  assert.match(con({ avversario: '' }), /avversario/);
+});
+
+test('un resoconto rifatto prende il posto del vecchio', () => {
+  const vecchia = { ...esempio.analisi[0], creata: '2026-12-29T10:00', pdf: 'a.pdf' };
+  const nuova = { ...esempio.analisi[0], creata: '2026-12-29T18:00', pdf: 'a (1).pdf', sintesi: 'Nuova' };
+  for (const ordine of [[vecchia, nuova], [nuova, vecchia]]) {
+    const p = D.partite({ video: [], analisi: ordine });
+    assert.equal(p.length, 1);
+    assert.equal(p[0].analisi.sintesi, 'Nuova');
+    assert.deepEqual(D.resocontiValidi([{ percorso: 'a.pdf' }, { percorso: 'a (1).pdf' }, { percorso: 'altro.pdf' }], ordine).map((r) => r.percorso), ['a (1).pdf', 'altro.pdf']);
+  }
+});
+
+test('partite, voti e giocatori si uniscono', () => {
+  const video = [{ percorso: '../PS5/partita.mp4', byte: 5 }, { percorso: '../copia/partita.mp4', byte: 9 }, { percorso: '../PS5/EA SPORTS FC 27_20261229214812.mp4', byte: 7 }];
+  const p = D.partite({ video, analisi: esempio.analisi, modifiche: { video: { 'ea sports fc 27_20261229214812.mp4': { tipo: 'coppa', avversario: 'Pixel', risultato: { noi: 1, loro: 0 }, squadra: 'milanac' } } } });
+  assert.equal(p.length, 7);
+  assert.equal(D.titolo(p[0]), 'Pixel');
+  assert.equal(D.esito(p[0].risultato), 'V');
+  assert.equal(p[1].video[0].percorso, '../copia/partita.mp4', 'di due copie vale la più grande');
+  const g = D.giocatori(esempio.rosa, p);
+  const moretti = g.find((x) => x.nome === 'Moretti');
+  assert.equal(moretti.partite, 5);
+  assert.equal(D.numero(moretti.media, 1), '7,2');
+  assert.deepEqual(moretti.voti.map((v) => v.voto), [8, 6, 7.5, 7.5, 7]);
+  // Chi non è più in rosa resta con i suoi voti; chi cambia id si ritrova per nome.
+  const senza = D.giocatori(esempio.rosa.filter((x) => x.nome !== 'Rossi').map((x) => ({ ...x, id: `nuovo-${x.id}` })), p);
+  assert.equal(senza.find((x) => x.nome === 'Rossi').fuoriRosa, true);
+  assert.equal(senza.find((x) => x.nome === 'Moretti').partite, 5);
+});
+
+test('il regolamento scritto in Blocco note', () => {
+  const a = D.leggiRegolamento('\uFEFF# 1. Patto\r\n\r\n**Rispetto** prima.\r\n\r\nAltro.\r\n# 2. Orari\r\nAlle 21:30.');
+  assert.deepEqual(a, [{ titolo: '1. Patto', testo: '**Rispetto** prima.\n\nAltro.' }, { titolo: '2. Orari', testo: 'Alle 21:30.' }]);
+  assert.deepEqual(D.leggiRegolamento(''), []);
+});
+
+test('lo zip del pacchetto si apre con gli attrezzi di tutti', async () => {
+  const z = new P.Zip(new Date(2026, 11, 29, 21, 45, 30));
+  z.aggiungi('f_00000.00.webp', new Uint8Array([1, 2, 3, 250]));
+  z.aggiungi('più.txt', 'così');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zip-'));
+  const f = path.join(dir, 'a.zip');
+  fs.writeFileSync(f, Buffer.from(await z.chiudi().arrayBuffer()));
+  const py = 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(ascii([(i.filename,i.date_time) for i in z.infolist()]),z.read(z.namelist()[1]).decode().encode("ascii","backslashreplace").decode())';
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  assert.equal(execFileSync(python, ['-I', '-c', py, f]).toString().trim(), "[('f_00000.00.webp', (2026, 12, 29, 21, 45, 30)), ('pi\\xf9.txt', (2026, 12, 29, 21, 45, 30))] cos\\xec");
+  fs.rmSync(dir, { recursive: true });
+  assert.equal(P.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  assert.deepEqual(P.tempi(10, 16, 2), [10, 12, 14]);
+  assert.equal(P.nomeFotogramma(754), 'f_00754.00');
+});
+
+test('nel programma non ci sono dati veri', () => {
+  const m = path.join(finta.RADICE, 'MILANAC');
+  for (const d of ['Dati', 'Resoconti', 'Rosa', 'Tattiche', 'Regolamento', 'Video']) {
+    const dentro = fs.existsSync(path.join(m, d)) ? fs.readdirSync(path.join(m, d)) : [];
+    assert.deepEqual(dentro, [], `${d} deve essere vuota: il repository è pubblico`);
+  }
+});
+
+test('l\'avvio è scritto come lo vuole Windows', () => {
+  const b = fs.readFileSync(path.join(finta.RADICE, 'Apri MILANAC.bat'), 'latin1');
+  assert.ok(/^[\x09\x0a\x0d\x20-\x7e]*$/.test(b), 'solo lettere senza accento');
+  const salti = [...b.matchAll(/goto (\w+)|call :(\w+)/g)].map((x) => x[1] || x[2]);
+  for (const s of salti) assert.ok(new RegExp(`^:${s}\\r?$`, 'm').test(b), `manca :${s}`);
+});

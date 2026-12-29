@@ -45,18 +45,24 @@ jobs:
       # striscioni dei ragazzi (vedi tools/video/negozi/monta.py). Dopo le prove, prima di compilare.
       - name: Intro per i negozi
         run: cp tools/video/negozi/intro.mp4 assets/video/intro.mp4
-      # Lo stesso numero da data e ora degli APK di prova (ci.yml): chi ha un APK può passare
-      # alla versione del Play Store senza disinstallare.
+      # Due numeri. Quello dell'app, da data e ora, è lo stesso di APK e iPhone: si legge nelle
+      # Impostazioni e serve alla versione minima (docs/SETUP_SUPABASE.md, punto 8c). Quello per
+      # Google Play riparte da 263630857, pubblicato il 29 dicembre 2026 (esecuzione 8), e sale di uno
+      # a ogni esecuzione: Play segnala come errore un codice molto più alto del precedente, e con la
+      # data il salto ci sarebbe a ogni Capodanno.
       - name: App Bundle
         run: |
           BUILD=$(tools/numero_build.sh)
-          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          CODICE=$((263630857 + ${{ github.run_number }} - 8))
+          echo "CODICE=$CODICE" >> "$GITHUB_ENV"
           flutter build appbundle --release \
             --dart-define-from-file=env/prod.json \
-            --build-number="$BUILD"
-          unzip -p build/app/outputs/bundle/release/app-release.aab \
-            base/assets/flutter_assets/assets/video/intro.mp4 | cmp - tools/video/negozi/intro.mp4
+            --build-number="$BUILD" --android-project-arg milanac.codicePlay="$CODICE"
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          unzip -p "$AAB" base/assets/flutter_assets/assets/video/intro.mp4 | cmp - tools/video/negozi/intro.mp4
+          python3 tools/android/codice_aab.py "$AAB" "$CODICE"
+          echo "Google Play: codice $CODICE. Nelle Impostazioni dell'app: $BUILD." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: milanac-android-${{ env.BUILD }}
+          name: milanac-android-${{ env.CODICE }}
           path: build/app/outputs/bundle/release/app-release.aab

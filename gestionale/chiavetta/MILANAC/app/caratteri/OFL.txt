@@ -1,0 +1,8 @@
+Font inclusi nell'app, tutti con licenza SIL Open Font License, Version 1.1
+(testo completo: https://openfontlicense.org), scaricati da Google Fonts.
+
+Oswald
+Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+
+Barlow
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)

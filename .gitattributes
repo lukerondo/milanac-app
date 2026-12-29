@@ -1,0 +1,3 @@
+# Gli script di Windows vogliono il ritorno a capo di Windows, anche nei checkout su Linux.
+*.bat text eol=crlf
+gestionale/chiavetta/LEGGIMI.txt text eol=crlf

@@ -867,8 +867,9 @@ milanac-app/
 | `backup.yml`, `ripristino.yml`, `azzeramento.yml` | domenica, o a mano | copia cifrata, ritorno a una copia, ripartenza da zero |
 
 - **Numero di build** (`tools/numero_build.sh`): anno, giorno dell'anno, ore e minuti in UTC, uguale
-  per tutte le piattaforme. Cresce sempre: Android installa solo un numero più alto, quindi l'App
-  Bundle per Google Play va compilato dopo l'ultimo APK dato ai membri.
+  per tutte le piattaforme: è quello che l'app mostra e confronta con la versione minima. Il codice
+  dell'App Bundle per Google Play invece riparte da 263630857 e sale di uno alla volta
+  (`release-android.yml`): un APK più recente di quello non passa al Play Store senza disinstallare.
 - **Flutter corretto** (`tools/flutter/prepara.sh`): prima di compilare o provare, i workflow
   applicano una correzione che nelle versioni pubblicate manca ancora (con un lettore di schermo
   acceso l'app restava sulla pagina vecchia). Quando Flutter la contiene non fa niente: allora si

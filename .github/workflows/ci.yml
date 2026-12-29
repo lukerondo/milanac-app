@@ -2,10 +2,10 @@ name: CI
 
 on:
   push:
-    # Il sito (sito/) e la documentazione non toccano l'app: niente ricompilazione.
-    paths-ignore: [sito/**, docs/**]
+    # Il sito, la documentazione e il gestionale delle partite non toccano l'app: niente ricompilazione.
+    paths-ignore: [sito/**, docs/**, gestionale/**, .claude/**]
   pull_request:
-    paths-ignore: [sito/**, docs/**]
+    paths-ignore: [sito/**, docs/**, gestionale/**, .claude/**]
   workflow_dispatch:
     inputs:
       build_apk:

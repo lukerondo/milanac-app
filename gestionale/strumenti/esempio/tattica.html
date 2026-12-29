@@ -1,0 +1,22 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><title>Tattica 4-2-3-1 di esempio</title><style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../chiavetta/MILANAC/app/caratteri/Barlow-400.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../chiavetta/MILANAC/app/caratteri/Barlow-700.ttf)}
+@font-face{font-family:Oswald;font-weight:600;src:url(../../chiavetta/MILANAC/app/caratteri/Oswald-600.ttf)}
+@page{size:A4;margin:13mm 14mm}*{box-sizing:border-box;margin:0;padding:0}
+body{font:10.4pt/1.4 Barlow;color:#1b1b1d;print-color-adjust:exact}
+header{display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:12px;background:#0b0b0c;color:#f5f1e6}header img{width:52px}
+h1{font:600 21pt/1.2 Oswald}header p{color:#e8c96a;font-weight:700}
+h2{font:600 14pt/1.2 Oswald;margin:16px 0 6px}
+.due{display:grid;grid-template-columns:250px 1fr;gap:20px;margin-top:14px;align-items:start}
+svg{width:100%;border-radius:10px;display:block}
+td{padding:4.5px 0;border-top:1px solid #dcd8cf;vertical-align:top}tr:first-child td{border:0}td:first-child{font:600 11.5pt/1.3 Oswald;width:52px;color:#7a5c12}td:nth-child(2){font-weight:700;width:74px}
+ol{padding-left:18px}li{margin:4px 0}</style>
+<header><img src="../../chiavetta/MILANAC/app/immagini/stemma.png" alt=""><div><h1>Tattica 4-2-3-1</h1><p>Esempio: giocatori inventati. È anche un modello di che cosa serve scrivere.</p></div></header>
+<div class="due"><svg viewBox="0 0 250 350"><rect width="250" height="350" fill="#12301f"/><g fill="none" stroke="#e8c96a" stroke-opacity=".5" stroke-width="1.6"><rect x="12" y="12" width="226" height="326"/><path d="M12 175h226"/><circle cx="125" cy="175" r="30"/><rect x="62" y="12" width="126" height="46"/><rect x="62" y="292" width="126" height="46"/></g>
+<g id="u" font-family="Oswald" font-size="10" font-weight="600" text-anchor="middle"></g></svg>
+<table><tr><td>POR</td><td>Neri</td><td>Gioca corto sui centrali, lancio solo se pressati</td></tr><tr><td>TD, TS</td><td>Costa, Greco</td><td>Uno sale, l'altro resta sulla linea dei centrali</td></tr><tr><td>DC</td><td>Bianchi, Fontana</td><td>Si allargano in costruzione, stretti in difesa</td></tr><tr><td>CDC</td><td>Moretti</td><td>Scende tra i centrali, resta davanti alla difesa</td></tr><tr><td>CDC</td><td>Villa</td><td>Copre la zona lasciata da Moretti, accompagna il pressing</td></tr><tr><td>COC</td><td>Conti</td><td>Riceve tra le linee, rientra sul loro mediano</td></tr><tr><td>AD, AS</td><td>Ferri, Riva</td><td>Larghi fino all'ultimo passaggio, rientrano a metà campo</td></tr><tr><td>ATT</td><td>Rossi</td><td>Guida il pressing, attacca lo spazio dietro i centrali</td></tr></table></div>
+<h2>Con la palla</h2><ol><li>Costruzione dal basso: Moretti tra i centrali, terzini alti a turno.</li><li>Ampiezza con gli esterni, Conti libero tra le linee.</li></ol>
+<h2>Senza la palla</h2><ol><li>Pressing nei cinque secondi dopo la palla persa: prima la punta e i tre dietro, poi i mediani.</li><li>Se il pressing salta, tutti sotto la linea della palla.</li></ol>
+<h2>Palle inattive</h2><ol><li>Angolo a favore: Fontana sul primo palo, Rossi sul secondo, Costa e Villa fuori area.</li><li>Angolo contro: Bianchi e Fontana a uomo sui due più alti, gli altri a zona.</li></ol>
+<script>const p=[['POR',125,318],['TD',212,262],['DC',160,276],['DC',90,276],['TS',38,262],['CDC',95,222],['CDC',155,222],['COC',125,158],['AD',206,140],['AS',44,140],['ATT',125,88]];
+document.getElementById('u').innerHTML=p.map(([t,x,y])=>`<circle cx="${x}" cy="${y}" r="14" fill="#a3131c" stroke="#f5f1e6" stroke-width="1.6"/><text x="${x}" y="${y+3.6}" fill="#f5f1e6">${t}</text>`).join('')</script></html>
