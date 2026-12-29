@@ -35,7 +35,10 @@ android {
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = flutter.versionCode
+        // Con -Pmilanac.codicePlay=9 il codice per Google Play, che vuole numeri che crescono piano
+        // (release-android.yml). L'app continua a dire e a usare il numero con data e ora.
+        versionCode = (project.findProperty("milanac.codicePlay") as String?)?.toInt()
+            ?: flutter.versionCode
         versionName = flutter.versionName
     }
 
