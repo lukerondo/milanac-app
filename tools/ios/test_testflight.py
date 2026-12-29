@@ -27,6 +27,7 @@ class FakeAsc:
                                                    "publicLinkEnabled": True,
                                                    "publicLink": "https://testflight.example/join/x"}}]
         self.testers = {"G1": 3}
+        self.tester_attributes = {}
         self.calls, self.bodies = [], []
         self.review_error = None
         self.write_errors = {}
@@ -63,8 +64,10 @@ class FakeAsc:
             return self.app_localizations
         if url.path.startswith("/builds/") and url.path.endswith("/betaBuildLocalizations"):
             return self.build_localizations
-        if url.path.endswith("/relationships/betaTesters"):
-            return [{"id": f"T{n}"} for n in range(self.testers[url.path.split("/")[2]])]
+        if url.path.startswith("/betaGroups/") and url.path.endswith("/betaTesters"):
+            assert q["fields[betaTesters]"] == "state,appDevices", "nomi ed email non servono"
+            return [{"id": f"T{n}", "attributes": self.tester_attributes.get(n, {"state": "INVITED"})}
+                    for n in range(self.testers[url.path.split("/")[2]])]
         if url.path.endswith("/relationships/builds"):
             return [{"id": b["id"]} for b in self.builds]
         raise AssertionError(path)
@@ -276,6 +279,27 @@ class TestFlight(unittest.TestCase):
         self.assertIn("nome utente dell'account di prova", testo)
         for privato in ("Mario", "http", "@", "segreta"):
             self.assertNotIn(privato, testo)
+
+    def test_stato_dice_quante_installazioni_per_build(self):
+        asc = FakeAsc()
+        asc.testers = {"G1": 7}
+        asc.tester_attributes = {
+            0: {"state": "INSTALLED", "appDevices": [{"model": "iPhone17,1", "appBuildVersion": "263631149"}]},
+            # Due dispositivi: conta il più aggiornato, confrontando i numeri e non le lettere.
+            1: {"state": "INSTALLED", "appDevices": [{"appBuildVersion": "5"}, {"appBuildVersion": "263631149"}]},
+            2: {"state": "INSTALLED", "appDevices": [{"appBuildVersion": "5"}]},
+            3: {"state": "ACCEPTED", "appDevices": []},
+            4: {"state": "INSTALLED", "appDevices": None},
+            5: {"state": "NOVITA_DI_APPLE"},
+        }
+        righe, _ = quiet(tf.report, asc.call, asc.pages, "A1")
+        self.assertIn("  Sugli iPhone di questo gruppo: build 263631149: 2; build 5: 1; "
+                      "invito accettato, app da installare: 1; installata, versione non detta da Apple: 1; "
+                      "stato sconosciuto: 1; invito da accettare: 1.", righe)
+        self.assertNotIn("iPhone17", "\n".join(righe))
+        asc.testers = {"G1": 0}
+        righe, _ = quiet(tf.report, asc.call, asc.pages, "A1")
+        self.assertNotIn("Sugli iPhone", "\n".join(righe))
 
     def test_stato_senza_build_e_con_uno_stato_nuovo_di_apple(self):
         asc = FakeAsc()

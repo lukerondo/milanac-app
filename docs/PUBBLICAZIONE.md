@@ -310,6 +310,8 @@ dura 90 giorni. Il workflow **TestFlight** usa la stessa chiave API del workflow
      nomi, mai i valori). Si può lanciare quando si vuole, dura un minuto.
    - **solo revisione** rimanda ad Apple una build già caricata, senza ricompilare: serve dopo aver compilato i campi
      che mancavano.
+   TestFlight avvisa i tester interni a **ogni** build caricata: caricane una sola, quando è definitiva. Le prove
+   prima si fanno con l'IPA o con il workflow *iPhone*.
 4. **Il link**: quando la build è verde (*In test*), TestFlight → gruppo **Club** → *Link pubblico* → copia e mandalo ai
    ragazzi. Prima dell'approvazione chi lo apre legge "Al momento non si accettano nuovi tester". Si apre dall'iPhone,
    installa TestFlight se manca e poi MILANAC. Il workflow non lo stampa nei log (sono pubblici). In alternativa si

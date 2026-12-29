@@ -17,7 +17,7 @@ Tre comandi, chiamati dal workflow TestFlight:
                              dice che cosa manca e si ferma senza errore: la build è comunque
                              pronta per i tester interni.
   testflight.py stato        legge soltanto: a che punto sono le ultime build, i gruppi di tester
-                             e le informazioni sul test.
+                             (quanti hanno installato quale build) e le informazioni sul test.
 
 Stampa solo nomi di campi, numeri e stati: i log di GitHub Actions sono pubblici. Il link pubblico
 di TestFlight non si stampa (chi lo trova potrebbe iscriversi): si copia da App Store Connect.
@@ -27,6 +27,7 @@ BUILD_NUMBER (senza, l'ultima build caricata) e NOVITA.
 """
 from __future__ import annotations
 
+import collections
 import datetime
 import json
 import os
@@ -312,6 +313,33 @@ def distribute(call: Call, pages: Pages, app_id: str, number: str, *, whats_new:
     return "in revisione"
 
 
+# Lo stato di un tester che l'app non ce l'ha ancora (BetaTesterState), detto in chiaro.
+TESTER_STATES = {
+    "NOT_INVITED": "mai invitati",
+    "INVITED": "invito da accettare",
+    "ACCEPTED": "invito accettato, app da installare",
+    "INSTALLED": "installata, versione non detta da Apple",
+    "REVOKED": "tolti",
+}
+
+
+def installed(testers: list[dict]) -> str:
+    """Quale build hanno i tester sull'iPhone: solo quanti, mai chi. Di chi ha più dispositivi
+    conta il più aggiornato."""
+    builds, others = collections.Counter(), collections.Counter()
+    for t in testers:
+        a = t.get("attributes") or {}
+        found = [str(d["appBuildVersion"]) for d in a.get("appDevices") or []
+                 if d.get("appBuildVersion")]
+        if found:
+            builds[max(found, key=lambda v: (int(v) if v.isdigit() else 0, v))] += 1
+        else:
+            others[TESTER_STATES.get(a.get("state"), "stato sconosciuto")] += 1
+    newest = sorted(builds, key=lambda v: (int(v) if v.isdigit() else 0, v), reverse=True)
+    return "; ".join([f"build {v}: {builds[v]}" for v in newest]
+                     + [f"{k}: {n}" for k, n in others.most_common()])
+
+
 def report(call: Call, pages: Pages, app_id: str, how_many: int = 6) -> list[str]:
     """A che punto è TestFlight, una riga per cosa. Niente nomi, indirizzi o link: del gruppo si
     dice solo se il link pubblico è acceso e quanti tester ci sono."""
@@ -333,13 +361,17 @@ def report(call: Call, pages: Pages, app_id: str, how_many: int = 6) -> list[str
         a = g["attributes"]
         kind = "interno" if a.get("isInternalGroup") else "esterno"
         name = f"\"{GROUP}\"" if a.get("name") == GROUP else "con un altro nome"
-        testers = len(pages(f"/betaGroups/{g['id']}/relationships/betaTesters?limit=200"))
+        # Nomi ed email non si chiedono nemmeno.
+        fields = urllib.parse.urlencode({"fields[betaTesters]": "state,appDevices", "limit": 200})
+        testers = pages(f"/betaGroups/{g['id']}/betaTesters?{fields}")
         inside = [numbers.get(b["id"], "?")
                   for b in pages(f"/betaGroups/{g['id']}/relationships/builds?limit=200")]
         link = "" if a.get("isInternalGroup") else (
             ", link pubblico acceso" if a.get("publicLinkEnabled") else ", link pubblico spento")
-        lines.append(f"Gruppo {kind} {name}: {testers} tester{link}, build "
+        lines.append(f"Gruppo {kind} {name}: {len(testers)} tester{link}, build "
                      f"{', '.join(inside) or 'nessuna'}.")
+        if testers:
+            lines.append(f"  Sugli iPhone di questo gruppo: {installed(testers)}.")
     if builds:
         missing = missing_test_info(call, pages, app_id, builds[0])
         lines.append("Da compilare su App Store Connect: " + "; ".join(missing) + "."
