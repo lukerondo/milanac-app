@@ -11,9 +11,9 @@ Tre comandi, chiamati dal workflow TestFlight:
                              pubblico attivo), scrive il "Cosa testare" della build (NOVITA, o un
                              testo standard dove manca) e le informazioni pubbliche rimaste vuote
                              (descrizione, email del club, indirizzo della privacy), poi la manda
-                             alla revisione beta di Apple. Se Apple rifiuta dice quali campi
-                             mancano e si ferma senza errore: la build è comunque pronta per i
-                             tester interni.
+                             alla revisione beta di Apple. Se manca l'account di prova, o se
+                             Apple rifiuta, dice quali campi mancano e si ferma senza errore: la
+                             build è comunque pronta per i tester interni.
   testflight.py stato        legge soltanto: a che punto sono le ultime build, i gruppi di tester
                              e le informazioni sul test.
 
@@ -232,6 +232,13 @@ def missing_test_info(call: Call, pages: Pages, app_id: str, build: dict) -> lis
     return missing
 
 
+def reviewer_locked_out(call: Call, app_id: str) -> bool:
+    """Apple accetta la richiesta anche senza account di prova, ma poi chi controlla vede solo la
+    schermata di accesso e rifiuta: si perde un giorno. Se i dati non si leggono si va avanti."""
+    a = _get(call, f"/apps/{app_id}/betaAppReviewDetail")
+    return bool(a) and _empty(a.get("demoAccountName"))
+
+
 def latest_builds(pages: Pages, app_id: str) -> list[dict]:
     q = urllib.parse.urlencode({"filter[app]": app_id, "sort": "-uploadedDate", "limit": 200})
     return pages(f"/builds?{q}")
@@ -254,6 +261,12 @@ def distribute(call: Call, pages: Pages, app_id: str, number: str, *, whats_new:
         print(f"Build {number}: {EXTERNAL_STATES[state]}. Non serve chiedere di nuovo.")
         return EXTERNAL_STATES[state]
     missing = missing_test_info(call, pages, app_id, build)
+    if reviewer_locked_out(call, app_id):
+        print("::warning::Build non mandata alla revisione beta: Apple deve poter entrare nell'app "
+              "e manca l'account di prova. Su App Store Connect mancano: " + "; ".join(missing)
+              + ". Compilali e rilancia il workflow con \"solo revisione\": non serve ricompilare. "
+              "I tester interni la vedono già.")
+        return "nel gruppo, manca l'account di prova per Apple"
     try:
         call("POST", "/betaAppReviewSubmissions", {"data": {
             "type": "betaAppReviewSubmissions",

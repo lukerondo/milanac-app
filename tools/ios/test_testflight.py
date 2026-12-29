@@ -184,6 +184,22 @@ class TestFlight(unittest.TestCase):
         for valore in ("club@example.org", "Mario", "prova@example.org", "m@example.org"):
             self.assertNotIn(valore, out)
 
+    def test_senza_account_di_prova_non_si_manda(self):
+        asc = FakeAsc()
+        asc.review_detail.update(demoAccountName=None, demoAccountPassword=None,
+                                 demoAccountRequired=False)
+        esito, out = distribute(asc)
+        self.assertEqual(esito, "nel gruppo, manca l'account di prova per Apple")
+        self.assertNotIn(("POST", "/betaAppReviewSubmissions"), asc.calls)
+        # Il resto è fatto: quando c'è l'account basta "solo revisione".
+        self.assertIn(("POST", "/betaBuildLocalizations"), asc.calls)
+        self.assertIn("nome utente dell'account di prova", out)
+        self.assertIn("solo revisione", out)
+        # Dati non letti: decide Apple.
+        asc = FakeAsc()
+        asc.review_detail = None
+        self.assertEqual(distribute(asc)[0], "in revisione")
+
     def test_tutto_compilato_ma_apple_rifiuta_lo_stesso(self):
         asc = FakeAsc()
         asc.review_error = (422, '{"errors":[{"title":"Missing required information"}]}')
