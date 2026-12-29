@@ -24,7 +24,7 @@ window.MILANAC_GUIDA = [
   {
     titolo: 'Prepara l\'analisi',
     testo: ['Apri la partita a sinistra, scrivi avversario e risultato, poi scegli Prepara il pacchetto. Il gestionale ricava dal filmato le immagini che servono: lavora il PC, niente va su internet.',
-      'Manda a Claude il pacchetto e la tattica del capitano in PDF. Più la tattica dice chi deve fare che cosa, più il voto è giusto: in Tattiche, nell\'esempio, ce n\'è una da imitare.'],
+      'Manda a Claude il pacchetto e la tattica del capitano in PDF, nella conversazione dove lavori all\'app MILANAC: in una chat qualunque non conosce il metodo dei voti. Più la tattica dice chi deve fare che cosa, più il voto è giusto: in Tattiche, nell\'esempio, ce n\'è una da imitare.'],
   },
   {
     titolo: 'Leggi i voti',

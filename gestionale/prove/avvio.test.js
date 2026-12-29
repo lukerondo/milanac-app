@@ -46,6 +46,7 @@ prova('elenca filmati, resoconti, tattiche, rosa e regolamento', () => {
   console.log(`avvio in ${r.durata} ms`);
   const d = finta.leggiDati(base);
   const c = d.cartella;
+  console.log(`una riga: ${/^\d+\|.*$/m.exec(fs.readFileSync(path.join(base, 'MILANAC/Dati/elenco.js'), 'utf8'))[0]}`);
   assert.equal(c.radice, 'X:\\');
   assert.ok(c.libero > 1e6, `spazio libero: ${c.libero}`);
   assert.deepEqual(c.video.map((v) => v.percorso).sort(), [
@@ -53,7 +54,7 @@ prova('elenca filmati, resoconti, tattiche, rosa e regolamento', () => {
     '../PS5/CREATE/Video Clips/EA SPORTS FC 27/EA SPORTS FC 27_20261130221030.mp4',
     '../PS5/CREATE/Video Clips/EA SPORTS FC 27/EA SPORTS FC 27_20261229214812.mp4',
   ]);
-  assert.ok(c.video.every((v) => v.byte === 2428682 || v.byte > 1e6), 'il peso');
+  assert.ok(c.video.every((v) => v.byte > 1e6), 'il peso');
   assert.ok(c.video.every((v) => v.data && Math.abs(new Date(v.data) - Date.now()) < 2 * 864e5), `le date di questo Windows si capiscono: ${c.video[0].data}`);
   assert.equal(c.resoconti.length, 7);
   assert.equal(c.analisi.length, 7, 'i dati di tutti i resoconti');
@@ -66,7 +67,7 @@ prova('elenca filmati, resoconti, tattiche, rosa e regolamento', () => {
 
 prova('prende dai Download solo i file nostri, una volta sola', () => {
   const res = 'Resoconto MILANAC 2026-12-29 21.48 Prova & Co.pdf';
-  fs.writeFileSync(path.join(scaricati, res), finta.conVideo().replace(/x/, 'x'));
+  fs.writeFileSync(path.join(scaricati, res), finta.conVideo());
   fs.writeFileSync(path.join(scaricati, 'Rosa MILANAC 2026-12-30.json'), JSON.stringify({ ...finta.laRosa(), giocatori: finta.laRosa().giocatori.slice(0, 3) }));
   fs.writeFileSync(path.join(scaricati, 'bolletta.pdf'), '%PDF-1.4 privata');
   assert.equal(avvia(`${LETTERA}\\`).status, 0);
@@ -116,6 +117,20 @@ prova('in una sottocartella con nomi difficili trova lo stesso i filmati della P
   ]);
   assert.equal(c.analisi.length, 8);
   fs.rmSync(sotto, { recursive: true });
+});
+
+prova('una chiavetta che non si può scrivere si apre con l\'ultimo elenco', () => {
+  const dati = path.join(base, 'MILANAC', 'Dati');
+  const prima = fs.readFileSync(path.join(dati, 'elenco.js'), 'utf8');
+  execFileSync('icacls', [dati, '/deny', '*S-1-1-0:(OI)(CI)(W,D,DC)'], { stdio: 'ignore' });
+  try {
+    const r = avvia(`${LETTERA}\\`);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /Non riesco a scrivere sulla chiavetta/);
+    assert.equal(fs.readFileSync(path.join(dati, 'elenco.js'), 'utf8'), prima);
+  } finally {
+    execFileSync('icacls', [dati, '/remove:d', '*S-1-1-0'], { stdio: 'ignore' });
+  }
 });
 
 prova('aperto da dentro allo zip spiega che cosa fare', () => {

@@ -341,7 +341,7 @@
       return [testata('La rosa', 'Qui ci saranno i giocatori con le loro carte.'), el('div', { class: 'invito' },
         el('h2', {}, 'Porta qui la rosa dall\'app'),
         el('ol', {}, el('li', {}, 'Apri l\'app MILANAC sul PC, dal sito, ed entra con un account del Direttivo.'),
-          el('li', {}, 'In Rosa e squadre scegli ', el('b', {}, 'Scarica la rosa per il gestionale'), '.'),
+          el('li', {}, 'Nella Sala Direttivo apri Rosa e squadre, poi i tre puntini in alto a destra: ', el('b', {}, 'Scarica la rosa per il gestionale'), '.'),
           el('li', {}, 'Riapri il gestionale: prende il file da solo dalla cartella Download.')),
         el('p', {}, 'Dentro ci sono nomi, ruoli, carte e foto, senza dati personali. Il file resta sulla chiavetta.'),
         el('div', { class: 'tasti' },
@@ -664,7 +664,7 @@
       const quandoNome = Dati.scriviData(p.data).replace('T', ' ').replace(':', '.');
       const nome = (i) => `MILANAC analisi ${quandoNome}${zip.length > 1 ? ` (${i + 1} di ${zip.length})` : ''}.zip`;
       const richiesta = `Ti allego il pacchetto di ${p.avversario ? `${Dati.SQUADRE[p.squadra] || 'MILANAC'} - ${p.avversario}` : 'una nostra partita'} del ${Dati.giornoLungo(p.data)}`
-        + ` (${plurale(zip.length, 'file zip', 'file zip')}) e la tattica del capitano in PDF. Analizza la partita e preparami il resoconto con i voti.`;
+        + ` (${plurale(zip.length, 'file zip', 'file zip')}) e la tattica del capitano in PDF. Analizza la partita con il metodo analisi-partita del progetto e preparami il resoconto con i voti.`;
       const copiato = el('button', { type: 'button', class: 'tasto', onclick: async () => { copiato.textContent = (await copia(richiesta)) ? 'Copiato' : 'Copia non riuscita: seleziona il testo'; } }, 'Copia il messaggio');
       esito.replaceChildren(
         el('h3', {}, zip.length > 1 ? `Pronto, in ${zip.length} file` : 'Pronto'),
@@ -673,7 +673,7 @@
             const url = URL.createObjectURL(b);
             return el('a', { class: 'tasto', href: url, download: nome(i) }, zip.length > 1 ? `Parte ${i + 1}, ${Dati.peso(b.size)}` : `Il pacchetto, ${Dati.peso(b.size)}`);
           }))),
-          el('li', {}, 'Nella chat con Claude allega ', zip.length > 1 ? 'tutte le parti' : 'il pacchetto', ' e la tattica del capitano in PDF, poi manda questo messaggio:',
+          el('li', {}, 'Nella conversazione con Claude dove lavori all\'app MILANAC allega ', zip.length > 1 ? 'tutte le parti' : 'il pacchetto', ' e la tattica del capitano in PDF, poi manda questo messaggio:',
             el('blockquote', {}, richiesta), copiato),
           el('li', {}, 'Quando arriva il resoconto in PDF scaricalo e riapri il gestionale: lo trova da solo nei Download.')),
         el('p', { class: 'sotto' }, `Ricavato da ${scelto.name}. Il filmato originale non è cambiato.`));
