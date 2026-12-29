@@ -3,7 +3,8 @@ window.MILANAC_GUIDA = [
   {
     titolo: 'Prepara la chiavetta, una volta sola',
     testo: ['Formattala in exFAT: con FAT32 i filmati oltre i 4 GB non si copiano, con NTFS la PS5 non la legge. Formattare cancella quello che c\'è dentro.',
-      'Estrai lo zip del gestionale nella chiavetta, fuori da ogni cartella. Con 128 GB ci stanno circa 40 partite.'],
+      'Estrai lo zip del gestionale nella chiavetta, fuori da ogni cartella. Con 128 GB ci stanno circa 40 partite.',
+      'Porta dentro i giocatori: sul PC entra nell\'app MILANAC con un account del Direttivo, apri Sala Direttivo, Rosa e squadre, tocca i tre puntini in alto a destra e scegli Scarica la rosa per il gestionale. Alla prossima apertura il gestionale prende il file da solo dai Download. Rifallo quando cambia la rosa.'],
   },
   {
     titolo: 'Imposta PS5 e gioco, una volta sola',
