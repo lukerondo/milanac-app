@@ -23,9 +23,9 @@ python3 gestionale/strumenti/fogli.py apri LAVORO pacchetto1.zip pacchetto2.zip
 python3 gestionale/strumenti/fogli.py foglio LAVORO
 ```
 
-`LAVORO` è una cartella fuori dal repository. Se manca una parte dello zip, o la tattica del capitano, chiederla prima di dare voti: senza sapere il compito un voto non vuol dire niente. Il PDF della tattica va letto anche come immagini, perché gli schemi sono disegni.
+`LAVORO` è una cartella fuori dal repository, **nuova per ogni filmato**: due partite nella stessa cartella si mescolano. Se manca una parte dello zip, o la tattica del capitano, chiederla prima di dare voti: senza sapere il compito un voto non vuol dire niente. Il PDF della tattica va letto anche come immagini, perché gli schemi sono disegni.
 
-`partita.json` contiene avversario, data, tipo di partita e la rosa con `id`, nome, nome online (`gamertag`), ruolo e numero.
+`partita.json` contiene l'`id` dell'analisi, avversario, data, tipo di partita e la rosa con `id`, nome, nome online (`gamertag`), ruolo e numero. Va lasciato accanto ad `analisi.json`: `resoconto.js` li confronta e si ferma se un `id` è di un altro giocatore, se il filmato non è quello o se un minuto è oltre la fine.
 
 ## 2. Il compito di ognuno, prima di guardare la partita
 
@@ -59,7 +59,7 @@ Si parte da 6: **ha fatto quello che la tattica gli chiedeva**. Poi si sale o si
 | 1 - 3 | Solo per chi abbandona il ruolo o gioca contro la squadra |
 | senza voto | In campo o visibile per meno di un quarto della partita |
 
-- Vale il mezzo voto. Oltre 7,5 e sotto 5 servono almeno tre episodi.
+- Vale il mezzo voto. Ogni voto ha almeno un momento del filmato; oltre 7,5 e sotto 5 ne servono tre. Da 7 in su il compito è `si`.
 - L'errore facile pesa più di quello difficile: sbagliare un passaggio senza pressione è peggio che perdere un contrasto due contro uno.
 - Un gol non salva chi ha ignorato il compito, e un gol subito non condanna chi era al suo posto.
 - `compito`: `si`, `parte`, `no`. `certezza`: `alta` con molti episodi chiari, `media`, `bassa` se si è visto poco.
@@ -82,14 +82,16 @@ Scrivere `LAVORO/analisi.json`. Il formato completo è nell'esempio, `gestionale
 {"tipo": "milanac-analisi", "versione": 1, "id": "2026-12-29-2148", "creata": "2026-12-30T10:20",
  "data": "2026-12-29T21:48", "partita": "campionato", "squadra": "milanac", "avversario": "…",
  "risultato": {"noi": 3, "loro": 1}, "competizione": "…", "modulo": "4-2-3-1", "tattica": "nome del PDF del capitano",
- "video": [{"file": "EA SPORTS FC 27_20261229214812.mp4", "inizio": 0}],
+ "video": [{"file": "EA SPORTS FC 27_20261229214812.mp4"}],
  "sintesi": "…", "limiti": "…",
  "schemi": [{"nome": "…", "esito": "parte", "nota": "…", "momenti": [{"t": 754, "testo": "…"}]}],
  "voti": [{"giocatore": "id della rosa", "nome": "…", "ruolo": "CDC", "voto": 6.5, "compito": "si", "certezza": "alta",
            "motivo": "…", "momenti": [{"t": 754, "testo": "…"}], "regole": ["3"], "gioco": 7.4}]}
 ```
 
+- `id` è quello di `partita.json`. Se non c'è: giorno e ora della partita, come nell'esempio qui sopra.
 - `t` è in secondi del **filmato originale**: è il numero nel nome del fotogramma.
+- Partita in due filmati: due cartelle di lavoro, `analisi.json` nella prima, due voci in `video`, e nei momenti del secondo `"video": 1` accanto a `t`. Senza, il minuto apre il primo.
 - `file` è il nome esatto del filmato, preso da `partita.json`: è quello che lega il resoconto al video sulla chiavetta.
 - `regole` cita per numero gli articoli del regolamento (`app/regolamento.js`), solo quando c'entrano davvero.
 - `limiti` dice ogni quanti secondi si è guardato, che cosa non si è visto, chi è stato difficile seguire.
@@ -102,3 +104,9 @@ pdftoppm -r 80 -png "LAVORO/Resoconto MILANAC ….pdf" LAVORO/pagina
 Guardare le pagine una per una. Poi mandare il PDF come file: chi lo riceve lo scarica e riapre il gestionale, che lo prende dai Download.
 
 Nel messaggio: chi ha rispettato di più e di meno le consegne, lo schema che non ha funzionato, i dubbi rimasti. Se il capitano corregge qualcosa, tenere lo stesso `id`, cambiare `creata` e rifare il PDF: il gestionale mostra solo l'ultimo.
+
+In una conversazione nuova `analisi.json` non c'è più, ma i dati sono dentro al PDF: ripartire da lì, senza riscriverli a mano.
+
+```
+node gestionale/strumenti/resoconto.js leggi "Resoconto MILANAC ….pdf" > LAVORO/analisi.json
+```

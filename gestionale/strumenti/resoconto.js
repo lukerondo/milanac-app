@@ -2,10 +2,12 @@
 /* Dall'analisi di una partita (JSON) al resoconto in PDF.
 
      node gestionale/strumenti/resoconto.js analisi.json [cartella]
+     node gestionale/strumenti/resoconto.js leggi "Resoconto MILANAC ….pdf" > analisi.json
 
-   Controlla l'analisi (voti da 1 a 10, perché di 5 righe al massimo, minuti, ruoli), disegna il PDF con
-   Chromium e in fondo ci scrive i dati: così il gestionale legge i voti dallo stesso file che si
-   manda ai giocatori, e sulla chiavetta c'è un solo file da copiare. */
+   Controlla l'analisi (voti da 1 a 10, perché di 5 righe al massimo, minuti, ruoli) e la confronta con
+   partita.json, se sta nella stessa cartella. Poi disegna il PDF con Chromium e in fondo ci scrive i dati:
+   così il gestionale legge i voti dallo stesso file che si manda ai giocatori, e "leggi" li ricava da lì
+   per correggerli. */
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -77,7 +79,7 @@ function pagina(a) {
   ${a.schemi && a.schemi.length ? `<h2>Schemi e strategie</h2><ul class="schemi">${a.schemi.map((s) => `<li>${esito(s.esito, Dati.ESITI[s.esito])}<div><b>${sicuro(s.nome)}</b>${s.nota ? `<br>${sicuro(s.nota)}` : ''}${momenti(s.momenti)}</div></li>`).join('')}</ul>` : ''}
   <h2>I voti<small>${media == null ? '' : `media squadra ${Dati.numero(media, 1)}`}</small></h2><ol class="voti">${voti.map(riga).join('')}</ol>
   <section class="fine"><h2>Come leggere i voti</h2><p>Si parte dal compito: 6 vuol dire "ha fatto quello che la tattica gli chiedeva". I minuti sono quelli del filmato.${voti.some((v) => v.gioco != null) ? ' "Per il gioco" è il voto di EA SPORTS FC, che non guarda la posizione tenuta in campo.' : ''}</p>
-  <div class="scala"><span><b>8+</b>molto sopra la media</span><span><b>7</b>buona prova</span><span><b>6</b>sufficiente</span><span><b>5</b>insufficiente</span></div>
+  <div class="scala"><span><b>9 - 10</b>decide la partita</span><span><b>8</b>molto sopra la media</span><span><b>7</b>buona prova</span><span><b>6</b>sufficiente</span><span><b>5</b>insufficiente</span><span><b>4</b>gravemente insufficiente</span><span><b>1 - 3</b>ruolo abbandonato</span><span><b>s.v.</b>visto troppo poco</span></div>
   <p class="sotto">${sicuro(a.limiti)} Il giudizio finale spetta al capitano.</p></section></body></html>`;
 }
 
@@ -98,8 +100,27 @@ function nomeFile(a) {
   return `Resoconto MILANAC ${quando} ${chi}.pdf`;
 }
 
-async function crea(analisi, cartella, browser) {
-  const errori = Dati.controlla(analisi);
+/** Che cosa non torna tra l'analisi e il pacchetto da cui viene: nomi e id scambiati, filmato, minuti. */
+function confronta(a, scheda) {
+  const errori = [];
+  const nomi = new Map((scheda.rosa || []).map((g) => [g.id, g]));
+  for (const v of nomi.size ? a.voti || [] : []) {
+    const g = nomi.get(v.giocatore);
+    const uguali = g && [g.nome, g.gamertag].filter(Boolean).some((n) => Dati.semplice(n) === Dati.semplice(v.nome));
+    if (v.giocatore && !g) errori.push(`${v.nome}: l'id ${v.giocatore} non è nella rosa del pacchetto`);
+    else if (g && !uguali) errori.push(`${v.nome}: l'id ${v.giocatore} nella rosa è di ${g.nome}`);
+    else if (!v.giocatore && [...nomi.values()].some((x) => Dati.semplice(x.nome) === Dati.semplice(v.nome))) errori.push(`${v.nome}: è in rosa, manca il suo id in "giocatore"`);
+  }
+  const quale = (a.video || []).findIndex((v) => v.file === scheda.video);
+  if (scheda.video && quale < 0) errori.push(`"video" non contiene il filmato del pacchetto: ${scheda.video}`);
+  const tutti = [...(a.voti || []), ...(a.schemi || [])].flatMap((x) => (x.momenti || []).map((m) => [x.nome, m]));
+  for (const [chi, m] of tutti) if (scheda.durata && (m.video || 0) === quale && m.t > scheda.durata) errori.push(`${chi}: ${Dati.tempo(m.t)} è oltre la fine del filmato (${Dati.tempo(scheda.durata)})`);
+  if (scheda.id && a.id !== scheda.id) errori.push(`"id" deve restare ${scheda.id}: con un altro la partita comparirebbe due volte`);
+  return errori;
+}
+
+async function crea(analisi, cartella, browser, scheda) {
+  const errori = [...Dati.controlla(analisi), ...(scheda ? confronta(analisi, scheda) : [])];
   if (errori.length) throw new Error(`L'analisi non è a posto:\n- ${errori.join('\n- ')}`);
   const temporaneo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'resoconto-')), 'pagina.html');
   fs.writeFileSync(temporaneo, pagina(analisi));
@@ -131,16 +152,24 @@ async function crea(analisi, cartella, browser) {
   }
 }
 
-module.exports = { crea, nomeFile, conDati, pagina };
+module.exports = { crea, nomeFile, conDati, pagina, confronta };
 
 if (require.main === module) {
   const [, , origine, cartella = '.'] = process.argv;
-  if (!origine) { console.error('Uso: node resoconto.js analisi.json [cartella]'); process.exit(2); }
+  if (!origine) { console.error('Uso: node resoconto.js analisi.json [cartella], oppure: node resoconto.js leggi resoconto.pdf'); process.exit(2); }
+  if (origine === 'leggi') {
+    const dati = Dati.datiNelPdf(fs.readFileSync(cartella, 'latin1'));
+    if (!dati) { console.error('In questo PDF non ci sono i dati dei voti'); process.exit(1); }
+    console.log(JSON.stringify(JSON.parse(Buffer.from(dati, 'base64').toString('utf8')), null, 1));
+    process.exit(0);
+  }
+  const pacchetto = path.join(path.dirname(path.resolve(origine)), 'partita.json');
+  const scheda = fs.existsSync(pacchetto) ? JSON.parse(fs.readFileSync(pacchetto, 'utf8')) : null;
   (async () => {
     const { chromium } = require('./browser.js');
     const browser = await chromium.launch();
     try {
-      const uscita = await crea(JSON.parse(fs.readFileSync(origine, 'utf8')), cartella, browser);
+      const uscita = await crea(JSON.parse(fs.readFileSync(origine, 'utf8')), cartella, browser, scheda);
       console.log(`Scritto ${uscita} (${Math.round(fs.statSync(uscita).size / 1024)} KB)`);
     } finally { await browser.close(); }
   })().catch((e) => { console.error(e.message); process.exit(1); });

@@ -1,47 +1,12 @@
 /* Prove della pagina in un browser vero, aperta da una cartella come sulla chiavetta.
-     node --test gestionale/prove/pagina.test.js
-   CANALE=msedge o chrome sceglie il browser; CHIAVETTA=X:\ usa una chiavetta già preparata da "Apri MILANAC". */
+     node --test gestionale/prove/pagina.test.js */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
-const { pathToFileURL } = require('url');
 const finta = require('./chiavetta_finta.js');
-const { chromium } = require('../strumenti/browser.js');
-
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gestionale-'));
-const python = process.platform === 'win32' ? 'python' : 'python3';
-let browser;
-let piena = process.env.CHIAVETTA;
-const vuota = path.join(tmp, 'vuota');
-
-test.before(async () => {
-  browser = await chromium.launch({ channel: process.env.CANALE || undefined });
-  if (!piena) { piena = path.join(tmp, 'pièna 1'); finta.crea(piena, { regolamento: true }); finta.comeAvvio(piena); }
-  fs.cpSync(finta.RADICE, vuota, { recursive: true });
-});
-test.after(async () => { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
-
-/** Apre la pagina e raccoglie gli errori: alla fine non ce ne devono essere. */
-async function apri(dove, { largo = 1366, alto = 768, prima, vai = '' } = {}) {
-  const c = await browser.newContext({ viewport: { width: largo, height: alto }, acceptDownloads: true, reducedMotion: 'reduce' });
-  const p = await c.newPage();
-  p.errori = [];
-  p.on('pageerror', (e) => p.errori.push(e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND/.test(m.text())) p.errori.push(m.text()); });
-  if (prima) await p.addInitScript(prima);
-  await p.goto(pathToFileURL(path.join(dove, 'MILANAC/Gestionale.html')).href + vai);
-  await p.evaluate(() => document.fonts.ready.then(() => true));
-  p.fine = async () => { assert.deepEqual(p.errori, []); await c.close(); };
-  return p;
-}
-/** Aspetta che al centro ci sia quel titolo: cliccando cambia l'indirizzo, e la pagina segue un attimo dopo. */
-const titolo = (p, testo) => p.waitForFunction((t) => (document.querySelector('#centro h1') || {}).textContent === t, testo, { timeout: 8000 });
-const avvisi = (p) => p.locator('#avvisi .avviso').allTextContents();
-const mai = () => { delete window.showDirectoryPicker; };
+const { tmp, piena, vuota, apri, titolo, avvisi, mai, filmato } = require('./pagina_attrezzi.js')(test);
 
 test('chiavetta vuota: si vede l\'esempio, dichiarato', async () => {
   const p = await apri(vuota);
@@ -101,7 +66,7 @@ test('dalla carta al voto, dal voto al punto del filmato', async () => {
   // Un filmato che non è più sulla chiavetta: i voti restano, e lo si dice.
   await p.locator('.giudizio', { hasText: 'Dinamo Pixel' }).locator('h2 a').click();
   await titolo(p, 'MILANAC 3-1 Dinamo Pixel');
-  assert.match(await p.locator('.problema').textContent(), /Il filmato non è sulla chiavetta/);
+  assert.match(await p.locator('.problema').textContent(), /Non trovo il filmato/);
   await p.fine();
 });
 
@@ -113,76 +78,59 @@ test('un nome di filmato pieno di segni si apre lo stesso', async () => {
   await p.fine();
 });
 
-test('i dati di una partita: si scrivono, si ritrovano, si salvano sulla chiavetta', async () => {
-  // Una cartella MILANAC finta, scrivibile: la finestra vera di scelta non si può comandare da qui.
-  const p = await apri(piena, { prima: () => {
-    window.scritti = {};
-    const cartella = (nome) => ({
-      kind: 'directory', name: nome,
-      getFileHandle: async (f, o) => {
-        if (nome === 'chiavetta' || (!o && f !== 'Gestionale.html')) throw new DOMException('no', 'NotFoundError');
-        return { createWritable: async () => ({ write: async (x) => { window.scritti[`${nome}/${f}`] = typeof x === 'string' ? x : x.size; }, close: async () => {} }) };
-      },
-      getDirectoryHandle: async (d) => cartella(d),
-    });
-    window.showDirectoryPicker = async () => cartella('chiavetta');
-  } });
+test('gestionale sul PC, filmati sulla chiavetta: si vedono', { skip: !process.env.CHIAVETTA && 'solo su Windows, con due dischi' }, async () => {
+  const dove = path.join(tmp, 'pc');
+  finta.crea(dove);
+  const radice = `${dove}\\`;
+  const filmato2 = path.join(piena, finta.PS5, 'EA SPORTS FC 27_20261229214812.mp4');
+  fs.writeFileSync(path.join(dove, 'MILANAC/Dati/elenco.js'), `window.MILANAC_CARTELLA=function(){/*\r\n@radice ${radice}\r\n@video\r\n1790123|29/12/2026 22:05|${filmato2}\r\n*/};\r\n`);
+  assert.notEqual(path.parse(dove).root, path.parse(filmato2).root);
+  const p = await apri(dove);
   await p.locator('#elenco .riga', { hasText: 'Video delle 21:48' }).click();
-  const m = p.locator('form.modulo');
-  await m.locator('[name=tipo]').selectOption('coppa');
-  await m.locator('[name=squadra]').selectOption('futuro');
-  await m.locator('[name=avversario]').fill('Real <b>Joystick</b> */ `x`');
-  await m.locator('[name=noi]').fill('2');
-  await m.getByRole('button', { name: 'Salva i dati' }).click();
-  assert.match((await avvisi(p)).join(), /servono tutti e due i numeri/);
-  await m.locator('[name=loro]').fill('2');
-  await m.getByRole('button', { name: 'Salva i dati' }).click();
-  await titolo(p, 'MILANAC FUTURO 2-2 Real <b>Joystick</b> */ `x`');
-  await p.reload();
-  assert.ok(await p.locator('#elenco .riga', { hasText: 'Real <b>Joystick' }).isVisible(), 'resta dopo aver riaperto');
-  await p.locator('#salva').click();
-  await p.waitForFunction(() => window.scritti['Dati/modifiche.json']);
-  const testo = await p.evaluate(() => window.scritti['Dati/modifiche.json']);
-  assert.ok(!testo.includes('*'), 'nessun asterisco: potrebbe chiudere il commento');
-  assert.equal(JSON.parse(testo).video['ea sports fc 27_20261229214812.mp4'].avversario, 'Real <b>Joystick</b> */ `x`');
-  assert.equal(await p.locator('#salva').isVisible(), false);
+  await p.waitForFunction(() => document.querySelector('.lettore video').readyState >= 1);
+  assert.equal(await p.locator('.problema').isVisible(), false);
   await p.fine();
 });
 
-test('il pacchetto per l\'analisi: immagini, minuti e rosa', async () => {
-  const p = await apri(piena, { prima: mai });
-  await p.locator('#elenco .riga', { hasText: 'Video delle 21:48' }).click();
-  await p.locator('.pacchetto [aria-label="Dal minuto"]').fill('0:10');
-  await p.locator('.pacchetto [aria-label="Al minuto"]').fill('0:31');
-  await p.locator('.pacchetto [aria-label^="Un\'immagine"]').selectOption('5');
-  // Playwright su Linux non sa scegliere un file in una cartella con gli accenti: qui se ne usa una semplice.
-  const filmato = path.join(tmp, 'EA SPORTS FC 27_20261229214812.mp4');
-  fs.copyFileSync(path.join(finta.ESEMPIO, 'partita.mp4'), filmato);
-  const scelta = p.waitForEvent('filechooser');
-  await p.getByRole('button', { name: 'Prepara il pacchetto' }).click();
-  await (await scelta).setFiles(filmato);
-  const link = p.locator('.pacchetto-esito a[download]');
-  await link.waitFor({ timeout: 40000 });
-  assert.equal(await link.getAttribute('download'), 'MILANAC analisi 2026-12-29 21.48.zip');
-  const [scaricato] = await Promise.all([p.waitForEvent('download'), link.click()]);
-  const zip = path.join(tmp, 'pacchetto.zip');
-  await scaricato.saveAs(zip);
-  const py = 'import zipfile,sys,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps([[i.filename,i.file_size] for i in z.infolist()]));print(json.dumps(json.loads(z.read("partita.json"))))';
-  const [nomi, scheda] = execFileSync(python, ['-I', '-c', py, zip]).toString().trim().split(/\r?\n/).map((r) => JSON.parse(r));
-  assert.deepEqual(nomi.map((n) => n[0]), ['f_00010.00.webp', 'f_00015.00.webp', 'f_00020.00.webp', 'f_00025.00.webp', 'f_00030.00.webp', 'partita.json', 'LEGGIMI.txt']);
-  assert.ok(nomi.slice(0, 5).every((n) => n[1] > 5000), 'immagini piene');
-  assert.equal(scheda.larghezza, 1280);
-  assert.equal(scheda.rosa.length, 15);
-  assert.equal(scheda.rosa.find((g) => g.nome === 'Conti').gamertag, 'Conti_Regia');
-  assert.equal(scheda.video, 'EA SPORTS FC 27_20261229214812.mp4');
-  // Un file che non è un filmato: lo si dice con parole semplici.
-  const falso = path.join(tmp, 'falso.mp4');
-  fs.writeFileSync(falso, 'non sono un video');
-  const di2 = p.waitForEvent('filechooser');
-  await p.getByRole('button', { name: 'Prepara il pacchetto' }).click();
-  await (await di2).setFiles(falso);
-  await p.locator('.pacchetto-esito .male').waitFor();
-  assert.match(await p.locator('.pacchetto-esito').textContent(), /non riesce a leggere questo filmato/);
+test('la regola citata si apre a destra e la testata resta al suo posto', async () => {
+  for (const [largo, alto] of [[1366, 768], [1920, 1080]]) {
+    const p = await apri(vuota, { largo, alto });
+    await p.evaluate(() => { location.hash = '#giocatore/e09'; });
+    await p.locator('.citata').first().click();
+    await p.waitForTimeout(80);
+    assert.match(await p.locator('#destra .citato summary').textContent(), /^3\. /);
+    assert.equal(await p.evaluate(() => document.querySelector('.testata').getBoundingClientRect().top), 0);
+    await p.fine();
+  }
+});
+
+test('un resoconto senza i voti dentro lo dice', async () => {
+  const dove = path.join(tmp, 'muta');
+  finta.crea(dove, { resoconti: false });
+  const nome = 'Resoconto MILANAC 2026-12-29 21.48 Senza Voti.pdf';
+  fs.writeFileSync(path.join(dove, 'MILANAC/Resoconti', nome), '%PDF-1.4 ristampato');
+  finta.comeAvvio(dove, { nuovi: [nome] });
+  const p = await apri(dove, { prima: mai });
+  assert.match((await avvisi(p)).join('\n'), /In Resoconto MILANAC 2026-12-29 21\.48 Senza Voti\.pdf non trovo i voti: si apre, ma non aggiorna le carte/);
+  await p.getByRole('tab', { name: /Resoconti/ }).click();
+  assert.match(await p.locator('#elenco .riga').textContent(), /Dentro non ci sono i voti/);
+  await p.setInputFiles('#scegli-file', path.join(dove, 'MILANAC/Resoconti', nome));
+  await p.waitForFunction(() => document.querySelectorAll('#avvisi .avviso').length >= 4);
+  assert.match((await avvisi(p)).join('\n'), /Resoconto aggiunto/);
+  await p.fine();
+});
+
+test('con la sola tattica del capitano non si vede più l\'esempio', async () => {
+  const dove = path.join(tmp, 'tattica');
+  finta.crea(dove, { resoconti: false, rosa: false });
+  fs.rmSync(path.join(dove, 'PS5'), { recursive: true });
+  fs.rmSync(path.join(dove, 'MILANAC/Video'), { recursive: true });
+  finta.comeAvvio(dove);
+  const p = await apri(dove);
+  assert.equal(await p.locator('.nastro').count(), 0);
+  assert.doesNotMatch(await p.locator('#sinistra').textContent(), /null/);
+  await p.getByRole('tab', { name: /Tattiche/ }).click();
+  assert.deepEqual(await p.locator('#elenco .riga-testo b').allTextContents(), ['4-2-3-1 dell\'inverno']);
   await p.fine();
 });
 
@@ -194,11 +142,15 @@ test('file aggiunti a mano: resoconto, tattica, rosa, regolamento, e uno sbaglia
   fs.writeFileSync(reg, '# 1. Solo questo\n\nPuntuali.');
   const no = path.join(tmp, 'altro.json');
   fs.writeFileSync(no, '{"a":1}');
-  await p.setInputFiles('#scegli-file', [rosa, reg, no, path.join(finta.ESEMPIO, 'Tattica 4-2-3-1 di esempio.pdf'), path.join(finta.ESEMPIO, 'Resoconto MILANAC 2026-12-28 21.45 Dinamo Pixel.pdf')]);
-  await p.waitForFunction(() => document.querySelectorAll('#avvisi .avviso').length >= 5);
+  const word = path.join(tmp, 'Tattica del capitano.docx');
+  fs.writeFileSync(word, 'PK');
+  await p.setInputFiles('#scegli-file', [rosa, reg, no, word, filmato('EA SPORTS FC 27_20261229214812.mp4'), path.join(finta.ESEMPIO, 'Tattica 4-2-3-1 di esempio.pdf'), path.join(finta.ESEMPIO, 'Resoconto MILANAC 2026-12-28 21.45 Dinamo Pixel.pdf')]);
+  await p.waitForFunction(() => document.querySelectorAll('#avvisi .avviso').length >= 7);
   const testi = (await avvisi(p)).join('\n');
   assert.match(testi, /Rosa aggiornata, ma solo finché questa finestra è aperta\. Per tenerlo copia il file nella cartella MILANAC, dentro Rosa\./);
   assert.match(testi, /altro\.json non è un resoconto, una tattica, la rosa o un regolamento/);
+  assert.match(testi, /capitano\.docx: qui serve un PDF/);
+  assert.match(testi, /214812\.mp4: un filmato non si aggiunge da qui\. Copialo nella cartella MILANAC, dentro Video/);
   await titolo(p, 'MILANAC 3-1 Dinamo Pixel');
   assert.equal(await p.locator('#destra summary').count(), 1);
   assert.equal(await p.locator('.nastro').count(), 0);
@@ -209,6 +161,63 @@ test('una rosa rovinata non blocca il resto', async () => {
   const p = await apri(piena, { prima: () => { Object.defineProperty(window, 'MILANAC_ROSA', { get: () => function r() { /*{"tipo":"milanac-ro*/ }, set() {} }); } });
   assert.match((await avvisi(p)).join(), /Il file della rosa non si legge/);
   assert.ok(await p.locator('.tessera').count() >= 15, 'i giocatori con un voto si vedono lo stesso');
+  await p.fine();
+});
+
+test('due con lo stesso nome, uno prestato all\'altra squadra, un regolamento suo', async () => {
+  const base = require('../strumenti/esempio/dati.js').analisi[0];
+  const voto = (giocatore, nome, altro) => ({ ...base.voti[0], giocatore, nome, regole: ['3'], ...altro });
+  const dove = path.join(tmp, 'omonimi');
+  finta.conResoconti(dove, [
+    { ...base, esempio: undefined, id: 'futuro-1', squadra: 'futuro', avversario: 'Uno', voti: [voto('a', 'Rossi', { voto: 6 }), voto('b', 'Rossi', { voto: 7, ruolo: 'ATT' })] },
+  ], {
+    giocatori: [{ id: 'a', nome: 'Rossi', ruolo: 'POR', squadre: ['milanac'] }, { id: 'b', nome: 'Rossi', ruolo: 'ATT', squadre: ['futuro'] }, { id: 'c', nome: 'Verdi', ruolo: 'DC', squadre: ['milanac'] }],
+    regolamento: '# 1. Orari\n\nAlle 21:30.\n\n# 2. Dinamiche di gioco\n\nOgnuno il suo ruolo.\n\n# 3. Multe\n\nUna pizza.',
+  });
+  const p = await apri(dove);
+  await p.click('.squadre button:nth-child(3)');
+  assert.equal(await p.locator('.tessera').count(), 2, 'chi ha giocato con il FUTURO si vede anche se è del MILANAC');
+  await p.locator('#elenco .riga').first().click();
+  assert.deepEqual(await p.locator('.voti h3 a').evaluateAll((n) => n.map((a) => a.getAttribute('href'))), ['#giocatore/a', '#giocatore/b']);
+  // L'articolo 3 dell'app qui è il 2: conta il titolo, non il numero.
+  assert.equal(await p.locator('.citata').first().textContent(), '2. Dinamiche di gioco');
+  await p.locator('.citata').first().click();
+  assert.equal(await p.locator('#destra .citato summary').textContent(), '2. Dinamiche di gioco');
+  await p.fine();
+});
+
+test('un resoconto rovinato non blocca la pagina', async () => {
+  const base = require('../strumenti/esempio/dati.js').analisi[0];
+  const dove = path.join(tmp, 'rovinati');
+  // Tutti in una volta: ogni partita ha un campo sbagliato diverso, ed è la sola a poterne soffrire.
+  const casi = finta.rovinate({ ...base, esempio: undefined });
+  finta.conResoconti(dove, casi.map(({ analisi, come }, i) => (/^id /.test(come) ? analisi : { ...analisi, id: `prova-${i}` })), { giocatori: finta.laRosa().giocatori });
+  const p = await apri(dove);
+  const quante = await p.locator('#elenco .riga').count();
+  assert.ok(quante > casi.length - 12, `${quante} partite per ${casi.length} resoconti`);
+  // Le si apre tutte, e tutte le schede dei giocatori.
+  const vuote = await p.evaluate(async () => {
+    const guai = [];
+    const dove2 = [...document.querySelectorAll('#elenco .riga, .tessera')].map((a) => a.getAttribute('href'));
+    for (const h of dove2) {
+      location.hash = h;
+      await new Promise((ok) => { window.addEventListener('hashchange', () => setTimeout(ok), { once: true }); });
+      if (!document.querySelector('#centro .giudizio, #centro .voti, #centro .giudizi, #centro .niente')) guai.push(h);
+    }
+    return guai;
+  });
+  assert.deepEqual(vuote.slice(0, 3), []);
+  await p.fine();
+});
+
+test('tornando indietro si ritrova il punto dov\'eri, e un indirizzo storto non rompe niente', async () => {
+  const p = await apri(vuota);
+  await p.evaluate(() => { document.getElementById('centro').scrollTop = 420; document.querySelectorAll('.tessera')[12].click(); });
+  await p.waitForFunction(() => location.hash.startsWith('#giocatore') && document.getElementById('centro').scrollTop === 0);
+  await p.goBack();
+  await p.waitForFunction(() => document.querySelector('.tessera') && document.getElementById('centro').scrollTop === 420);
+  await p.evaluate(() => { location.hash = '#giocatore/%E0%A4%A'; });
+  await titolo(p, 'La rosa');
   await p.fine();
 });
 
@@ -232,6 +241,14 @@ test('ogni larghezza: niente che esce, niente scritte minuscole', async () => {
       });
       assert.deepEqual(guai, [], `${largo} ${dove}`);
     }
+    // Le linguette restano nella colonna anche dopo cento partite.
+    const troppo = await p.evaluate(() => {
+      const numeri = [...document.querySelectorAll('.sinistra .linguette .quanti')];
+      for (const q of numeri) q.textContent = q === numeri[1] ? '99' : '100';
+      const l = document.querySelector('.sinistra .linguette');
+      return l.scrollWidth - l.clientWidth;
+    });
+    assert.ok(troppo <= 0, `${largo}: le linguette escono di ${troppo} px`);
     await p.fine();
   }
 });

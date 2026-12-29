@@ -7,6 +7,7 @@
     fogli.py zoom CARTELLA 12:34 [--area X,Y,L,A] [--largo 1600]
 
 CARTELLA va scelta fuori dal repository, che e' pubblico: dentro finiscono immagini e nomi veri.
+Una cartella nuova per ogni filmato: le immagini di due filmati hanno gli stessi nomi.
 Un foglio 3x3 mostra 18 secondi di gioco; "zoom" apre un fotogramma intero, o una sua parte ingrandita
 (X,Y,L,A da 0 a 100, in percentuale), per leggere nomi, numeri e statistiche.
 """
@@ -53,13 +54,31 @@ def fotogrammi(cartella: pathlib.Path, da=None, a=None):
     return sorted(trovati)
 
 
+def un_solo_filmato(o):
+    """Le immagini si chiamano come i secondi: due filmati nella stessa cartella si coprirebbero a vicenda."""
+    nomi = set()
+    for origine in o.file:
+        if origine.suffix.lower() == ".zip":
+            with zipfile.ZipFile(origine) as z:
+                nomi.add(json.loads(z.read("partita.json")).get("video") if "partita.json" in z.namelist() else origine.name)
+        else:
+            nomi.add(origine.name)
+    gia = o.cartella / "partita.json"
+    if gia.exists():
+        nomi.add(json.loads(gia.read_text(encoding="utf-8")).get("video"))
+    if len(nomi) > 1:
+        sys.exit("Filmati diversi nella stessa cartella: " + ", ".join(sorted(map(str, nomi))) + ". Usa una cartella nuova per ogni filmato.")
+
+
 def apri(o):
+    un_solo_filmato(o)
     dove = o.cartella / "fotogrammi"
     dove.mkdir(parents=True, exist_ok=True)
     schede = {}
     for origine in o.file:
         if origine.suffix.lower() != ".zip":
             da_filmato(origine, dove, o)
+            (o.cartella / "partita.json").write_text(json.dumps({"video": origine.name}, ensure_ascii=False), encoding="utf-8")
             continue
         with zipfile.ZipFile(origine) as z:
             for voce in z.infolist():
@@ -79,6 +98,8 @@ def apri(o):
         if mancano:
             print(f"ATTENZIONE: mancano le parti {mancano} su {scheda['parti']}")
         print(f"In rosa: {len(scheda.get('rosa', []))} giocatori")
+        if scheda.get("id"):
+            print(f"Id dell'analisi: {scheda['id']}")
     tutti = fotogrammi(o.cartella)
     print(f"{len(tutti)} fotogrammi, da {tempo(tutti[0][0])} a {tempo(tutti[-1][0])}")
 
@@ -92,7 +113,7 @@ def da_filmato(filmato, dove, o):
         comando += ["-t", str(secondi(o.a) - da)]
     prova = dove / "tmp"
     prova.mkdir(exist_ok=True)
-    subprocess.run([*comando, "-i", str(filmato), "-vf", f"fps=1/{o.ogni},scale='min(1920,iw)':-2", "-q:v", "3", str(prova / "%06d.jpg")], check=True)
+    subprocess.run([*comando, "-i", str(filmato), "-vf", f"fps=1/{o.ogni}:round=up,scale='min(1920,iw)':-2", "-q:v", "3", str(prova / "%06d.jpg")], check=True)
     for i, f in enumerate(sorted(prova.iterdir())):
         f.rename(dove / f"f_{da + i * o.ogni:08.2f}.jpg")
     prova.rmdir()

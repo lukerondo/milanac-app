@@ -10,6 +10,7 @@ const D = require('../chiavetta/MILANAC/app/dati.js');
 const P = require('../chiavetta/MILANAC/app/pacchetto.js');
 const finta = require('./chiavetta_finta.js');
 const esempio = require('../strumenti/esempio/dati.js');
+const { confronta } = require('../strumenti/resoconto.js');
 
 const iso = (d) => (d ? D.scriviData(d) : null);
 
@@ -18,6 +19,10 @@ test('la data si legge dal nome del filmato', () => {
   assert.equal(iso(D.dataDaNome('EA SPORTS FC™ 27_20261229214530_1.webm')), '2026-12-29T21:45');
   assert.equal(iso(D.dataDaNome('Resoconto MILANAC 2026-12-28 21.45 Dinamo Pixel.pdf')), '2026-12-28T21:45');
   assert.equal(iso(D.dataDaNome('allenamento 2026-11-03.mp4')), '2026-11-03T00:00');
+  // I filmati registrati sul PC: OBS, il ripetitore di OBS, lo strumento di cattura di Windows.
+  assert.equal(iso(D.dataDaNome('2026-12-29 21-48-12.mp4')), '2026-12-29T21:48');
+  assert.equal(iso(D.dataDaNome('Replay 2026-12-29 21-48-12.mkv')), '2026-12-29T21:48');
+  assert.equal(iso(D.dataDaNome('Registrazione schermo 2026-12-29 214812.mp4')), '2026-12-29T21:48');
   assert.equal(D.dataDaNome('EA SPORTS FC 27_20261399994530.mp4'), null);
   assert.equal(D.dataDaNome('finale.mp4'), null);
 });
@@ -102,6 +107,44 @@ test('un\'analisi sbagliata viene fermata con parole chiare', () => {
   assert.match(con({ voti: [buona.voti[0], buona.voti[0]] }), /due voti/);
   assert.match(con({ limiti: '' }), /limiti/);
   assert.match(con({ avversario: '' }), /avversario/);
+  // Ogni voto si deve poter controllare sul filmato.
+  const m = { t: 5, testo: 'x' };
+  assert.match(voto({ voto: 6, momenti: [] }), /serve almeno un momento/);
+  assert.match(voto({ voto: 8, compito: 'si', momenti: [m, m] }), /almeno tre momenti/);
+  assert.match(voto({ voto: 4.5, compito: 'no', momenti: [m] }), /almeno tre momenti/);
+  assert.match(voto({ voto: 7, compito: 'parte', momenti: [m] }), /compito deve essere rispettato/);
+  assert.match(voto({ regole: '3' }), /elenco di numeri/);
+  for (const a of esempio.analisi) assert.deepEqual(D.controlla(a), [], a.id);
+});
+
+test('l\'analisi si confronta con il pacchetto da cui viene', () => {
+  const a = structuredClone(esempio.analisi[0]);
+  const scheda = { id: a.id, video: 'partita.mp4', durata: 70, rosa: esempio.rosa.map((g) => ({ id: g.id, nome: g.nome, gamertag: g.gamertag })) };
+  assert.deepEqual(confronta(a, scheda), []);
+  const con = (cambio) => { const b = structuredClone(a); cambio(b); return confronta(b, scheda).join(' | '); };
+  const [uno, due] = a.voti;
+  assert.match(con((b) => { b.voti[0].giocatore = due.giocatore; }), new RegExp(`${uno.nome}: l'id ${due.giocatore} nella rosa è di ${due.nome}`));
+  assert.match(con((b) => { b.voti[0].giocatore = 'zzz'; }), /non è nella rosa/);
+  assert.match(con((b) => { b.voti[0].giocatore = ''; }), /manca il suo id/);
+  assert.match(con((b) => { b.video = [{ file: 'altra.mp4' }]; }), /non contiene il filmato del pacchetto: partita\.mp4/);
+  assert.match(con((b) => { b.voti[0].momenti = [{ t: 71, testo: 'x' }]; }), /1:11 è oltre la fine del filmato \(1:10\)/);
+  assert.match(con((b) => { b.id = 'un-altro-id'; }), /"id" deve restare/);
+  assert.deepEqual(confronta(a, { video: 'partita.mp4' }), [], 'senza rosa si controlla il resto');
+});
+
+test('un campo sbagliato in un resoconto non ferma gli altri', () => {
+  const buona = esempio.analisi[0];
+  const prova = (a, come) => {
+    const [b] = D.leggiAnalisi([Buffer.from(JSON.stringify(a)).toString('base64')]);
+    if (!b) return;
+    const p = D.partite({ analisi: [b] });
+    assert.equal(p.length, 1, come);
+    for (const g of D.giocatori(esempio.rosa, p)) for (const v of g.voti) assert.ok(Array.isArray(v.regole) && Array.isArray(v.momenti) && typeof v.motivo === 'string', come);
+  };
+  for (const a of finta.rovinate(buona)) prova(a.analisi, a.come);
+  const [b] = D.leggiAnalisi([Buffer.from(JSON.stringify({ ...buona, voti: [{ ...buona.voti[0], regole: '3', voto: '8' }] })).toString('base64')]);
+  assert.deepEqual(b.voti[0].regole, ['3'], 'quello che si capisce si tiene');
+  assert.equal(b.voti[0].voto, null);
 });
 
 test('un resoconto rifatto prende il posto del vecchio', () => {
@@ -127,10 +170,26 @@ test('partite, voti e giocatori si uniscono', () => {
   assert.equal(moretti.partite, 5);
   assert.equal(D.numero(moretti.media, 1), '7,2');
   assert.deepEqual(moretti.voti.map((v) => v.voto), [8, 6, 7.5, 7.5, 7]);
-  // Chi non è più in rosa resta con i suoi voti; chi cambia id si ritrova per nome.
-  const senza = D.giocatori(esempio.rosa.filter((x) => x.nome !== 'Rossi').map((x) => ({ ...x, id: `nuovo-${x.id}` })), p);
-  assert.equal(senza.find((x) => x.nome === 'Rossi').fuoriRosa, true);
-  assert.equal(senza.find((x) => x.nome === 'Moretti').partite, 5);
+  // La media è arrotondata una volta sola: 6,95 si legge 7,0 e ha il colore di un 7.
+  assert.equal(D.media([7, 7, 7, 7, 7, 7, 7, 7, 7, 6.5]), 7);
+  assert.equal(D.fascia(D.media([7, 7, 7, 7, 7, 7, 7, 7, 7, 6.5])), 'buono');
+  assert.equal(D.media([]), null);
+});
+
+test('un voto non finisce mai alla persona sbagliata', () => {
+  const p = D.partite({ analisi: esempio.analisi });
+  const vero = esempio.rosa.find((x) => x.nome === 'Moretti');
+  const quanti = (g) => g.map((x) => [x.id, !!x.fuoriRosa, x.voti.length]);
+  // Moretti è andato via e ne è arrivato un altro: i voti restano a chi li ha presi.
+  const dopo = D.giocatori([...esempio.rosa.filter((x) => x !== vero), { id: 'nuovo', nome: 'Moretti', ruolo: 'ATT' }], p).filter((x) => x.nome === 'Moretti');
+  assert.deepEqual(quanti(dopo), [['nuovo', false, 0], [vero.id, true, 5]]);
+  // Senza l'id nel voto si guarda il nome, poi il nome online; tra due uguali non si sceglie.
+  const senzaId = (nome) => D.partite({ analisi: [{ ...esempio.analisi[0], voti: [{ ...esempio.analisi[0].voti[0], giocatore: '', nome }] }] });
+  const rosa = [{ id: 'a', nome: 'Rossi', gamertag: 'Bianchi' }, { id: 'b', nome: 'Bianchi', gamertag: 'bb_7' }, { id: 'c', nome: 'Verdi', gamertag: 'x' }, { id: 'd', nome: 'Verdi', gamertag: 'y' }];
+  const diChi = (nome) => quanti(D.giocatori(rosa, senzaId(nome)).filter((x) => x.voti.length))[0].slice(0, 2);
+  assert.deepEqual(diChi('Bianchi'), ['b', false], 'il nome vale più del nome online di un altro');
+  assert.deepEqual(diChi('BB_7'), ['b', false]);
+  assert.deepEqual(diChi('Verdi'), ['n-verdi', true]);
 });
 
 test('il regolamento scritto in Blocco note', () => {
