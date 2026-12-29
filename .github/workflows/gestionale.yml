@@ -36,6 +36,12 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
       - name: Prove
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node --test --test-reporter=spec gestionale/prove/dati.test.js gestionale/prove/pagina.test.js
+      - name: Prove dei fogli di immagini
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fogli"
+          "$RUNNER_TEMP/fogli/bin/pip" install --quiet --disable-pip-version-check \
+            $(grep -E '^pillow==' tools/ritaglio_foto/requirements.txt)
+          "$RUNNER_TEMP/fogli/bin/python" gestionale/prove/fogli_test.py
       - name: Lo zip per la chiavetta
         run: python3 gestionale/strumenti/confeziona.py "$RUNNER_TEMP/zip"
       - uses: actions/upload-artifact@v4
@@ -57,11 +63,14 @@ jobs:
         run: node --test --test-reporter=spec gestionale/prove/avvio.test.js
       # La stessa chiavetta appena preparata dall'avvio, aperta con i due browser che ci sono sui PC.
       - name: La pagina con Edge
+        if: ${{ !cancelled() }}
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" CANALE=msedge CHIAVETTA='X:\' node --test --test-reporter=spec gestionale/prove/pagina.test.js
       - name: La pagina con Chrome
+        if: ${{ !cancelled() }}
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" CANALE=chrome CHIAVETTA='X:\' node --test --test-reporter=spec gestionale/prove/pagina.test.js
       # Il doppio clic vero, fino alla finestra: la foto dello schermo si scarica dalla pagina del lavoro.
       - name: Il doppio clic
+        if: ${{ !cancelled() }}
         shell: powershell
         run: gestionale/prove/doppio_clic.ps1 "$env:RUNNER_TEMP\foto"
       - uses: actions/upload-artifact@v4

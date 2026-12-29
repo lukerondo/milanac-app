@@ -15,6 +15,15 @@ const LETTERA = 'X:';
 const base = path.join(os.tmpdir(), 'chiavetta');
 const scaricati = windows && (/REG_\w+\s+(.+?)\s*$/m.exec(execSync('reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders" /v "{374DE290-123F-4565-9164-39C4925E467B}"').toString()) || [])[1];
 
+/** Come fs.cpSync, che su Windows sbaglia le cartelle con le lettere accentate (Node 22). */
+function copia(da, a) {
+  fs.mkdirSync(a, { recursive: true });
+  for (const v of fs.readdirSync(da, { withFileTypes: true })) {
+    if (v.isDirectory()) copia(path.join(da, v.name), path.join(a, v.name));
+    else fs.copyFileSync(path.join(da, v.name), path.join(a, v.name));
+  }
+}
+
 /** Doppio clic su "Apri MILANAC", senza aprire il browser. */
 function avvia(cartella, ambiente = {}) {
   const inizio = Date.now();
@@ -94,7 +103,7 @@ prova('le modifiche salvate dalla pagina tornano alla pagina', () => {
 
 prova('in una sottocartella con nomi difficili trova lo stesso i filmati della PS5', () => {
   const sotto = path.join(base, 'Il club, più (nuovo) & bello!');
-  fs.cpSync(path.join(base, 'MILANAC'), path.join(sotto, 'MILANAC'), { recursive: true });
+  copia(path.join(base, 'MILANAC'), path.join(sotto, 'MILANAC'));
   fs.copyFileSync(path.join(base, 'Apri MILANAC.bat'), path.join(sotto, 'Apri MILANAC.bat'));
   const r = avvia(`${LETTERA}\\Il club, più (nuovo) & bello!`);
   assert.equal(r.status, 0, r.stdout + r.stderr);

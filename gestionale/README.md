@@ -24,6 +24,7 @@ Come si analizza una partita è scritto in `.claude/skills/analisi-partita/`.
 ```
 node --test gestionale/prove/dati.test.js gestionale/prove/pagina.test.js   # serve Playwright
 node --test gestionale/prove/avvio.test.js                                  # solo su Windows
+python3 gestionale/prove/fogli_test.py                                      # serve Pillow
 python3 gestionale/strumenti/regolamento.py --check
 ```
 

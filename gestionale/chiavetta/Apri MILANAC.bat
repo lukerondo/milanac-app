@@ -6,6 +6,7 @@ rem Solo comandi di base di Windows e solo lettere senza accento: cosi funziona 
 setlocal EnableExtensions DisableDelayedExpansion
 title MILANAC
 set "CASA=%~dp0"
+set "DISCO=%~d0"
 set "QUI=%~dp0MILANAC"
 set "DATI=%QUI%\Dati"
 if not exist "%QUI%\Gestionale.html" goto manca
@@ -20,7 +21,7 @@ for %%D in (Dati Resoconti Tattiche Rosa Regolamento Video) do if not exist "%QU
 
 rem --- Dai Download: solo i file nostri, solo se sono nuovi o piu recenti.
 set "SCARICATI="
-for /f "tokens=2,*" %%A in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders" /v "{374DE290-123F-4565-9164-39C4925E467B}" 2^>nul ^| find "REG_"') do set "SCARICATI=%%B"
+for /f "tokens=2,*" %%A in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders" /v "{374DE290-123F-4565-9164-39C4925E467B}" 2^>nul ^| findstr "REG_"') do set "SCARICATI=%%B"
 if not defined SCARICATI set "SCARICATI=%USERPROFILE%\Downloads"
 if not exist "%SCARICATI%\" set "SCARICATI=%USERPROFILE%\Downloads"
 type nul >"%DATI%\copiati.tmp"
@@ -29,7 +30,7 @@ for %%F in ("%SCARICATI%\Rosa MILANAC*.json") do xcopy /d /y "%%~fF" "%QUI%\Rosa
 
 rem --- L'elenco: prima in un file di prova, poi al suo posto, cosi non resta mai a meta.
 set "LIBERO="
-for /f "tokens=3" %%A in ('dir /-c "%~d0\" 2^>nul') do set "LIBERO=%%A"
+for /f "tokens=3" %%A in ('dir /-c "%DISCO%\" 2^>nul') do set "LIBERO=%%A"
 if defined LIBERO for /f "delims=0123456789" %%X in ("%LIBERO%") do set "LIBERO="
 call :elenca >"%DATI%\elenco.tmp" 2>nul
 move /y "%DATI%\elenco.tmp" "%DATI%\elenco.js" >nul
@@ -67,7 +68,7 @@ echo @libero %LIBERO%
 if exist "%QUI%\Regolamento\regolamento.txt" echo @regolamento
 echo @video
 for /r "%CASA%." %%F in (*.mp4 *.webm *.mov *.m4v *.mkv) do echo %%~zF^|%%~tF^|%%~fF
-if /i not "%CASA%"=="%~d0\" if exist "%~d0\PS5\" for /r "%~d0\PS5" %%F in (*.mp4 *.webm *.mov *.m4v *.mkv) do echo %%~zF^|%%~tF^|%%~fF
+if /i not "%CASA%"=="%DISCO%\" if exist "%DISCO%\PS5\" for /r "%DISCO%\PS5" %%F in (*.mp4 *.webm *.mov *.m4v *.mkv) do echo %%~zF^|%%~tF^|%%~fF
 echo @resoconti
 for /r "%QUI%\Resoconti" %%F in (*.pdf) do (
   echo %%~zF^|%%~tF^|%%~fF
