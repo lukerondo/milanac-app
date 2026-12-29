@@ -829,7 +829,8 @@
     return [torna('#rosa', 'La rosa'), testata('Come si usa', 'Dalla PS5 ai voti. I primi due passi si fanno una volta sola.'),
       el('ol', { class: 'guida' }, window.MILANAC_GUIDA ? window.MILANAC_GUIDA.map((g) => passo(g.titolo, ...g.testo)) : null),
       el('div', { class: 'tasti' }, el('button', { type: 'button', class: 'tasto', onclick: () => { stato.esempio = !demo(); location.hash = '#rosa'; disegna(); } }, demo() ? 'Torna ai tuoi dati' : 'Guarda l\'esempio'),
-        Chiavetta.puoScrivere() && el('button', { type: 'button', class: 'tasto', onclick: cercaVideo }, 'Cerca i video a mano'))];
+        Chiavetta.puoScrivere() && el('button', { type: 'button', class: 'tasto', onclick: cercaVideo }, 'Cerca i video a mano')),
+      el('p', { class: 'sotto versione' }, `Versione: ${window.MILANAC_VERSIONE}`)];
   }
 
   // ---------------------------------------------------------------- a destra

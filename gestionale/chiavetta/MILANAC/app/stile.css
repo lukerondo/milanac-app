@@ -324,6 +324,7 @@ blockquote { margin: 8px 0; padding: 12px 14px; border-radius: 10px; background:
 .guida li { position: relative; counter-increment: passo; padding: 0 0 26px 52px; }
 .guida li::before { content: counter(passo); position: absolute; left: 0; top: -3px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #8f7428; color: var(--oro-chiaro); font: 600 18px/1 var(--sport); }
 .guida h2 { font-size: 21px; }
+.versione { margin-top: 22px; }
 .guida p { margin-top: 6px; color: var(--testo2); }
 
 /* ------------------------------------------------------------ a destra: regolamento e scala */

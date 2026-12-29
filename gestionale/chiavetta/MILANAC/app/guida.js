@@ -1,4 +1,5 @@
 /* "Come si usa": i percorsi della PS5 sono quelli delle pagine di assistenza PlayStation in italiano. */
+window.MILANAC_VERSIONE = 'di prova'; // giorno e ora li scrive confeziona.py nello zip
 window.MILANAC_GUIDA = [
   {
     titolo: 'Prepara chiavetta e rosa, una volta sola',
@@ -25,7 +26,7 @@ window.MILANAC_GUIDA = [
   },
   {
     titolo: 'Prepara l\'analisi',
-    testo: ['Apri la partita a sinistra e scrivi che cos\'è, la squadra, l\'avversario e il risultato: si salvano da soli.',
+    testo: ['Apri la partita a sinistra e scrivi che cos\'è, la squadra, l\'avversario e il risultato: si salvano da soli. Puoi farlo anche mentre il pacchetto si prepara.',
       'Poi scegli Prepara il pacchetto: si apre una finestra per indicare il filmato, premi Ctrl+V e Invio. Il gestionale ne ricava le immagini che servono: lavora il PC, niente va su internet.',
       'Manda a Claude il pacchetto e la tattica del capitano in PDF, nella conversazione dove lavori all\'app MILANAC: in una chat qualunque non conosce il metodo dei voti. Più la tattica dice chi deve fare che cosa, più il voto è giusto: in Tattiche, nell\'esempio, ce n\'è una da imitare.'],
   },

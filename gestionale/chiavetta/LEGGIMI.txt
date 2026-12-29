@@ -39,6 +39,7 @@ Una riga vuota separa i paragrafi. **Tra due asterischi** e' grassetto.
 COME SI AGGIORNA
 Estrai lo zip nuovo sopra al vecchio e conferma "Sostituisci".
 Filmati, resoconti, tattiche e rosa restano dove sono.
+La versione e' scritta in fondo a "Come si usa".
 
 Tutto resta dove lo metti: il gestionale non manda niente su internet.
 Fanne ogni tanto una copia: le chiavette si perdono e si rompono.
