@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prepara l'account sviluppatore Apple per l'IPA ad hoc, con la chiave API di App Store Connect.
 
-- Crea l'identificativo dell'app (com.milanacproclub.milanac) se manca.
+- Crea l'identificativo dell'app (com.milanacproclub.milanac) se manca, e gli accende le funzioni
+  che l'app chiede: "Continua con Apple" e le notifiche.
 - Registra gli iPhone del secret IOS_DISPOSITIVI che non ci sono ancora (il repository è pubblico:
   gli UDID non vanno nei file). Quelli registrati a mano su developer.apple.com valgono lo stesso.
 - Scrive in $GITHUB_OUTPUT il Team ID e quanti iPhone sono registrati (il profilo Ad Hoc li
@@ -28,6 +29,11 @@ import jwt  # PyJWT (con cryptography): firma ES256 del token
 
 API = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = "com.milanacproclub.milanac"
+# Le funzioni dei permessi in ios/Runner/Runner.entitlements: senza, il profilo non li contiene.
+CAPABILITIES = {
+    "APPLE_ID_AUTH": [{"key": "APPLE_ID_AUTH_APP_CONSENT", "options": [{"key": "PRIMARY_APP_CONSENT"}]}],
+    "PUSH_NOTIFICATIONS": [],
+}
 UDID = re.compile(r"^[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{16}$|^[0-9A-Fa-f]{40}$")
 
 
@@ -79,6 +85,20 @@ def bundle_id() -> dict:
         "identifier": BUNDLE_ID, "name": "MILANAC", "platform": "IOS"}}})["data"]
 
 
+def enable_capabilities(bundle: dict) -> list[str]:
+    """Accende sull'identificativo le funzioni che mancano; quelle già accese non si toccano."""
+    on = {c["attributes"].get("capabilityType")
+          for c in call("GET", f"/bundleIds/{bundle['id']}/bundleIdCapabilities").get("data", [])}
+    added = [c for c in CAPABILITIES if c not in on]
+    for c in added:
+        call("POST", "/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities",
+            "attributes": {"capabilityType": c, "settings": CAPABILITIES[c]},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}}}}})
+        print(f"Funzione {c} accesa sull'identificativo dell'app.")
+    return added
+
+
 def wanted_devices() -> list[tuple[str, str]]:
     """(nome, UDID) dal secret IOS_DISPOSITIVI: una riga per iPhone, "Nome;UDID"."""
     out = []
@@ -98,6 +118,7 @@ def main() -> int:
         if not os.environ.get(v, "").strip():
             raise SystemExit(f"::error::Manca il secret {v}")
     bundle = bundle_id()
+    enable_capabilities(bundle)
     team = bundle["attributes"].get("seedId", "")
     if not re.fullmatch(r"[A-Z0-9]{10}", team or ""):
         raise SystemExit("::error::Team ID non trovato nell'identificativo dell'app")

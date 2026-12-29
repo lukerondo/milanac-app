@@ -183,8 +183,8 @@ jobs:
       # Archivio senza firma (la mette Xcode all'esportazione, in tutti e due i modi), senza le
       # estensioni facoltative di Agora come l'APK: la stanza vocale è solo audio e l'IPA passa
       # da circa 58 a 32 MB, sotto i 50 MB di Diawi gratuito (tools/ios/senza_estensioni_agora.py).
-      # Le notifiche push su iPhone, quando ci sarà Firebase, chiederanno anche il permesso
-      # aps-environment nella firma: l'archivio non firmato non lo porta.
+      # Con la chiave API il profilo lo fa Xcode, con i permessi che trova nell'archivio
+      # (tools/ios/permessi.sh); uno fatto a mano può non averli, e allora l'app esce senza.
       - name: Archivio
         if: steps.firma.outputs.firmato == 'true' || steps.api.outputs.firmato == 'true'
         run: |
@@ -192,7 +192,9 @@ jobs:
           # Numero da data e ora, come gli APK (ci.yml): si legge in fondo alle Impostazioni.
           flutter build ipa --release --no-codesign --build-number="$(tools/numero_build.sh)" \
             --dart-define-from-file=env/prod.json
-          python3 tools/ios/senza_estensioni_agora.py build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
+          APP=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
+          python3 tools/ios/senza_estensioni_agora.py "$APP"
+          if [ "${{ steps.api.outputs.firmato }}" = true ]; then tools/ios/permessi.sh archivio "$APP"; fi
 
       # Certificato di distribuzione gestito da Apple (nessuna chiave privata da conservare) e
       # profilo Ad Hoc creato o aggiornato da Xcode con tutti gli iPhone registrati.
@@ -225,6 +227,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           cp build/ios/ipa/*.ipa MILANAC.ipa
           rm -f "$RUNNER_TEMP/AuthKey.p8"
+          tools/ios/permessi.sh controlla MILANAC.ipa
           echo "IPA=MILANAC.ipa" >> "$GITHUB_ENV"
 
       - name: IPA firmato (ad hoc)

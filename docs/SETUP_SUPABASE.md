@@ -73,9 +73,12 @@ pulsanti: appena ne attivi uno compare da solo, senza una versione nuova. Fa ecc
 L'app usa il pannello dell'iPhone, non il browser: basta un interruttore, senza chiavi da rinnovare.
 
 1. https://developer.apple.com/account → *Certificates, IDs & Profiles* → *Identifiers* →
-   `com.milanacproclub.milanac`: *Sign in with Apple* dev'essere spuntato (le build per iPhone lo richiedono già).
+   `com.milanacproclub.milanac`: *Sign in with Apple* dev'essere spuntato (lo accendono da sole le build per iPhone).
 2. Supabase → *Authentication → Sign In / Providers → Apple* → abilita, in **Client IDs** scrivi
    `com.milanacproclub.milanac` e salva. Il campo del secret resta vuoto: serve solo a chi entra dal browser.
+3. Provalo su un iPhone vero con l'app di TestFlight, prima di mandarla ad Apple. Nel 2026 ad alcune app nuove il
+   pannello rispondeva "Sign Up Not Completed" per un difetto dei server di Apple, e la revisione le respingeva
+   (https://developer.apple.com/forums/thread/837986). Se succede, spegni l'interruttore: il pulsante sparisce.
 
 Il pulsante compare da solo, solo su iPhone e iPad. Chi si iscrive così entra sempre da lì: sul sito e su Android
 non c'è, e se ha nascosto l'email deve prima farsi mandare una password con "Password dimenticata".

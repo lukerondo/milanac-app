@@ -4,16 +4,18 @@
 Tre comandi, chiamati dal workflow TestFlight:
 
   testflight.py prepara      trova l'app su App Store Connect (bundle com.milanacproclub.milanac,
-                             va creata una volta a mano dal sito) e sceglie il numero della build:
-                             data e ora, come gli APK. Scrive app e build in $GITHUB_OUTPUT.
+                             va creata una volta a mano dal sito), accende sull'identificativo le
+                             funzioni che l'app chiede (apple_api.py) e sceglie il numero della
+                             build: data e ora, come gli APK. Scrive app e build in $GITHUB_OUTPUT.
   testflight.py distribuisci aspetta che Apple finisca di elaborare la build caricata, la mette
                              nel gruppo di tester esterni "Club" (lo crea se manca, con il link
                              pubblico attivo), scrive il "Cosa testare" della build (NOVITA, o un
                              testo standard dove manca) e le informazioni pubbliche rimaste vuote
                              (descrizione, email del club, indirizzo della privacy), poi la manda
-                             alla revisione beta di Apple. Se manca l'account di prova, o se
-                             Apple rifiuta, dice quali campi mancano e si ferma senza errore: la
-                             build è comunque pronta per i tester interni.
+                             alla revisione beta di Apple. Se manca l'account di prova, se nella
+                             build manca il permesso di "Continua con Apple", o se Apple rifiuta,
+                             dice che cosa manca e si ferma senza errore: la build è comunque
+                             pronta per i tester interni.
   testflight.py stato        legge soltanto: a che punto sono le ultime build, i gruppi di tester
                              e le informazioni sul test.
 
@@ -66,6 +68,9 @@ EXTERNAL_STATES = {
 # Da questi stati in poi una seconda richiesta di revisione non serve.
 ALREADY_SENT = {"WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED",
                 "READY_FOR_BETA_TESTING", "IN_BETA_TESTING"}
+
+# Il permesso di "Continua con Apple" nella firma: senza, il pulsante compare e dà errore.
+APPLE_SIGN_IN = "com.apple.developer.applesignin"
 
 Call = Callable[..., dict]
 Pages = Callable[[str], list]
@@ -239,6 +244,17 @@ def reviewer_locked_out(call: Call, app_id: str) -> bool:
     return bool(a) and _empty(a.get("demoAccountName"))
 
 
+def without_apple_sign_in(call: Call, build_id: str) -> bool:
+    """La build caricata non ha il permesso di "Continua con Apple", come lo ha letto Apple dalla
+    firma (tools/ios/permessi.sh). Se Apple non dice i permessi si va avanti."""
+    try:
+        bundles = call("GET", f"/builds/{build_id}?include=buildBundles", quiet=True).get("included") or []
+    except ApiError:
+        return False
+    signed = [json.dumps(e) for b in bundles if (e := b["attributes"].get("entitlements"))]
+    return bool(signed) and not any(APPLE_SIGN_IN in e for e in signed)
+
+
 def latest_builds(pages: Pages, app_id: str) -> list[dict]:
     q = urllib.parse.urlencode({"filter[app]": app_id, "sort": "-uploadedDate", "limit": 200})
     return pages(f"/builds?{q}")
@@ -260,6 +276,11 @@ def distribute(call: Call, pages: Pages, app_id: str, number: str, *, whats_new:
     if state in ALREADY_SENT:
         print(f"Build {number}: {EXTERNAL_STATES[state]}. Non serve chiedere di nuovo.")
         return EXTERNAL_STATES[state]
+    if without_apple_sign_in(call, build["id"]):
+        print(f"::warning::Build {number} non mandata alla revisione beta: nella firma manca il "
+              "permesso di \"Continua con Apple\" e il pulsante darebbe errore anche a chi controlla. "
+              "Scegline una più recente o fanne una nuova.")
+        return "nel gruppo, manca il permesso di Apple"
     missing = missing_test_info(call, pages, app_id, build)
     if reviewer_locked_out(call, app_id):
         print("::warning::Build non mandata alla revisione beta: Apple deve poter entrare nell'app "
@@ -302,8 +323,9 @@ def report(call: Call, pages: Pages, app_id: str, how_many: int = 6) -> list[str
         state = _get(call, f"/builds/{b['id']}/buildBetaDetail").get("externalBuildState", "?")
         if b["attributes"].get("expired"):
             state = "EXPIRED"
+        apple = ", senza il permesso di Apple" if without_apple_sign_in(call, b["id"]) else ""
         lines.append(f"Versione {version}, build {numbers[b['id']]}: "
-                     f"{EXTERNAL_STATES.get(state, state)}.")
+                     f"{EXTERNAL_STATES.get(state, state)}{apple}.")
     if not builds:
         lines.append("Nessuna build caricata.")
     q = urllib.parse.urlencode({"filter[app]": app_id, "limit": 200})
@@ -376,7 +398,9 @@ def main(argv: list[str]) -> int:
     app = find_app(pages)
     if argv[1] == "prepara":
         number = next_build_number(pages, app["id"])
-        team = apple_api.bundle_id()["attributes"].get("seedId", "")
+        bundle = apple_api.bundle_id()
+        apple_api.enable_capabilities(bundle)
+        team = bundle["attributes"].get("seedId", "")
         print(f"App \"{app['attributes'].get('name')}\" trovata (team {team}): la nuova build "
               f"sarà la {number}.")
         out = os.environ.get("GITHUB_OUTPUT")
