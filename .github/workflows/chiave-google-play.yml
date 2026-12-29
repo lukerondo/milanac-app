@@ -1,8 +1,8 @@
 name: Chiave per Google Play
 
 # Prepara la copia cifrata della chiave di firma del club da dare a Google Play: con la stessa chiave
-# l'app del Play Store si installa sopra l'APK che i ragazzi hanno già (docs/PUBBLICAZIONE.md, "Chi ha
-# già l'APK di prova"). Fa girare PEPK, lo strumento di Google, per chi non ha Java sul computer.
+# l'app del Play Store si installa sopra l'APK che i ragazzi hanno già (docs/PUBBLICAZIONE.md, "Dare a
+# Google la chiave del club"). Fa girare PEPK, lo strumento di Google, per chi non ha Java sul computer.
 # Solo a mano, e solo prima della prima release in test aperto o in produzione.
 #
 # Il repository è pubblico, quindi anche il file che esce, ma lo apre solo chi ha dato la chiave
