@@ -1,0 +1,95 @@
+name: Chiave per Google Play
+
+# Prepara la copia cifrata della chiave di firma del club da dare a Google Play: con la stessa chiave
+# l'app del Play Store si installa sopra l'APK che i ragazzi hanno già (docs/PUBBLICAZIONE.md, "Chi ha
+# già l'APK di prova"). Fa girare PEPK, lo strumento di Google, per chi non ha Java sul computer.
+# Solo a mano, e solo prima della prima release in test aperto o in produzione.
+#
+# Il repository è pubblico, quindi anche il file che esce, ma lo apre solo chi ha dato la chiave
+# pubblica: si incolla soltanto quella scaricata da Play Console, mai una ricevuta da qualcuno.
+# Google la fa scadere in fretta: si scarica, si lancia il workflow e si carica il file di seguito.
+# Secret: gli stessi quattro di "Rilascio Android".
+on:
+  workflow_dispatch:
+    inputs:
+      chiave_pubblica:
+        description: "Il testo di encryption_public_key.pem, il file scaricato da Play Console (aprilo con Blocco note o TextEdit, copia tutto e incolla)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  chiave:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Letta dal file dell'evento: in env o nel testo dello script GitHub la scriverebbe nei log, e
+      # per sbaglio potrebbe essere una chiave privata.
+      - name: Chiave pubblica di Google
+        run: |
+          jq -r '.inputs.chiave_pubblica // empty' "$GITHUB_EVENT_PATH" \
+            | tools/android/chiave_google.sh "$RUNNER_TEMP/google.pem"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # PEPK prende le password solo da una tastiera vera (con stdin si ferma) o dalla riga di comando,
+      # che ristampa nei log se un'opzione è sbagliata. Allora riceve una copia della chiave con una
+      # password usa e getta: quelle del club le legge solo keytool, dall'ambiente.
+      - name: Copia cifrata della chiave del club
+        id: copia
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 mancante (vedi docs/PUBBLICAZIONE.md)"; exit 1
+          fi
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o pepk.jar \
+            https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+          echo "$KEYSTORE_BASE64" | base64 --decode > club.jks
+          USA_E_GETTA=$(openssl rand -hex 24)
+          export USA_E_GETTA
+          keytool -importkeystore -noprompt -srckeystore club.jks -srcstorepass:env STORE_PASSWORD \
+            -srcalias "$KEY_ALIAS" -srckeypass:env KEY_PASSWORD \
+            -destkeystore copia.p12 -destalias chiave -deststorepass:env USA_E_GETTA || {
+            echo "::error::La chiave del club non si apre: controlla i secret ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD"; exit 1
+          }
+          java -jar pepk.jar --keystore=copia.p12 --keystore-pass="$USA_E_GETTA" --alias=chiave \
+            --output=chiave-google-play.zip --include-cert \
+            --rsa-aes-encryption --encryption-key-path=google.pem
+          rm club.jks copia.p12
+          # Dentro devono esserci la chiave cifrata e il suo certificato.
+          unzip -tq chiave-google-play.zip encryptedPrivateKey certificate.pem
+          # Solo l'inizio dell'impronta: basta per riconoscere la chiave in Play Console.
+          IMPRONTA=$(unzip -p chiave-google-play.zip certificate.pem \
+            | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | cut -c1-11)
+          echo "impronta=$IMPRONTA" >> "$GITHUB_OUTPUT"
+      # Così com'è: Play Console vuole lo .zip che scrive PEPK, e GitHub lo chiuderebbe in un altro
+      # .zip. Si può evitare solo dalla v7, con archive: false; il nome è quello del file.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/chiave-google-play.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+      # Senza link diretto al file: GitHub copre i secret anche qui, e l'alias della chiave è un pezzo
+      # dell'indirizzo del repository.
+      - name: Che cosa fare adesso
+        env:
+          IMPRONTA: ${{ steps.copia.outputs.impronta }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<FINE
+          ## La chiave per Google Play è pronta
+
+          1. In questa pagina, sotto **Artifacts**, clicca **chiave-google-play.zip**: si scarica. Non aprirlo. Con Safari usa un altro browser: gli zip li apre da solo.
+          2. Torna subito nella pagina di Play Console da cui hai scaricato la chiave pubblica e carica lì il file. Salta la nuova chiave di caricamento, che è facoltativa, e premi **Salva**.
+          3. Se Play Console dice che la chiave pubblica è scaduta, scaricane un'altra e rilancia questo workflow.
+          4. Alla fine controlla: in Play Console l'impronta SHA-256 della **chiave di firma dell'app** deve cominciare con \`$IMPRONTA\`.
+          FINE
