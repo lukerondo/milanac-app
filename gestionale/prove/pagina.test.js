@@ -16,6 +16,7 @@ test('chiavetta vuota: si vede l\'esempio, dichiarato', async () => {
   await p.click('#apri-guida');
   await titolo(p, 'Come si usa');
   assert.equal(await p.locator('.guida > li').count(), 6);
+  assert.equal(await p.locator('.versione').textContent(), 'Versione: di prova');
   assert.equal(await p.evaluate(() => [document.scrollingElement.scrollTop, document.body.scrollTop, document.querySelector('.testata').getBoundingClientRect().top].join()), '0,0,0');
   await p.getByRole('button', { name: 'Torna ai tuoi dati' }).click();
   assert.match(await p.locator('.invito').textContent(), /Scarica la rosa per il gestionale/);

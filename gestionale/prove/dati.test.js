@@ -204,10 +204,13 @@ test('lo zip del pacchetto si apre con gli attrezzi di tutti', async () => {
   z.aggiungi('più.txt', 'così');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zip-'));
   const f = path.join(dir, 'a.zip');
-  fs.writeFileSync(f, Buffer.from(await z.chiudi().arrayBuffer()));
-  const py = 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(ascii([(i.filename,i.date_time) for i in z.infolist()]),z.read(z.namelist()[1]).decode().encode("ascii","backslashreplace").decode())';
+  // Si richiude con altri dati quante volte serve: le immagini restano quelle.
+  z.riponi();
+  z.chiudi([['partita.json', 'prima']]);
+  fs.writeFileSync(f, Buffer.from(await z.chiudi([['partita.json', 'dopo']]).arrayBuffer()));
+  const py = 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(ascii([(i.filename,i.date_time) for i in z.infolist()]),b" ".join(map(z.read,z.namelist()[1:])).decode().encode("ascii","backslashreplace").decode())';
   const python = process.platform === 'win32' ? 'python' : 'python3';
-  assert.equal(execFileSync(python, ['-I', '-c', py, f]).toString().trim(), "[('f_00000.00.webp', (2026, 12, 29, 21, 45, 30)), ('pi\\xf9.txt', (2026, 12, 29, 21, 45, 30))] cos\\xec");
+  assert.equal(execFileSync(python, ['-I', '-c', py, f]).toString().trim(), "[('f_00000.00.webp', (2026, 12, 29, 21, 45, 30)), ('pi\\xf9.txt', (2026, 12, 29, 21, 45, 30)), ('partita.json', (2026, 12, 29, 21, 45, 30))] cos\\xec dopo");
   fs.rmSync(dir, { recursive: true });
   assert.equal(P.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
   assert.deepEqual(P.tempi(10, 16, 2), [10, 12, 14]);

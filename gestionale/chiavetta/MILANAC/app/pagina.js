@@ -547,8 +547,8 @@
       el('label', { class: 'ordine' }, 'Velocità ', velocita)));
     pezzo.chiudi = () => { video.pause(); video.removeAttribute('src'); video.load(); libera(); };
     apri(0);
-    // impegno: 'lavoro' mentre si prepara un pacchetto, 'pronto' finché non è stato salvato.
-    return { pezzo, vai, video, attuale: () => p.video[quale], impegno: null, smetti: () => {} };
+    // impegno: 'lavoro' mentre si prepara un pacchetto, 'pronto' finché non è stato salvato. rivedi: i dati sono cambiati.
+    return { pezzo, vai, video, attuale: () => p.video[quale], impegno: null, rivedi: () => {}, smetti: () => {} };
   }
 
   let aperto = null;
@@ -570,15 +570,14 @@
     x.pdf && el('a', { class: 'tasto pieno', href: indirizzo(x.pdf), target: '_blank', rel: 'noopener' }, icona('pdf'), 'Resoconto in PDF'));
     let testa = intesta(p);
     if (!a) {
-      const prepara = preparazione(p, l);
       const dati = modulo(p, (nuova) => {
         const t2 = intesta(nuova);
         testa.replaceWith(t2);
         testa = t2;
         titoloFinestra();
-        if (prepara) prepara.aggiorna();
+        l.rivedi();
       });
-      return [torna('#rosa', 'La rosa'), testa, l.pezzo, dati, prepara];
+      return [torna('#rosa', 'La rosa'), testa, l.pezzo, dati, preparazione(p, l)];
     }
     const perRuolo = [...a.voti].sort((x, y) => Dati.RUOLI.indexOf(x.ruolo) - Dati.RUOLI.indexOf(y.ruolo));
     const chi = (v) => giocatori.find((g) => g.voti.some((x) => x.origine === v));
@@ -677,7 +676,14 @@
     let ferma = false;
     let indirizzi = [];
     const libera = () => { indirizzi.forEach((u) => URL.revokeObjectURL(u)); indirizzi = []; };
-    l.smetti = () => { ferma = true; libera(); };
+    // Il pacchetto già pronto: le immagini restano, i dati della partita si rimettono ogni volta che cambiano.
+    let rimetti = () => {};
+    l.smetti = () => { ferma = true; rimetti = () => {}; libera(); };
+    l.rivedi = () => { aggiorna(); rimetti(); };
+
+    /** Che cosa fare adesso. Un pacchetto pronto e non salvato resta lì sotto finché non ne parte un altro. */
+    const aiuto = el('div');
+    const aiuta = (...pezzi) => { aiuto.replaceChildren(...pezzi); if (l.impegno) esito.prepend(aiuto); else esito.replaceChildren(aiuto); };
 
     /** Che cosa finirà nel pacchetto, e che cosa manca. */
     function aggiorna() {
@@ -690,12 +696,24 @@
         !quanti && el('b', {}, 'Manca la rosa: in Come si usa c\'è scritto come scaricarla dall\'app.')].filter(Boolean));
     }
 
+    /** I dati della partita come sono adesso, compresi quelli scritti un attimo fa o mentre si aspettava. */
+    function scheda() {
+      calcola();
+      const q = adesso(p);
+      return {
+        // Rifacendo un'analisi l'id resta quello: con un altro la partita comparirebbe due volte.
+        id: q.analisi ? q.analisi.id : Dati.scriviData(q.data).replace('T', '-').replace(':', ''),
+        partita: { data: Dati.scriviData(q.data), partita: q.tipo, squadra: q.squadra, avversario: q.avversario, risultato: q.risultato, competizione: q.competizione },
+        rosa: nomi(),
+      };
+    }
+
     async function chiediFile() {
       const v = l.attuale();
       if (v && v.maniglia) { parti(await v.maniglia.getFile()); return; }
       const dove = v && percorsoWindows(v);
       const copiato = dove && (await copia(dove));
-      esito.replaceChildren(el('p', {}, copiato ? 'Nella finestra premi Ctrl+V, poi Invio: il percorso del filmato è già copiato.' : 'Nella finestra scegli lo stesso filmato:'),
+      aiuta(el('p', {}, copiato ? 'Nella finestra premi Ctrl+V, poi Invio: il percorso del filmato è già copiato.' : 'Nella finestra scegli lo stesso filmato:'),
         el('p', { class: 'sotto lungo' }, dove || (v ? v.nome : '')));
       file.click();
     }
@@ -708,38 +726,31 @@
       const v = l.attuale();
       // Lo stesso filmato con un altro nome si riconosce dal peso.
       if (v && !comunque && scelto.name.toLowerCase() !== v.nome.toLowerCase() && scelto.size !== v.byte) {
-        esito.replaceChildren(el('p', {}, el('b', {}, 'Non è il filmato di questa partita. ')),
+        aiuta(el('p', {}, el('b', {}, 'Non è il filmato di questa partita. ')),
           el('p', { class: 'lungo' }, `Hai scelto ${scelto.name}. Questa partita è ${v.nome}.`),
           el('div', { class: 'tasti' }, el('button', { type: 'button', class: 'tasto', onclick: chiediFile }, 'Scegli di nuovo'),
             el('button', { type: 'button', class: 'tasto', onclick: () => parti(scelto, true) }, 'Usa quello che ho scelto')));
         return;
       }
-      calcola();
-      const q = adesso(p);
       l.video.pause();
       ferma = false;
+      rimetti = () => {};
       libera();
       l.impegno = 'lavoro';
       avvia.disabled = true;
       const barra = el('progress', { max: '1', value: '0', 'aria-label': 'Avanzamento' });
       const parole2 = el('p', {}, 'Apro il filmato.');
       esito.replaceChildren(barra, parole2, el('button', { type: 'button', class: 'tasto', onclick: () => { ferma = true; } }, 'Ferma'));
-      let zip = null;
+      let fatto = null;
       try {
-        zip = await Pacchetto.prepara({
+        fatto = await Pacchetto.prepara({
           file: scelto, nome: v && v.nome, da: inizio, a: fine, passo: +passo.value, larghezza: +nitidezza.value, fermo: () => ferma,
-          scheda: {
-            // Rifacendo un'analisi l'id resta quello: con un altro la partita comparirebbe due volte.
-            id: q.analisi ? q.analisi.id : Dati.scriviData(q.data).replace('T', '-').replace(':', ''),
-            partita: { data: Dati.scriviData(q.data), partita: q.tipo, squadra: q.squadra, avversario: q.avversario, risultato: q.risultato, competizione: q.competizione },
-            rosa: nomi(),
-          },
           avanza: (s) => {
             barra.value = s.fatti / s.totale;
             parole2.textContent = `Immagini: ${s.fatti} su ${s.totale}, ${Dati.peso(s.byte)}.${s.fatti > 5 ? ` Mancano circa ${s.mancano < 60 ? plurale(Math.ceil(s.mancano), 'secondo', 'secondi') : plurale(Math.round(s.mancano / 60), 'minuto', 'minuti')}.` : ''} Lascia aperta questa finestra.`;
           },
         });
-        if (!zip) esito.replaceChildren(el('p', {}, 'Fermato: non è stato creato nessun file.'));
+        if (!fatto) esito.replaceChildren(el('p', {}, 'Fermato: non è stato creato nessun file.'));
       } catch (e) {
         esito.replaceChildren(el('p', { class: 'male' }, e.message === 'illeggibile'
           ? 'Il browser non riesce a leggere questo filmato. Per i prossimi scegli il formato MP4: in Come si usa c\'è scritto dove.'
@@ -747,27 +758,54 @@
       }
       avvia.disabled = false;
       l.impegno = null;
-      if (zip) pronto(zip, scelto, q);
+      if (fatto) pronto(fatto, scelto);
     }
 
-    function pronto(zip, scelto, q) {
-      const quandoNome = Dati.scriviData(q.data).replace('T', ' ').replace(':', '.');
-      const nome = (i) => `MILANAC analisi ${quandoNome}${zip.length > 1 ? ` (${i + 1} di ${zip.length})` : ''}.zip`;
-      const richiesta = `Ti allego il pacchetto di ${q.avversario ? `${Dati.SQUADRE[q.squadra] || 'MILANAC'} - ${q.avversario}` : 'una nostra partita'} di ${Dati.giornoLungo(q.data)}`
-        + ` (${plurale(zip.length, 'file zip', 'file zip')}) e la tattica del capitano in PDF. Analizza la partita con il metodo analisi-partita del progetto e preparami il resoconto con i voti.`;
-      const copiato = el('button', { type: 'button', class: 'tasto', onclick: async () => { copiato.textContent = (await copia(richiesta)) ? 'Copiato' : 'Copia non riuscita: seleziona il testo'; } }, 'Copia il messaggio');
-      const daSalvare = new Set(zip.keys());
-      l.impegno = 'pronto';
-      indirizzi = zip.map((b) => URL.createObjectURL(b));
+    function pronto({ quante, chiudi }, scelto) {
+      const frase = el('blockquote');
+      const copiato = el('button', { type: 'button', class: 'tasto', onclick: async () => { copiato.textContent = (await copia(frase.textContent)) ? 'Copiato' : 'Copia non riuscita: seleziona il testo'; } });
+      const cambiati = el('p', { class: 'cambiati', hidden: true }, `I dati della partita sono cambiati: salva di nuovo ${quante > 1 ? 'tutte le parti' : 'il pacchetto'} e manda ${quante > 1 ? 'quelle' : 'quello'} con scritto "corretto".`);
+      const daSalvare = new Set();
+      const tasti = Array.from({ length: quante }, (_, i) => el('a', {
+        class: 'tasto',
+        onclick: (e) => {
+          rimetti();
+          daSalvare.delete(i);
+          if (!daSalvare.size) { l.impegno = null; cambiati.hidden = true; }
+          e.currentTarget.classList.add('salvato');
+        },
+      }));
+      let dentroOra = '';
+      let correzioni = 0;
+      rimetti = () => {
+        const dati = scheda();
+        if (JSON.stringify(dati) === dentroOra) return;
+        // Tra i Download c'è già quello di prima: il nuovo ha un altro nome, per non mandare quello vecchio.
+        if (dentroOra && daSalvare.size < quante) { correzioni += 1; cambiati.hidden = false; }
+        dentroOra = JSON.stringify(dati);
+        l.impegno = 'pronto';
+        libera();
+        const zip = chiudi(dati);
+        indirizzi = zip.map((b) => URL.createObjectURL(b));
+        const q = dati.partita;
+        tasti.forEach((t, i) => {
+          t.href = indirizzi[i];
+          t.download = `MILANAC analisi ${q.data.replace('T', ' ').replace(':', '.')}${correzioni ? ` corretto${correzioni > 1 ? ` ${correzioni}` : ''}` : ''}${quante > 1 ? ` (${i + 1} di ${quante})` : ''}.zip`;
+          t.textContent = `${quante > 1 ? `Parte ${i + 1}` : 'Il pacchetto'}, ${Dati.peso(zip[i].size)}`;
+          t.classList.remove('salvato');
+          daSalvare.add(i);
+        });
+        frase.textContent = `Ti allego il pacchetto di ${q.avversario ? `${Dati.SQUADRE[q.squadra] || 'MILANAC'} - ${q.avversario}` : 'una nostra partita'} di ${Dati.giornoLungo(Dati.leggiData(q.data))}`
+          + ` (${plurale(quante, 'file zip', 'file zip')}) e la tattica del capitano in PDF. Analizza la partita con il metodo analisi-partita del progetto e preparami il resoconto con i voti.`;
+        copiato.textContent = 'Copia il messaggio';
+      };
+      rimetti();
       esito.replaceChildren(
-        el('h3', {}, zip.length > 1 ? `Pronto, in ${zip.length} file` : 'Pronto'),
+        el('h3', {}, quante > 1 ? `Pronto, in ${quante} file` : 'Pronto'),
         el('ol', { class: 'passi' },
-          el('li', {}, 'Salva sul PC ', el('div', { class: 'tasti' }, zip.map((b, i) => el('a', {
-            class: 'tasto', href: indirizzi[i], download: nome(i),
-            onclick: (e) => { daSalvare.delete(i); if (!daSalvare.size) l.impegno = null; e.currentTarget.classList.add('salvato'); },
-          }, zip.length > 1 ? `Parte ${i + 1}, ${Dati.peso(b.size)}` : `Il pacchetto, ${Dati.peso(b.size)}`)))),
-          el('li', {}, 'Nella conversazione con Claude dove lavori all\'app MILANAC allega ', zip.length > 1 ? 'tutte le parti' : 'il pacchetto', ' e la tattica del capitano in PDF, poi manda questo messaggio:',
-            el('blockquote', {}, richiesta), copiato),
+          el('li', {}, 'Salva sul PC ', el('div', { class: 'tasti' }, tasti), cambiati),
+          el('li', {}, 'Nella conversazione con Claude dove lavori all\'app MILANAC allega ', quante > 1 ? 'tutte le parti' : 'il pacchetto', ' e la tattica del capitano in PDF, poi manda questo messaggio:',
+            frase, copiato),
           el('li', {}, 'Quando arriva il resoconto in PDF scaricalo e riapri il gestionale: lo trova da solo nei Download.')),
         el('p', { class: 'sotto' }, `Ricavato da ${scelto.name}. Il filmato originale non è cambiato.`));
     }
@@ -780,7 +818,6 @@
         el('label', {}, 'Un\'immagine ogni ', passo), el('label', {}, 'Nitidezza ', nitidezza)),
       el('p', { class: 'sotto' }, 'Tieni dentro la lobby con i nomi e i ruoli, all\'inizio, e le prestazioni dei compagni, alla fine. Taglia il resto.'),
       avvia, dentro, file, esito);
-    sezione.aggiorna = aggiorna;
     aggiorna();
     return sezione;
   }
@@ -792,7 +829,8 @@
     return [torna('#rosa', 'La rosa'), testata('Come si usa', 'Dalla PS5 ai voti. I primi due passi si fanno una volta sola.'),
       el('ol', { class: 'guida' }, window.MILANAC_GUIDA ? window.MILANAC_GUIDA.map((g) => passo(g.titolo, ...g.testo)) : null),
       el('div', { class: 'tasti' }, el('button', { type: 'button', class: 'tasto', onclick: () => { stato.esempio = !demo(); location.hash = '#rosa'; disegna(); } }, demo() ? 'Torna ai tuoi dati' : 'Guarda l\'esempio'),
-        Chiavetta.puoScrivere() && el('button', { type: 'button', class: 'tasto', onclick: cercaVideo }, 'Cerca i video a mano'))];
+        Chiavetta.puoScrivere() && el('button', { type: 'button', class: 'tasto', onclick: cercaVideo }, 'Cerca i video a mano')),
+      el('p', { class: 'sotto versione' }, `Versione: ${window.MILANAC_VERSIONE}`)];
   }
 
   // ---------------------------------------------------------------- a destra
@@ -902,7 +940,7 @@
   }
 
   /** Rifà tutto; la pagina al centro resta com'è se c'è un pacchetto in lavorazione. */
-  function disegna() { calcola(); disegnaTestata(); disegnaSinistra(); if (!impegno()) disegnaCentro(); disegnaDestra(); }
+  function disegna() { calcola(); disegnaTestata(); disegnaSinistra(); if (impegno()) aperto.rivedi(); else disegnaCentro(); disegnaDestra(); }
 
   // ---------------------------------------------------------------- file aggiunti e video cercati
 

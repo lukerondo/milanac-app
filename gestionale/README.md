@@ -13,7 +13,7 @@ Una pagina che vive su una chiavetta USB, o in una cartella del PC: a sinistra i
 | `strumenti/resoconto.js` | Da un'analisi in JSON al resoconto in PDF, con i dati nascosti in fondo |
 | `strumenti/fogli.py` | Dai pacchetti mandati in chat ai fogli di immagini da guardare |
 | `strumenti/regolamento.py` | Porta qui il regolamento dell'app; con `--check` controlla che sia lo stesso |
-| `strumenti/confeziona.py` | Fa lo zip da estrarre sulla chiavetta |
+| `strumenti/confeziona.py` | Fa lo zip da estrarre sulla chiavetta e ci scrive la versione |
 | `strumenti/esempio/` | Giocatori, partite, voti e filmato inventati, mostrati finché la chiavetta è vuota |
 | `prove/` | Prove dei dati, della pagina nel browser e dell'avvio su Windows |
 
