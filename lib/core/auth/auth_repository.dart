@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
@@ -40,6 +42,11 @@ EmailSignUpResult signUpResultOf(AuthResponse res) {
   return EmailSignUpResult.needsConfirmation;
 }
 
+/// iOS risponde "errore sconosciuto" soprattutto quando sull'iPhone non c'è un account Apple.
+const appleFailedText =
+    'Accesso con Apple non riuscito: controlla nelle Impostazioni dell\'iPhone di essere entrato '
+    'con il tuo account Apple.';
+
 const alreadyRegisteredText =
     'Esiste già un account con questa email: prova ad accedere o recupera la password.';
 
@@ -53,6 +60,10 @@ String webAppUrl(Uri base) => Uri(
 ).toString();
 
 abstract class AuthRepository {
+  /// Nome e cognome dati da Apple, che li dice solo al primo accesso: la registrazione li fa
+  /// trovare già scritti (Apple non vuole che l'app li richieda).
+  ({String first, String last})? appleName;
+
   /// Gli accessi social che funzionano adesso.
   Future<Set<LoginMethod>> loginMethods();
   Future<void> signIn(LoginMethod method);
@@ -75,6 +86,9 @@ class SupabaseAuthRepository implements AuthRepository {
   SupabaseAuthRepository(this._client);
 
   final SupabaseClient _client;
+
+  @override
+  ({String first, String last})? appleName;
 
   /// Dove riportano i link delle email (conferma, password dimenticata) e i login
   /// social: sul telefono all'app, nel browser alla pagina da cui la web app è aperta.
@@ -111,10 +125,7 @@ class SupabaseAuthRepository implements AuthRepository {
           scopes: 'email openid profile',
         );
       case LoginMethod.apple:
-        await _client.auth.signInWithOAuth(
-          OAuthProvider.apple,
-          redirectTo: _redirect,
-        );
+        await _signInWithApple();
       case LoginMethod.yahoo:
         // Provider OIDC personalizzato configurato in Supabase con identificativo "custom:yahoo".
         await _client.auth.signInWithOAuth(
@@ -123,6 +134,36 @@ class SupabaseAuthRepository implements AuthRepository {
           scopes: 'openid email profile',
         );
     }
+  }
+
+  /// Con il pannello dell'iPhone, senza browser: su Supabase basta il nome del pacchetto
+  /// (docs/SETUP_SUPABASE.md, punto 6), senza la chiave da rifare ogni 6 mesi.
+  Future<void> _signInWithApple() async {
+    final nonce = _client.auth.generateRawNonce();
+    final AuthorizationCredentialAppleID apple;
+    try {
+      apple = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+        nonce: sha256.convert(utf8.encode(nonce)).toString(),
+      );
+    } on SignInWithAppleAuthorizationException catch (e) {
+      // Pannello chiuso: chi ha cambiato idea non ha bisogno di un avviso.
+      if (e.code == AuthorizationErrorCode.canceled) return;
+      throw const AuthException(appleFailedText);
+    }
+    final token = apple.identityToken;
+    if (token == null) throw const AuthException(appleFailedText);
+    final (first, last) = (apple.givenName ?? '', apple.familyName ?? '');
+    // Prima di entrare: la pagina di registrazione si apre appena c'è la sessione.
+    if ('$first$last'.isNotEmpty) appleName = (first: first, last: last);
+    await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.apple,
+      idToken: token,
+      nonce: nonce,
+    );
   }
 
   @override
@@ -184,6 +225,8 @@ class SupabaseAuthRepository implements AuthRepository {
 
 /// In demo (e nei test) non c'è nessun server: ogni azione è un finto successo.
 class DemoAuthRepository implements AuthRepository {
+  @override
+  ({String first, String last})? appleName;
   @override
   Future<Set<LoginMethod>> loginMethods() async => LoginMethod.values.toSet();
   @override

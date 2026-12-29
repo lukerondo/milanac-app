@@ -70,26 +70,44 @@ pulsanti: appena ne attivi uno compare da solo, senza una versione nuova. Fa ecc
    `env/prod.json`. Il pulsante arriva con la versione successiva.
 
 ## 6. Apple (obbligatorio per l'App Store)
-1. https://developer.apple.com/account → *Certificates, IDs & Profiles*
-   - **Identifiers → App IDs**: `com.milanacproclub.milanac`, abilita *Sign in with Apple*
-   - **Identifiers → Services IDs**: es. `com.milanacproclub.milanac.signin`, abilita *Sign in with Apple*,
-     Domain: `bxtnvgnxfyzwamfdnmkx.supabase.co`, Return URL: l'URL di callback sopra
-   - **Keys**: nuova chiave con *Sign in with Apple* → scarica il file `.p8` (si scarica una sola volta!)
-2. Supabase → *Providers → Apple* → abilita, inserisci Services ID e genera il secret
-   seguendo le istruzioni del pannello (Team ID, Key ID, file .p8).
-   ⚠️ Il secret Apple scade ogni 6 mesi: va rigenerato (promemoria nel calendario!).
+L'app usa il pannello dell'iPhone, non il browser: basta un interruttore, senza chiavi da rinnovare.
+
+1. https://developer.apple.com/account → *Certificates, IDs & Profiles* → *Identifiers* →
+   `com.milanacproclub.milanac`: *Sign in with Apple* dev'essere spuntato (le build per iPhone lo richiedono già).
+2. Supabase → *Authentication → Sign In / Providers → Apple* → abilita, in **Client IDs** scrivi
+   `com.milanacproclub.milanac` e salva. Il campo del secret resta vuoto: serve solo a chi entra dal browser.
+
+Il pulsante compare da solo, solo su iPhone e iPad. Chi si iscrive così entra sempre da lì: sul sito e su Android
+non c'è, e se ha nascosto l'email deve prima farsi mandare una password con "Password dimenticata".
 
 ## 7. Email e password (conferma dell'email, password dimenticata)
-Supabase invia le email di conferma e di recupero, ma il suo server di posta predefinito è solo
-per le prove (pochi messaggi all'ora). Serve un servizio SMTP gratuito, per esempio **Resend**
-(3.000 email al mese) o **Brevo** (300 al giorno):
-1. Crea l'account sul servizio, verifica il dominio o l'indirizzo mittente e crea una **chiave SMTP**.
-2. Supabase → **Project Settings → Authentication → SMTP Settings** → *Enable Custom SMTP*:
-   host, porta, utente e password forniti dal servizio; mittente es. `MILANAC Pro Club <noreply@…>`.
-3. **Authentication → Providers → Email**: lascia attivo *Confirm email* (chi si registra con email
-   entra solo dopo aver aperto il link).
-4. **Authentication → URL Configuration**: l'URL di reindirizzamento `com.milanacproclub.milanac://login-callback`
-   deve essere tra i *Redirect URLs* (serve anche ai link di conferma e di recupero password).
+Supabase invia le email di conferma e di recupero, ma il suo server di posta è solo per le prove: scrive **solo a chi
+fa parte del progetto**, due volte all'ora. Gli altri leggono "L'email non è partita". Serve la posta del club.
+
+**Con il Gmail del club** (gratis, fino a 500 email al giorno):
+1. https://myaccount.google.com/apppasswords con l'account del club → crea una **password per l'app** (16 lettere). La
+   pagina c'è solo se è attiva la verifica in due passaggi.
+2. Supabase → *Authentication → Emails → SMTP Settings* → *Enable Custom SMTP*: mittente l'indirizzo Gmail del club,
+   nome `MILANAC Pro Club`, host `smtp.gmail.com`, porta `465`, utente lo stesso indirizzo, password quella del passo 1.
+3. Cambiare la password dell'account Google annulla quella per l'app: va rifatta.
+
+In alternativa un servizio SMTP, per esempio **Resend** (3.000 email al mese) o **Brevo** (300 al giorno): verifica il
+dominio o l'indirizzo mittente, crea una chiave SMTP e scrivi host, porta, utente e password nella stessa pagina.
+
+Poi:
+- **Authentication → Sign In / Providers → Email**: lascia attivo *Confirm email* (chi si registra con email entra solo
+  dopo aver aperto il link).
+- **Authentication → URL Configuration**: l'URL di reindirizzamento `com.milanacproclub.milanac://login-callback`
+  deve essere tra i *Redirect URLs* (serve anche ai link di conferma e di recupero password).
+- Con la posta propria Supabase parte da 30 email all'ora: si alza in *Authentication → Rate Limits*.
+
+**Un account la cui email non è arrivata** (per esempio quello dei revisori) si conferma a mano dall'SQL Editor:
+```sql
+update auth.users set email_confirmed_at = now()
+where email = 'indirizzo@esempio.it' and email_confirmed_at is null;
+```
+Se l'account non è nemmeno nato, entro 30 minuti dalla password del club scritta nell'app si può crearlo da
+*Authentication → Users → Add user → Create new user* con la stessa email e *Auto Confirm User*.
 
 ## 8. Password del Direttivo
 Chi si registra scegliendo "Faccio parte del Direttivo" deve inserire la **password del Direttivo**

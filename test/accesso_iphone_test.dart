@@ -1,17 +1,27 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:milanac/core/auth/auth_repository.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/theme.dart';
 import 'package:milanac/features/auth/apple_button.dart';
 import 'package:milanac/features/auth/login_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthException, Session, User;
+    show
+        AuthClientOptions,
+        AuthException,
+        AuthFlowType,
+        Session,
+        SupabaseClient,
+        User;
 
 /// La pagina di accesso come la vede chi revisiona l'app per l'App Store.
 void main() {
@@ -145,11 +155,127 @@ void main() {
     }
   });
 
-  testWidgets('Android: niente pulsante di Apple', (tester) async {
-    await open(tester);
-    expect(find.byType(AppleButton), findsNothing);
-    expect(outlined('Continua con Google'), findsOneWidget);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  testWidgets(
+    'Android e Mac: niente pulsante di Apple',
+    (tester) async {
+      await open(tester);
+      expect(find.byType(AppleButton), findsNothing);
+      expect(outlined('Continua con Google'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  group('Continua con Apple', () {
+    /// L'accesso con un pannello di Apple finto, che risponde [answer] o sbaglia con il
+    /// codice [error]. Dice che cosa ha chiesto l'app al pannello e al server.
+    Future<(SupabaseAuthRepository, Map?, Map?)> signIn({
+      Map<String, String?>? answer,
+      String? error,
+    }) async {
+      final messenger =
+          TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+      const channel = MethodChannel(
+        'com.aboutyou.dart_packages.sign_in_with_apple',
+      );
+      Map? asked, sent;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        asked = (call.arguments as List).single as Map;
+        if (error != null) throw PlatformException(code: error);
+        return {'type': 'appleid', ...?answer};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      String part(Map<String, Object> m) =>
+          base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');
+      final client = SupabaseClient(
+        'http://server',
+        'chiave',
+        authOptions: const AuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+          autoRefreshToken: false,
+        ),
+        httpClient: MockClient((request) async {
+          expect(request.url.toString(), contains('grant_type=id_token'));
+          sent = jsonDecode(request.body) as Map;
+          return http.Response(
+            jsonEncode({
+              'access_token':
+                  '${part({'alg': 'HS256'})}.${part({'exp': 4102444800})}.x',
+              'token_type': 'bearer',
+              'expires_in': 3600,
+              'refresh_token': 'r',
+              'user': {
+                'id': 'n1',
+                'aud': 'authenticated',
+                'app_metadata': {'provider': 'apple'},
+                'user_metadata': <String, Object>{},
+                'created_at': '2026-12-29T10:00:00Z',
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      final repo = SupabaseAuthRepository(client);
+      await repo.signIn(LoginMethod.apple);
+      return (repo, asked, sent);
+    }
+
+    test(
+      'il pannello riceve l\'impronta del codice, il server il codice; il nome '
+      'resta per la registrazione',
+      () async {
+        final (repo, asked, sent) = await signIn(
+          answer: {
+            'identityToken': 'gettone',
+            'authorizationCode': 'c',
+            'givenName': 'Mario',
+            'familyName': 'De Rossi',
+          },
+        );
+        expect(asked!['scopes'], ['email', 'fullName']);
+        expect(sent!['provider'], 'apple');
+        expect(sent['id_token'], 'gettone');
+        expect(
+          asked['nonce'],
+          sha256.convert(utf8.encode(sent['nonce'] as String)).toString(),
+        );
+        expect(repo.appleName, (first: 'Mario', last: 'De Rossi'));
+      },
+    );
+
+    test('dal secondo accesso Apple non dice più il nome', () async {
+      final (repo, _, sent) = await signIn(
+        answer: {'identityToken': 'gettone', 'authorizationCode': 'c'},
+      );
+      expect(sent, isNotNull);
+      expect(repo.appleName, isNull);
+    });
+
+    test('pannello chiuso: niente errore e niente richiesta', () async {
+      final (_, asked, sent) = await signIn(
+        error: 'authorization-error/canceled',
+      );
+      expect((asked != null, sent), (true, null));
+    });
+
+    test('iPhone senza account Apple: si dice dove guardare', () async {
+      await expectLater(
+        signIn(error: 'authorization-error/unknown'),
+        throwsA(
+          isA<AuthException>().having(
+            friendlyAuthError,
+            'testo',
+            contains('Impostazioni dell\'iPhone'),
+          ),
+        ),
+      );
+    });
+  });
 
   testWidgets(
     'a fine accesso il foglio di Safari si chiude, solo su iPhone',

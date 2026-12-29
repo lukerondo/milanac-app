@@ -167,10 +167,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final methods = {
       ...ref.watch(loginMethodsProvider).value ?? {LoginMethod.google},
     };
-    // "Accedi con Apple" è obbligatorio su iOS quando si offrono altri login social.
-    if (!kIsWeb &&
-        defaultTargetPlatform != TargetPlatform.iOS &&
-        defaultTargetPlatform != TargetPlatform.macOS) {
+    // "Accedi con Apple" è obbligatorio su iOS quando si offrono altri login social, e si fa
+    // con il pannello dell'iPhone: altrove non c'è.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
       methods.remove(LoginMethod.apple);
     }
     final signUp = _mode == _EmailMode.signUp;
