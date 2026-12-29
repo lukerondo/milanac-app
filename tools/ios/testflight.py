@@ -363,7 +363,7 @@ def report(call: Call, pages: Pages, app_id: str, how_many: int = 6) -> list[str
         name = f"\"{GROUP}\"" if a.get("name") == GROUP else "con un altro nome"
         # Nomi ed email non si chiedono nemmeno.
         fields = urllib.parse.urlencode({"fields[betaTesters]": "state,appDevices", "limit": 200})
-        testers = pages(f"/betaGroups/{g['id']}/betaTesters?{fields}")
+        testers = pages(f"/betaTesters?{fields}&filter%5BbetaGroups%5D={g['id']}")
         inside = [numbers.get(b["id"], "?")
                   for b in pages(f"/betaGroups/{g['id']}/relationships/builds?limit=200")]
         link = "" if a.get("isInternalGroup") else (

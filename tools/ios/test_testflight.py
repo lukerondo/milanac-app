@@ -64,10 +64,10 @@ class FakeAsc:
             return self.app_localizations
         if url.path.startswith("/builds/") and url.path.endswith("/betaBuildLocalizations"):
             return self.build_localizations
-        if url.path.startswith("/betaGroups/") and url.path.endswith("/betaTesters"):
+        if url.path == "/betaTesters":
             assert q["fields[betaTesters]"] == "state,appDevices", "nomi ed email non servono"
             return [{"id": f"T{n}", "attributes": self.tester_attributes.get(n, {"state": "INVITED"})}
-                    for n in range(self.testers[url.path.split("/")[2]])]
+                    for n in range(self.testers[q["filter[betaGroups]"]])]
         if url.path.endswith("/relationships/builds"):
             return [{"id": b["id"]} for b in self.builds]
         raise AssertionError(path)
