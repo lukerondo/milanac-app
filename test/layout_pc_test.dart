@@ -32,6 +32,9 @@ const laptop = Size(1366, 768);
 Future<ProviderContainer> startApp(
   WidgetTester tester, {
   Size size = laptop,
+
+  /// Il momento in cui si apre l'app (null = le 20 di oggi).
+  DateTime? now,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -39,7 +42,7 @@ Future<ProviderContainer> startApp(
   final container = ProviderContainer(
     overrides: [
       // Le 20 di oggi: i messaggi di esempio (di poche ore prima) sono sempre di oggi.
-      clockProvider.overrideWithValue(() => todayAt(20)),
+      clockProvider.overrideWithValue(() => now ?? todayAt(20)),
       voiceRecorderFactoryProvider.overrideWithValue(FakeVoiceRecorder.new),
     ],
   );

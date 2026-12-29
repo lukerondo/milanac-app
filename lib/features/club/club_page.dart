@@ -8,6 +8,7 @@ import '../../core/auth/providers.dart';
 import '../../core/errors.dart';
 import '../../core/theme.dart';
 import '../../shared/app_shell.dart';
+import '../../shared/big_text.dart';
 import '../../shared/club_links.dart';
 import '../../shared/club_links_editor.dart';
 import '../../shared/column_sides.dart';
@@ -243,21 +244,24 @@ class _DirettivoBar extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           child: Row(
             children: [
-              const SizedBox(
-                width: 44,
-                height: 44,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: MilanacColors.ink,
-                    borderRadius: BorderRadius.all(Radius.circular(12)),
-                  ),
-                  child: Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: MilanacColors.goldLight,
+              // Con il testo grande lo spazio serve alle parole: "Capodanno" si spezzava.
+              if (!hasBigText(context)) ...[
+                const SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: MilanacColors.ink,
+                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                    ),
+                    child: Icon(
+                      Icons.admin_panel_settings_rounded,
+                      color: MilanacColors.goldLight,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
+                const SizedBox(width: 14),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
