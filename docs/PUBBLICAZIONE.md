@@ -232,13 +232,19 @@ dura 90 giorni. Il workflow **TestFlight** usa la stessa chiave API del workflow
 1. **Una volta sola**: appstoreconnect.apple.com → **App → + → Nuova app**, piattaforma iOS,
    bundle ID `com.milanacproclub.milanac`, nome MILANAC. La chiave API non può crearla.
 2. **Una volta sola, per i tester esterni**: App Store Connect → l'app → **TestFlight →
-   Informazioni sul test**: email per i commenti, descrizione, contatto per Apple e un **account
-   di prova** (email e password di un account già iscritto al club: Apple deve poter entrare,
-   e la registrazione chiede la password di iscrizione).
-3. **GitHub → Actions → TestFlight → Run workflow**. Il workflow sceglie un numero di build
-   nuovo, compila, carica, aspetta che Apple elabori la build (10-30 minuti), la mette nel gruppo
-   esterno **Club** (lo crea con il link pubblico attivo) e la manda alla revisione beta. La prima
-   revisione di solito richiede meno di un giorno, le successive spesso sono immediate.
+   Informazioni sul test**: il **contatto** per Apple (nome, cognome, telefono, email) e un
+   **account di prova** (sezione 6), perché l'app chiede l'accesso. Descrizione, email per i
+   commenti e indirizzo della privacy li scrive il workflow, se sono vuoti.
+3. **GitHub → Actions → TestFlight → Run workflow** (*nuova build*). Il workflow sceglie un numero
+   di build nuovo, compila, carica, aspetta che Apple elabori la build (10-30 minuti), la mette
+   nel gruppo esterno **Club** (lo crea con il link pubblico attivo), scrive il **Cosa testare**
+   (il testo del campo *novita*, o uno standard dove manca: per i tester esterni Apple lo vuole)
+   e la manda alla revisione beta. La prima revisione di solito richiede meno di un giorno, le
+   successive spesso sono immediate.
+   - **stato** legge soltanto e dice a che punto è: le ultime build, i gruppi di tester, i campi
+     ancora vuoti (solo i nomi, mai i valori). Si può lanciare quando si vuole, dura un minuto.
+   - **solo revisione** rimanda ad Apple una build già caricata, senza ricompilare: serve dopo
+     aver compilato i campi che mancavano.
 4. **Il link**: TestFlight → gruppo **Club** → *Link pubblico* → copia e mandalo ai ragazzi. Si
    apre dall'iPhone, installa TestFlight se manca e poi MILANAC. Il workflow non lo stampa nei log
    (sono pubblici). In alternativa si aggiungono le email nel gruppo.
