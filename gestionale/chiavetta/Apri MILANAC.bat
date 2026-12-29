@@ -122,8 +122,12 @@ rem Se un altro file si scrive, un altro "Apri MILANAC" sta gia lavorando: la pa
 del "%DATI%\altra.tmp" 2>nul
 echo.
 echo   Sto gia' leggendo i video in un'altra finestra: tra poco si apre da sola.
-ping -n 5 127.0.0.1 >nul
-exit /b 0
+for /l %%I in (1,1,15) do (
+  ping -n 5 127.0.0.1 >nul
+  if not exist "%DATI%\elenco.tmp" exit /b 0
+)
+rem Dopo un minuto non ha ancora finito: si apre comunque, con l'ultimo elenco.
+goto apri
 
 :protetta
 del "%DATI%\*.tmp" 2>nul

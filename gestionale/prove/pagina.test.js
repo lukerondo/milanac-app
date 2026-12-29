@@ -150,6 +150,63 @@ test('una rosa rovinata non blocca il resto', async () => {
   await p.fine();
 });
 
+test('due con lo stesso nome, uno prestato all\'altra squadra, un regolamento suo', async () => {
+  const base = require('../strumenti/esempio/dati.js').analisi[0];
+  const voto = (giocatore, nome, altro) => ({ ...base.voti[0], giocatore, nome, regole: ['3'], ...altro });
+  const dove = path.join(tmp, 'omonimi');
+  finta.conResoconti(dove, [
+    { ...base, esempio: undefined, id: 'futuro-1', squadra: 'futuro', avversario: 'Uno', voti: [voto('a', 'Rossi', { voto: 6 }), voto('b', 'Rossi', { voto: 7, ruolo: 'ATT' })] },
+  ], {
+    giocatori: [{ id: 'a', nome: 'Rossi', ruolo: 'POR', squadre: ['milanac'] }, { id: 'b', nome: 'Rossi', ruolo: 'ATT', squadre: ['futuro'] }, { id: 'c', nome: 'Verdi', ruolo: 'DC', squadre: ['milanac'] }],
+    regolamento: '# 1. Orari\n\nAlle 21:30.\n\n# 2. Dinamiche di gioco\n\nOgnuno il suo ruolo.\n\n# 3. Multe\n\nUna pizza.',
+  });
+  const p = await apri(dove);
+  await p.click('.squadre button:nth-child(3)');
+  assert.equal(await p.locator('.tessera').count(), 2, 'chi ha giocato con il FUTURO si vede anche se è del MILANAC');
+  await p.locator('#elenco .riga').first().click();
+  assert.deepEqual(await p.locator('.voti h3 a').evaluateAll((n) => n.map((a) => a.getAttribute('href'))), ['#giocatore/a', '#giocatore/b']);
+  // L'articolo 3 dell'app qui è il 2: conta il titolo, non il numero.
+  assert.equal(await p.locator('.citata').first().textContent(), '2. Dinamiche di gioco');
+  await p.locator('.citata').first().click();
+  assert.equal(await p.locator('#destra .citato summary').textContent(), '2. Dinamiche di gioco');
+  await p.fine();
+});
+
+test('un resoconto rovinato non blocca la pagina', async () => {
+  const base = require('../strumenti/esempio/dati.js').analisi[0];
+  const dove = path.join(tmp, 'rovinati');
+  // Tutti in una volta: ogni partita ha un campo sbagliato diverso, ed è la sola a poterne soffrire.
+  const casi = finta.rovinate({ ...base, esempio: undefined });
+  finta.conResoconti(dove, casi.map(({ analisi, come }, i) => (/^id /.test(come) ? analisi : { ...analisi, id: `prova-${i}` })), { giocatori: finta.laRosa().giocatori });
+  const p = await apri(dove);
+  const quante = await p.locator('#elenco .riga').count();
+  assert.ok(quante > casi.length - 12, `${quante} partite per ${casi.length} resoconti`);
+  // Le si apre tutte, e tutte le schede dei giocatori.
+  const vuote = await p.evaluate(async () => {
+    const guai = [];
+    const dove2 = [...document.querySelectorAll('#elenco .riga, .tessera')].map((a) => a.getAttribute('href'));
+    for (const h of dove2) {
+      location.hash = h;
+      await new Promise((ok) => { window.addEventListener('hashchange', () => setTimeout(ok), { once: true }); });
+      if (!document.querySelector('#centro .giudizio, #centro .voti, #centro .giudizi, #centro .niente')) guai.push(h);
+    }
+    return guai;
+  });
+  assert.deepEqual(vuote.slice(0, 3), []);
+  await p.fine();
+});
+
+test('tornando indietro si ritrova il punto dov\'eri, e un indirizzo storto non rompe niente', async () => {
+  const p = await apri(vuota);
+  await p.evaluate(() => { document.getElementById('centro').scrollTop = 420; document.querySelectorAll('.tessera')[12].click(); });
+  await p.waitForFunction(() => location.hash.startsWith('#giocatore') && document.getElementById('centro').scrollTop === 0);
+  await p.goBack();
+  await p.waitForFunction(() => document.querySelector('.tessera') && document.getElementById('centro').scrollTop === 420);
+  await p.evaluate(() => { location.hash = '#giocatore/%E0%A4%A'; });
+  await titolo(p, 'La rosa');
+  await p.fine();
+});
+
 test('ogni larghezza: niente che esce, niente scritte minuscole', async () => {
   for (const [largo, alto] of [[1920, 1080], [1366, 768], [1024, 768], [800, 900], [390, 800]]) {
     const p = await apri(vuota, { largo, alto });

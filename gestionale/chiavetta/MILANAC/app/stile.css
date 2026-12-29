@@ -211,7 +211,7 @@ h1 { font-size: clamp(26px, 2.3vw, 36px); overflow-wrap: anywhere; }
 }
 .carta-numeri { position: absolute; left: 9%; right: 9%; top: 74.6%; padding-top: .8cqw; border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent); display: flex; justify-content: space-between; }
 .carta-numeri > span { flex: 1; display: grid; justify-items: center; }
-.carta-numeri small { font: 700 6.6cqw/1.15 Barlow, sans-serif; }
+.carta-numeri small { font: 700 5.2cqw/1.2 Barlow, sans-serif; letter-spacing: .02em; }
 .carta-numeri b { font-size: 9cqw; font-weight: 700; line-height: 1.05; }
 .carta-numeri .carta-motto { display: block; text-align: center; font-size: 7.4cqw; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; line-height: 1.9; white-space: nowrap; overflow: hidden; }
 .carta-stemma { position: absolute; left: 50%; top: 86.6%; width: 9.5%; translate: -50% 0; }

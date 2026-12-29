@@ -36,8 +36,41 @@ function crea(dove, { resoconti = true, rosa = true, regolamento = false } = {})
 /** Un resoconto legato a un filmato che sulla chiavetta c'è, dentro a un PDF ridotto all'osso. */
 function conVideo() {
   const { analisi } = require('../strumenti/esempio/dati.js');
-  const a = { ...analisi[0], esempio: undefined, id: '2026-11-30-vero', data: '2026-11-30T22:10', avversario: 'Vero Filmato', video: [{ file: 'EA SPORTS FC 27_20261130221030.mp4', inizio: 0 }] };
-  return `%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n${Dati.righePerPdf(a).join('\n')}\nstartxref\n9\n%%EOF\n`;
+  const a = { ...analisi[0], esempio: undefined, id: '2026-11-30-vero', data: '2026-11-30T22:10', avversario: 'Vero Filmato', video: [{ file: 'EA SPORTS FC 27_20261130221030.mp4' }] };
+  return pdfCon(a);
+}
+
+/** Un PDF ridotto all'osso con dentro i dati di un'analisi. */
+const pdfCon = (a) => `%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n${Dati.righePerPdf(a).join('\n')}\nstartxref\n9\n%%EOF\n`;
+
+/** Il gestionale in [dove] con dentro solo questi resoconti, questa rosa e questo regolamento. */
+function conResoconti(dove, analisi, { giocatori = [], regolamento } = {}) {
+  fs.rmSync(dove, { recursive: true, force: true });
+  fs.cpSync(RADICE, dove, { recursive: true });
+  const m = path.join(dove, 'MILANAC');
+  for (const d of ['Dati', 'Resoconti', 'Rosa', 'Regolamento']) fs.mkdirSync(path.join(m, d), { recursive: true });
+  analisi.forEach((a, i) => fs.writeFileSync(path.join(m, 'Resoconti', `Resoconto MILANAC ${i}.pdf`), pdfCon(a)));
+  fs.writeFileSync(path.join(m, 'Rosa', 'Rosa MILANAC 2026-12-29.json'), JSON.stringify({ ...laRosa(), giocatori }));
+  if (regolamento) fs.writeFileSync(path.join(m, 'Regolamento/regolamento.txt'), regolamento);
+  comeAvvio(dove);
+}
+
+/** La stessa analisi con un campo alla volta tolto o del tipo sbagliato: [{ come, analisi }]. */
+function rovinate(buona) {
+  const casi = [];
+  const pezzi = [[[], buona], [['voti', 0], buona.voti[0]], [['voti', 0, 'momenti', 0], buona.voti[0].momenti[0]], [['schemi', 0], buona.schemi[0]], [['video', 0], buona.video[0]]];
+  for (const [via, pezzo] of pezzi) {
+    for (const k of Object.keys(pezzo)) {
+      if (!via.length && (k === 'tipo' || k === 'data')) continue; // senza questi non è un resoconto
+      for (const x of [undefined, null, 3, 'x', {}, [], [null], [3], [{}]]) {
+        const analisi = structuredClone(buona);
+        const dove = via.reduce((o, v) => o[v], analisi);
+        if (x === undefined) delete dove[k]; else dove[k] = x;
+        casi.push({ come: `${[...via, k].join('.')} = ${JSON.stringify(x)}`, analisi });
+      }
+    }
+  }
+  return casi;
 }
 
 function laRosa() {
@@ -92,4 +125,4 @@ function leggiDati(dove) {
   };
 }
 
-module.exports = { crea, comeAvvio, leggiDati, laRosa, conVideo, PS5, ESEMPIO, RADICE };
+module.exports = { crea, comeAvvio, conResoconti, rovinate, leggiDati, laRosa, conVideo, PS5, ESEMPIO, RADICE };

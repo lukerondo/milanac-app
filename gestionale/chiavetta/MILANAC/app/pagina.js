@@ -50,11 +50,14 @@
   const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
   const indirizzo = (p) => (/^blob:/.test(p) ? p : Dati.indirizzo(p));
 
-  function avviso(testo, tipo) {
+  /** Con [fai] ha un tasto e resta finché non si preme o si chiude. */
+  function avviso(testo, tipo, tasto, fai) {
     const a = el('div', { class: `avviso ${tipo || ''}` }, el('p', {}, testo),
+      fai && el('button', { type: 'button', class: 'tasto', onclick: () => { a.remove(); fai(); } }, tasto),
       el('button', { type: 'button', class: 'chiudi', 'aria-label': 'Chiudi', onclick: () => a.remove() }, icona('no')));
     $('avvisi').append(a);
-    if (tipo !== 'errore') setTimeout(() => a.remove(), 9000);
+    if (tipo !== 'errore' && !fai) setTimeout(() => a.remove(), 9000);
+    return a;
   }
 
   const copia = async (testo) => {
@@ -103,7 +106,7 @@
     tutte = Dati.partite({ video: f.video, analisi: f.analisi, modifiche: demo() ? {} : Chiavetta.modifiche() });
     partite = tutte.filter(dellaSquadra);
     giocatori = Dati.giocatori(f.rosa && f.rosa.giocatori, partite)
-      .filter((g) => vista.squadra === 'tutte' || !g.squadre.length || g.squadre.includes(vista.squadra));
+      .filter((g) => vista.squadra === 'tutte' || !g.squadre.length || g.squadre.includes(vista.squadra) || g.voti.length);
   }
 
   // ---------------------------------------------------------------- pezzi comuni
@@ -150,8 +153,11 @@
 
   function regoleCitate(v) {
     if (!v.regole || !v.regole.length) return null;
+    // I numeri sono quelli del regolamento dell'app: in uno scritto da lui lo stesso articolo può averne un altro.
+    const soloTitolo = (x) => Dati.semplice(x.titolo.replace(/^\d+\.\s*/, ''));
     return v.regole.map((r) => {
-      const a = articoli.find((x) => x.titolo.startsWith(`${r}.`) || x.titolo === r);
+      const citato = (window.MILANAC_REGOLAMENTO || []).find((x) => x.titolo.startsWith(`${r}.`));
+      const a = citato && articoli.find((x) => soloTitolo(x) === soloTitolo(citato));
       return a && el('button', { type: 'button', class: 'citata', onclick: () => apriRegola(a) }, icona('regola'), a.titolo);
     });
   }
@@ -231,7 +237,7 @@
       : `${plurale(veri.video.length, 'video', 'video')}, ${Dati.peso(byte)}${elenco.libero ? `. Liberi ${Dati.peso(elenco.libero)}` : ''}`;
     const n = demo() ? 0 : Chiavetta.daSalvare();
     $('salva').hidden = !(n && Chiavetta.puoScrivere());
-    $('salva').textContent = `Salva ${plurale(n, 'modifica', 'modifiche')}`;
+    $('salva').textContent = n === Chiavetta.inAttesa() ? `Salva ${n} file` : `Salva ${plurale(n, 'modifica', 'modifiche')}`;
     $('mostra-regole').setAttribute('aria-pressed', String(vista.regole));
     $('colonne').classList.toggle('senza-regole', !vista.regole);
   }
@@ -575,7 +581,7 @@
       return [torna('#rosa', 'La rosa'), testa, l.pezzo, dati, prepara];
     }
     const perRuolo = [...a.voti].sort((x, y) => Dati.RUOLI.indexOf(x.ruolo) - Dati.RUOLI.indexOf(y.ruolo));
-    const chi = (v) => giocatori.find((g) => g.voti.some((x) => x.partita === p && x.nome === v.nome));
+    const chi = (v) => giocatori.find((g) => g.voti.some((x) => x.origine === v));
     const squadra = Dati.media(a.voti.filter((v) => v.voto != null).map((v) => v.voto));
     return [torna('#rosa', 'La rosa'), testa, l.pezzo,
       el('section', { class: 'blocco' }, el('h2', {}, 'In breve'), el('p', { class: 'motivo' }, a.sintesi),
@@ -656,8 +662,10 @@
 
   function preparazione(p, l) {
     if (p.esempio) return null;
-    const da = el('input', { type: 'text', inputmode: 'numeric', value: '0:00', 'aria-label': 'Dal minuto', class: 'tempo' });
-    const a = el('input', { type: 'text', inputmode: 'numeric', value: '', placeholder: 'fine', 'aria-label': 'Al minuto', class: 'tempo' });
+    // "16" vuol dire 16 minuti: si riscrive 16:00, così si vede.
+    const minuti = (campo) => { if (/^\s*\d+\s*$/.test(campo.value)) campo.value = `${campo.value.trim()}:00`; return campo.value.trim(); };
+    const da = el('input', { type: 'text', inputmode: 'numeric', value: '0:00', 'aria-label': 'Dal minuto', class: 'tempo', onchange: (e) => minuti(e.target) });
+    const a = el('input', { type: 'text', inputmode: 'numeric', value: '', placeholder: 'fine', 'aria-label': 'Al minuto', class: 'tempo', onchange: (e) => minuti(e.target) });
     const qui = (campo) => () => { campo.value = Dati.tempo(l.video.currentTime); };
     const passo = el('select', { 'aria-label': 'Un\'immagine ogni' }, [['1', '1 secondo'], ['2', '2 secondi'], ['3', '3 secondi'], ['5', '5 secondi']].map(([k, t]) => el('option', { value: k, selected: k === '2' }, t)));
     const nitidezza = el('select', { 'aria-label': 'Nitidezza' }, [['1280', 'Normale'], ['1920', 'Alta, file più pesanti']].map(([k, t]) => el('option', { value: k }, t)));
@@ -693,8 +701,8 @@
     }
 
     async function parti(scelto, comunque) {
-      const inizio = Dati.leggiTempo(da.value || '0');
-      const fine = a.value.trim() ? Dati.leggiTempo(a.value) : 0;
+      const inizio = Dati.leggiTempo(minuti(da) || '0');
+      const fine = minuti(a) ? Dati.leggiTempo(a.value) : 0;
       file.value = '';
       if (inizio == null || fine == null || (fine && fine <= inizio)) { avviso('Controlla i minuti di inizio e fine: per esempio 1:30 e 16:45.', 'errore'); return; }
       const v = l.attuale();
@@ -721,6 +729,8 @@
         zip = await Pacchetto.prepara({
           file: scelto, nome: v && v.nome, da: inizio, a: fine, passo: +passo.value, larghezza: +nitidezza.value, fermo: () => ferma,
           scheda: {
+            // Rifacendo un'analisi l'id resta quello: con un altro la partita comparirebbe due volte.
+            id: q.analisi ? q.analisi.id : Dati.scriviData(q.data).replace('T', '-').replace(':', ''),
             partita: { data: Dati.scriviData(q.data), partita: q.tipo, squadra: q.squadra, avversario: q.avversario, risultato: q.risultato, competizione: q.competizione },
             rosa: nomi(),
           },
@@ -743,7 +753,7 @@
     function pronto(zip, scelto, q) {
       const quandoNome = Dati.scriviData(q.data).replace('T', ' ').replace(':', '.');
       const nome = (i) => `MILANAC analisi ${quandoNome}${zip.length > 1 ? ` (${i + 1} di ${zip.length})` : ''}.zip`;
-      const richiesta = `Ti allego il pacchetto di ${q.avversario ? `${Dati.SQUADRE[q.squadra] || 'MILANAC'} - ${q.avversario}` : 'una nostra partita'} del ${Dati.giornoLungo(q.data)}`
+      const richiesta = `Ti allego il pacchetto di ${q.avversario ? `${Dati.SQUADRE[q.squadra] || 'MILANAC'} - ${q.avversario}` : 'una nostra partita'} di ${Dati.giornoLungo(q.data)}`
         + ` (${plurale(zip.length, 'file zip', 'file zip')}) e la tattica del capitano in PDF. Analizza la partita con il metodo analisi-partita del progetto e preparami il resoconto con i voti.`;
       const copiato = el('button', { type: 'button', class: 'tasto', onclick: async () => { copiato.textContent = (await copia(richiesta)) ? 'Copiato' : 'Copia non riuscita: seleziona il testo'; } }, 'Copia il messaggio');
       const daSalvare = new Set(zip.keys());
@@ -857,7 +867,8 @@
   // ---------------------------------------------------------------- dove siamo
 
   function rotta() {
-    const h = decodeURIComponent(location.hash.slice(1));
+    let h = '';
+    try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* un indirizzo scritto a mano, a metà */ }
     const m = /^(partita|giocatore)\/(.+?)(?:@([\d.]+?)(?:\.(\d))?)?$/.exec(h);
     if (m) return { cosa: m[1], id: m[2], t: m[3] == null ? null : +m[3], video: +(m[4] || 0) };
     return { cosa: h === 'guida' ? 'guida' : 'rosa' };
@@ -874,9 +885,14 @@
     $('centro').replaceChildren(...[demo() && r.cosa !== 'guida' && el('p', { class: 'nastro' }, el('b', {}, 'Esempio. '), 'Giocatori, partite e voti qui sono inventati. ',
       vuota() ? el('a', { href: '#guida' }, 'Come si comincia') : el('button', { type: 'button', class: 'piccolo', onclick: () => { stato.esempio = null; disegna(); } }, 'Torna ai tuoi dati')), ...pezzi].filter(Boolean));
     titoloFinestra();
-    if (nuovaPagina) { $('centro').scrollTop = 0; $('centro').focus({ preventScroll: true }); }
+    if (nuovaPagina) { $('centro').scrollTop = posizioni.get(posto()) || 0; $('centro').focus({ preventScroll: true }); }
     segnaCorrente();
   }
+
+  // Tornando indietro si ritrova il punto dov'eri. Alla rosa si torna sempre, anche dal collegamento.
+  const posizioni = new Map();
+  const posto = () => (rotta().cosa === 'rosa' ? 'rosa' : window.navigation && window.navigation.currentEntry ? window.navigation.currentEntry.key : '-');
+  let postoOra = posto();
 
   function parte(quale) {
     $('colonne').dataset.parte = quale;
@@ -898,15 +914,30 @@
     return `${nome} non è un resoconto, una tattica, la rosa o un regolamento.`;
   }
 
+  let avvisoSalva = null;
+  /** Scrive nella cartella quello che sta solo qui. Va chiamata da un clic: solo così il browser accetta di chiedere. */
+  async function salvaTutto() {
+    if (avvisoSalva) { avvisoSalva.remove(); avvisoSalva = null; }
+    try {
+      if (!(await Chiavetta.cartella(false))) avviso('Nella finestra scegli la cartella MILANAC, quella accanto ad Apri MILANAC, e conferma.');
+      if (await Chiavetta.salva(true)) avviso('Salvato nella cartella MILANAC. Da ora salvo da solo, finché questa finestra è aperta.');
+    } catch (e) { avviso(Chiavetta.spiega(e), 'errore'); }
+    disegnaTestata();
+  }
+
   async function aggiungi(file) {
-    for (const f of file) {
+    for (const scelto of file) {
       let r = null;
-      try { r = await Chiavetta.riconosci(f); } catch (e) { /* illeggibile */ }
-      if (!r) { avviso(perche(f.name), 'errore'); continue; }
+      let f = null;
+      try {
+        r = await Chiavetta.riconosci(scelto);
+        // Una copia in memoria: l'originale può essere spostato o riscritto prima di premere Salva.
+        f = r && new File([await scelto.arrayBuffer()], scelto.name, { type: scelto.type, lastModified: scelto.lastModified });
+      } catch (e) { /* illeggibile */ }
+      if (!f) { avviso(perche(scelto.name), 'errore'); continue; }
       let tenuto = false;
-      let motivo = '';
-      try { tenuto = await Chiavetta.tieni(f, r); } catch (e) { motivo = e.message; }
-      const dove = tenuto ? `${r.cartella}/${r.nome || f.name}` : URL.createObjectURL(f);
+      try { tenuto = await Chiavetta.tieni(f, r); } catch (e) { avviso(Chiavetta.spiega(e), 'errore'); }
+      const dove = URL.createObjectURL(f);
       const voce = { percorso: `${r.cartella}/${f.name}`, indirizzo: dove, byte: f.size, data: Dati.scriviData(new Date(f.lastModified)) };
       if (r.cosa === 'resoconto') { if (r.analisi) veri.analisi.push({ ...r.analisi, pdf: dove }); veri.resoconti.push(voce); }
       if (r.cosa === 'tattica') veri.tattiche.push(voce);
@@ -914,11 +945,16 @@
       if (r.cosa === 'regolamento') articoli = r.articoli;
       stato.esempio = null;
       const che = { resoconto: 'Resoconto aggiunto', tattica: 'Tattica aggiunta', rosa: 'Rosa aggiornata', regolamento: 'Regolamento cambiato' }[r.cosa];
-      avviso(tenuto ? `${che}. Il file è nella cartella ${r.cartella}.` : `${che}, ma solo finché questa finestra è aperta. ${motivo || `Per tenerlo copia il file nella cartella MILANAC, dentro ${r.cartella}.`}`, tenuto ? '' : 'errore');
+      if (tenuto) avviso(`${che}. Il file è nella cartella ${r.cartella}.`);
+      else if (Chiavetta.puoScrivere()) avviso(`${che}.`);
+      else avviso(`${che}, ma solo finché questa finestra è aperta. Per tenerlo copia il file nella cartella MILANAC, dentro ${r.cartella}.`, 'errore');
       if (r.cosa === 'resoconto' && !r.analisi) avviso(`In ${f.name} ${SENZA_VOTI}`, 'errore');
       disegna();
       if (r.analisi) location.hash = `#partita/${encodeURIComponent(`a-${r.analisi.id}`)}`;
     }
+    const n = Chiavetta.inAttesa();
+    if (avvisoSalva) avvisoSalva.remove();
+    avvisoSalva = n ? avviso(`${n > 1 ? `${n} file sono` : 'Il file è'} solo in questa finestra. Per ritrovarl${n > 1 ? 'i' : 'o'} la prossima volta salva nella cartella MILANAC.`, '', 'Salva', salvaTutto) : null;
   }
 
   async function cercaVideo() {
@@ -944,23 +980,19 @@
   $('apri-guida').addEventListener('click', () => { location.hash = '#guida'; parte('centro'); });
   $('importa').addEventListener('click', () => $('scegli-file').click());
   $('scegli-file').addEventListener('change', (e) => { aggiungi([...e.target.files]); e.target.value = ''; });
-  $('salva').addEventListener('click', async () => {
-    try {
-      if (!(await Chiavetta.cartella(false))) avviso('Nella finestra scegli la cartella MILANAC, quella accanto ad Apri MILANAC, e conferma.');
-      if (await Chiavetta.salva(true)) avviso('Modifiche salvate. Da ora le salvo da solo, finché questa finestra è aperta.');
-    } catch (e) { avviso(e.message, 'errore'); }
-    disegnaTestata();
-  });
+  $('salva').addEventListener('click', salvaTutto);
   document.querySelector('.schede').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) parte(b.dataset.parte); });
   let dovEra = location.hash;
   window.addEventListener('hashchange', () => {
     if (location.hash === dovEra) return;
-    if (!siLascia()) { history.replaceState(null, '', dovEra || '#rosa'); segnaCorrente(); return; }
+    if (!siLascia()) { history.replaceState(null, '', dovEra || '#rosa'); postoOra = posto(); segnaCorrente(); return; }
+    posizioni.set(postoOra, $('centro').scrollTop); // al centro c'è ancora la pagina di prima
     dovEra = location.hash;
     disegnaCentro(true);
+    postoOra = posto();
     parte('centro');
   });
-  window.addEventListener('beforeunload', (e) => { if (impegno()) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (impegno() || Chiavetta.inAttesa()) e.preventDefault(); });
 
   let sopra = 0;
   const conFile = (e) => [...(e.dataTransfer ? e.dataTransfer.types : [])].includes('Files');

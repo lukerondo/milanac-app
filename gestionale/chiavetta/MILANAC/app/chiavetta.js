@@ -18,21 +18,29 @@
   }
 
   const recente = (a, b) => (!b || (a && String(a.quando) >= String(b.quando)) ? a : b);
-  /** Quelle della chiavetta e quelle fatte su questo PC: per ogni video vale l'ultima. */
-  function modifiche() {
-    const qui = nellaMemoria().video || {};
-    const la = sullaChiavetta.video || {};
+  /** Due gruppi di modifiche in uno: per ogni video vale l'ultima. */
+  function unisci(uno, due) {
+    const a = uno.video || {};
+    const b = due.video || {};
     const video = {};
-    for (const k of new Set([...Object.keys(la), ...Object.keys(qui)])) video[k] = recente(qui[k], la[k]);
+    for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) video[k] = recente(a[k], b[k]);
     return { video };
   }
+  /** Quelle della chiavetta e quelle fatte su questo PC. */
+  const modifiche = () => unisci(nellaMemoria(), sullaChiavetta);
 
-  /** Quante modifiche ci sono solo su questo PC. */
-  function daSalvare() {
+  /** I dati cambiati che stanno solo su questo PC. */
+  function soloQui() {
     const qui = nellaMemoria().video || {};
     const la = sullaChiavetta.video || {};
     return Object.keys(qui).filter((k) => !la[k] || String(qui[k].quando) > String(la[k].quando)).length;
   }
+
+  /** I file aggiunti a mano che aspettano il permesso di scrivere: "Tattiche/nome.pdf" → { cartella, nome, file }. */
+  const inAttesa = new Map();
+
+  /** Quante cose si perderebbero cambiando PC: dati cambiati e file aggiunti. */
+  const daSalvare = () => soloQui() + inAttesa.size;
 
   function cambia(nomeVideo, dati) {
     const m = nellaMemoria();
@@ -105,22 +113,74 @@
     await penna.close();
   }
 
-  /** Porta nella cartella le modifiche fatte su questo PC, una scrittura alla volta. Falso se l'utente non
-      ha dato il permesso. */
+  /** Un file della cartella, o null se non c'è. */
+  async function prendi(dir, sotto, nome) {
+    try { return await (await (await dir.getDirectoryHandle(sotto)).getFileHandle(nome)).getFile(); } catch (e) {
+      if (e.name === 'NotFoundError') return null;
+      throw e;
+    }
+  }
+  async function uguali(a, b) {
+    if (a.size !== b.size) return false;
+    const [x, y] = await Promise.all([a, b].map(async (f) => new Uint8Array(await f.arrayBuffer())));
+    return x.every((n, i) => n === y[i]);
+  }
+
+  /** Mette un file nella sua cartella senza perdere quello che c'era: se il nome è preso da un file diverso,
+      il nuovo prende un numero. Il regolamento ha un nome fisso: si mette da parte quello di prima. */
+  async function metti(dir, { cartella: sotto, nome, fisso, file }) {
+    const vecchio = await prendi(dir, sotto, nome);
+    if (vecchio && (await uguali(vecchio, file))) return;
+    if (vecchio) {
+      const [, base, coda = ''] = /^(.*?)(\.[^.]*)?$/.exec(nome);
+      const daParte = fisso ? vecchio : file;
+      for (let i = 2; ; i += 1) {
+        const altroNome = fisso ? `${base} di prima${i > 2 ? ` (${i - 1})` : ''}${coda}` : `${base} (${i})${coda}`;
+        const altro = await prendi(dir, sotto, altroNome);
+        if (!altro) await scrivi(dir, sotto, altroNome, daParte);
+        if (!altro || (await uguali(altro, daParte))) break;
+      }
+      if (!fisso) return;
+    }
+    await scrivi(dir, sotto, nome, file);
+  }
+
+  /** Porta nella cartella i dati cambiati su questo PC e i file in attesa, una scrittura alla volta. Falso se
+      manca il permesso. */
   let ultima = Promise.resolve();
   function salva(chiedi) {
-    ultima = ultima.catch(() => {}).then(() => scriviModifiche(chiedi));
+    ultima = ultima.catch(() => {}).then(() => scriviTutto(chiedi));
     return ultima;
   }
-  async function scriviModifiche(chiedi) {
+  async function scriviTutto(chiedi) {
     const dir = await cartella(chiedi);
     if (!dir) return false;
-    const tutte = modifiche();
-    // L'avvio lo mette nel commento di uno script: un asterisco potrebbe chiuderlo.
-    const testo = JSON.stringify(tutte, null, 1).replace(/\*/g, '\\u002a');
-    await scrivi(dir, 'Dati', 'modifiche.json', testo);
-    sullaChiavetta = tutte;
+    try {
+      for (const [k, f] of [...inAttesa]) { await metti(dir, f); inAttesa.delete(k); }
+      if (soloQui()) {
+        // Nel frattempo un altro PC può averci scritto le sue: si rileggono e si uniscono.
+        const scritte = await prendi(dir, 'Dati', 'modifiche.json');
+        try { if (scritte) sullaChiavetta = unisci(JSON.parse(await scritte.text()), sullaChiavetta); } catch (e) { /* rovinato: si riscrive */ }
+        const tutte = modifiche();
+        // L'avvio lo mette nel commento di uno script: un asterisco potrebbe chiuderlo.
+        await scrivi(dir, 'Dati', 'modifiche.json', JSON.stringify(tutte, null, 1).replace(/\*/g, '\\u002a'));
+        sullaChiavetta = tutte;
+      }
+    } catch (e) {
+      // Chiavetta tolta, piena o protetta: la prossima volta si sceglie di nuovo la cartella.
+      aperta = null;
+      await cassetto((c) => c.delete('cartella'));
+      throw e;
+    }
     return true;
+  }
+
+  /** Un errore del browser detto in italiano. I nostri lo sono già. */
+  function spiega(e) {
+    if (e.name === 'Error') return e.message;
+    if (e.name === 'SecurityError' || e.name === 'NotAllowedError') return 'Il browser non ha il permesso di scrivere in quella cartella: premi di nuovo Salva e rispondi di sì.';
+    if (e.name === 'NotFoundError') return 'Non trovo più la cartella MILANAC. Se è su una chiavetta controlla che sia inserita, poi premi di nuovo Salva.';
+    return 'Non riesco a scrivere nella cartella MILANAC: controlla che non sia piena o protetta, poi premi di nuovo Salva.';
   }
 
   // ---------------------------------------------------------------- file aggiunti a mano
@@ -158,12 +218,13 @@
     } catch (e) { return null; }
   }
 
-  /** Prova a tenere il file sulla chiavetta: vero se ci è riuscita. */
+  /** Mette il file nella cartella: vero se ci è riuscita. Senza il permesso il file aspetta il tasto Salva,
+      perché dopo la finestra di scelta il browser non accetta altre domande senza un clic. */
   async function tieni(file, dove) {
-    const dir = await cartella(true);
-    if (!dir) return false;
-    await scrivi(dir, dove.cartella, dove.nome || file.name, file);
-    return true;
+    if (!puoScrivere()) return false;
+    const nome = dove.nome || file.name;
+    inAttesa.set(`${dove.cartella}/${nome}`, { cartella: dove.cartella, nome, fisso: !!dove.nome, file });
+    return salva(false);
   }
 
   // ---------------------------------------------------------------- cercare i video senza l'avvio
@@ -198,6 +259,6 @@
   }
 
   radice.Chiavetta = {
-    leggi, modifiche, daSalvare, cambia, puoScrivere, cartella, salva, riconosci, leggiRosa, tieni, cercaVideo,
+    leggi, modifiche, daSalvare, inAttesa: () => inAttesa.size, cambia, puoScrivere, cartella, salva, spiega, riconosci, leggiRosa, tieni, cercaVideo,
   };
 })(window);

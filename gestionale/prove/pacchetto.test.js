@@ -6,22 +6,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const finta = require('./chiavetta_finta.js');
-const { tmp, piena, apri, titolo, mai, filmato, scegli, apriPacchetto } = require('./pagina_attrezzi.js')(test);
+const { tmp, piena, apri, titolo, avvisi, mai, cartellaFinta, scritto, filmato, scegli, apriPacchetto } = require('./pagina_attrezzi.js')(test);
 
 test('i dati di una partita: si scrivono, si ritrovano, si salvano sulla chiavetta', async () => {
-  // Una cartella MILANAC finta, scrivibile: la finestra vera di scelta non si può comandare da qui.
-  const p = await apri(piena, { prima: () => {
-    window.scritti = {};
-    const cartella = (nome) => ({
-      kind: 'directory', name: nome,
-      getFileHandle: async (f, o) => {
-        if (nome === 'chiavetta' || (!o && f !== 'Gestionale.html')) throw new DOMException('no', 'NotFoundError');
-        return { createWritable: async () => ({ write: async (x) => { window.scritti[`${nome}/${f}`] = typeof x === 'string' ? x : x.size; }, close: async () => {} }) };
-      },
-      getDirectoryHandle: async (d) => cartella(d),
-    });
-    window.showDirectoryPicker = async () => cartella('chiavetta');
-  } });
+  const p = await apri(piena, { prima: cartellaFinta });
   await p.click('.squadre button:nth-child(2)'); // si guarda il MILANAC: la partita del Futuro resta aperta lo stesso
   await p.locator('#elenco .riga', { hasText: 'Video delle 21:48' }).click();
   const m = p.locator('form.modulo');
@@ -40,17 +28,59 @@ test('i dati di una partita: si scrivono, si ritrovano, si salvano sulla chiavet
   await p.click('.squadre button:nth-child(1)');
   await p.reload();
   assert.ok(await p.locator('#elenco .riga', { hasText: 'Real <b>Joystick' }).isVisible(), 'resta dopo aver riaperto');
+  // Mentre questa finestra era aperta un altro PC ha scritto le sue: restano tutte.
+  await p.evaluate(() => window.disco.set('Dati/modifiche.json', new File([JSON.stringify({ video: {
+    'altro.mp4': { avversario: 'Da un altro PC', quando: '2026-12-29T20:00:00.000Z' },
+    'ea sports fc 27_20261229214812.mp4': { avversario: 'Vecchio', quando: '2020-01-01T00:00:00.000Z' },
+  } })], 'modifiche.json')));
   await p.locator('#salva').click();
-  await p.waitForFunction(() => window.scritti['Dati/modifiche.json']);
-  const testo = await p.evaluate(() => window.scritti['Dati/modifiche.json']);
+  await p.locator('#salva').waitFor({ state: 'hidden' });
+  const testo = await scritto(p, 'Dati/modifiche.json');
   assert.ok(!testo.includes('*'), 'nessun asterisco: potrebbe chiudere il commento');
   assert.equal(JSON.parse(testo).video['ea sports fc 27_20261229214812.mp4'].avversario, 'Real <b>Joystick</b> */ `x`');
-  assert.equal(await p.locator('#salva').isVisible(), false);
+  assert.equal(JSON.parse(testo).video['altro.mp4'].avversario, 'Da un altro PC');
   // Dato il permesso una volta, le modifiche dopo vanno nella cartella da sole.
   await p.locator('#elenco .riga', { hasText: 'Real <b>Joystick' }).click();
   await p.locator('form.modulo [name=competizione]').fill('Coppa delle prove');
-  await p.waitForFunction(() => window.scritti['Dati/modifiche.json'].includes('Coppa delle prove'));
+  await p.waitForFunction(async () => (await window.disco.get('Dati/modifiche.json').text()).includes('Coppa delle prove'));
   await p.locator('#salva').waitFor({ state: 'hidden' });
+  await p.fine();
+});
+
+test('i file aggiunti si salvano con un clic, e non coprono quelli che ci sono', async () => {
+  const p = await apri(piena, { prima: cartellaFinta });
+  const file = (cartella, nome, testo) => {
+    const dir = path.join(tmp, cartella);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, nome), testo);
+    return path.join(dir, nome);
+  };
+  await p.evaluate(() => { window.disco.set('Tattiche/Tattica.pdf', new File(['%PDF la prima'], 'Tattica.pdf')); window.disco.set('Regolamento/regolamento.txt', new File(['# 1. Prima'], 'regolamento.txt')); });
+  await p.setInputFiles('#scegli-file', [file('due', 'Tattica.pdf', '%PDF la seconda'), file('due', 'regole nuove.txt', '# 1. Dopo')]);
+  // Dopo la finestra di scelta il browser non lascia chiedere altro: serve un clic, e lo si dice.
+  const avviso = p.locator('.avviso', { hasText: '2 file sono solo in questa finestra' });
+  await avviso.waitFor();
+  assert.equal(await p.locator('#salva').textContent(), 'Salva 2 file');
+  assert.equal(await p.evaluate(() => window.scelte), 0);
+  fs.rmSync(path.join(tmp, 'due'), { recursive: true }); // gli originali nel frattempo spariscono
+  await avviso.getByRole('button', { name: 'Salva' }).click();
+  await p.locator('.avviso', { hasText: 'Salvato nella cartella MILANAC' }).waitFor();
+  assert.deepEqual(await Promise.all(['Tattiche/Tattica.pdf', 'Tattiche/Tattica (2).pdf', 'Regolamento/regolamento.txt', 'Regolamento/regolamento di prima.txt'].map((n) => scritto(p, n))),
+    ['%PDF la prima', '%PDF la seconda', '# 1. Dopo', '# 1. Prima']);
+  assert.equal(await p.locator('#salva').isVisible(), false);
+  // Da qui in poi va da sola; lo stesso file due volte non si ripete.
+  await p.setInputFiles('#scegli-file', [file('due', 'Tattica.pdf', '%PDF la seconda'), file('tre', 'Tattica.pdf', '%PDF la terza')]);
+  await p.waitForFunction(() => window.disco.has('Tattiche/Tattica (3).pdf'));
+  assert.equal(await p.evaluate(() => window.disco.size), 5);
+  // Chiavetta piena o tolta: parole in italiano, il file resta in attesa e la cartella si può scegliere di nuovo.
+  await p.evaluate(() => { window.guasto = 'QuotaExceededError'; });
+  await p.setInputFiles('#scegli-file', file('due', 'Altra.pdf', '%PDF altra'));
+  await p.locator('.avviso.errore', { hasText: 'controlla che non sia piena o protetta' }).waitFor();
+  assert.doesNotMatch((await avvisi(p)).join(' '), /broken|gesture|not found/);
+  await p.evaluate(() => { window.guasto = null; });
+  await p.locator('#salva').click();
+  await p.waitForFunction(() => window.disco.has('Tattiche/Altra.pdf'));
+  assert.equal(await p.evaluate(() => window.scelte), 2);
   await p.fine();
 });
 
@@ -61,7 +91,10 @@ test('il pacchetto per l\'analisi: immagini, minuti, dati appena scritti e rosa'
   await p.locator('.modulo [name=squadra]').selectOption('milanac');
   await p.locator('.modulo [name=noi]').fill('3');
   await p.locator('.modulo [name=loro]').fill('1');
+  // Un numero da solo sono minuti, e si vede.
+  await p.locator('.pacchetto [aria-label="Al minuto"]').fill('16');
   await p.locator('.pacchetto [aria-label="Dal minuto"]').fill('0:10');
+  assert.equal(await p.locator('.pacchetto [aria-label="Al minuto"]').inputValue(), '16:00');
   await p.locator('.pacchetto [aria-label="Al minuto"]').fill('0:31');
   await p.locator('.pacchetto [aria-label^="Un\'immagine"]').selectOption('5');
   await p.locator('.modulo [name=avversario]').fill('Atletico Prova');
@@ -69,7 +102,7 @@ test('il pacchetto per l\'analisi: immagini, minuti, dati appena scritti e rosa'
   const link = p.locator('.pacchetto-esito a[download]');
   await link.waitFor({ timeout: 40000 });
   assert.equal(await link.getAttribute('download'), 'MILANAC analisi 2026-12-29 21.48.zip');
-  assert.match(await p.locator('.pacchetto-esito blockquote').textContent(), /pacchetto di MILANAC - Atletico Prova del martedì 29 dicembre 2026/);
+  assert.match(await p.locator('.pacchetto-esito blockquote').textContent(), /pacchetto di MILANAC - Atletico Prova di martedì 29 dicembre 2026/);
   const [nomi, scheda] = await apriPacchetto(p, link);
   assert.deepEqual(scheda.partita, { data: '2026-12-29T21:48', partita: null, squadra: 'milanac', avversario: 'Atletico Prova', risultato: { noi: 3, loro: 1 }, competizione: '' });
   assert.deepEqual(nomi.map((n) => n[0]), ['f_00010.00.webp', 'f_00015.00.webp', 'f_00020.00.webp', 'f_00025.00.webp', 'f_00030.00.webp', 'partita.json', 'LEGGIMI.txt']);
@@ -78,6 +111,7 @@ test('il pacchetto per l\'analisi: immagini, minuti, dati appena scritti e rosa'
   assert.equal(scheda.rosa.length, 15);
   assert.equal(scheda.rosa.find((g) => g.nome === 'Conti').gamertag, 'Conti_Regia');
   assert.equal(scheda.video, 'EA SPORTS FC 27_20261229214812.mp4');
+  assert.equal(scheda.id, '2026-12-29-2148');
   // Un file che non è un filmato: lo si dice con parole semplici.
   const falso = path.join(tmp, 'falso.mp4');
   fs.writeFileSync(falso, 'non sono un video');

@@ -42,6 +42,38 @@ module.exports = (test) => {
   const avvisi = (p) => p.locator('#avvisi .avviso').allTextContents();
   const mai = () => { delete window.showDirectoryPicker; };
 
+  /** Una cartella MILANAC finta, scrivibile: la finestra vera di scelta non si può comandare da qui.
+      window.disco è quello che contiene ("Dati/modifiche.json" → File); window.guasto fa fallire le scritture.
+      Come nel browser vero, senza un clic appena fatto la scelta è rifiutata. */
+  const cartellaFinta = () => {
+    window.disco = new Map();
+    window.scelte = 0;
+    const cartella = (via) => ({
+      kind: 'directory',
+      getFileHandle: async (f, o) => {
+        const k = via + f;
+        if (k !== 'Gestionale.html' && !window.disco.has(k) && !(o && o.create)) throw new DOMException('not found', 'NotFoundError');
+        return {
+          getFile: async () => window.disco.get(k),
+          createWritable: async () => {
+            if (window.guasto) throw new DOMException('broken', window.guasto);
+            const pezzi = [];
+            return { write: async (x) => { pezzi.push(x); }, close: async () => { window.disco.set(k, new File(pezzi, f)); } };
+          },
+        };
+      },
+      getDirectoryHandle: async (d) => cartella(`${via}${d}/`),
+    });
+    const chiavetta = { getFileHandle: async () => { throw new DOMException('not found', 'NotFoundError'); }, getDirectoryHandle: async () => cartella('') };
+    window.showDirectoryPicker = async () => {
+      if (!navigator.userActivation.isActive) throw new DOMException('Must be handling a user gesture', 'SecurityError');
+      window.scelte += 1;
+      return chiavetta;
+    };
+  };
+  /** Che cosa c'è scritto in un file della cartella finta. */
+  const scritto = (p, nome) => p.evaluate((n) => (window.disco.has(n) ? window.disco.get(n).text() : null), nome);
+
   /** Un filmato in una cartella semplice: Playwright su Linux non ne sceglie uno in una cartella con gli accenti. */
   function filmato(nome) {
     const f = path.join(tmp, nome);
@@ -62,5 +94,5 @@ module.exports = (test) => {
     return execFileSync(python, ['-I', '-c', py, zip]).toString().trim().split(/\r?\n/).map((r) => JSON.parse(r));
   }
 
-  return { tmp, piena, vuota, apri, titolo, avvisi, mai, filmato, scegli, apriPacchetto };
+  return { tmp, piena, vuota, apri, titolo, avvisi, mai, cartellaFinta, scritto, filmato, scegli, apriPacchetto };
 };

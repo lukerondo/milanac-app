@@ -223,6 +223,32 @@
     return Buffer.from(testo, 'base64').toString('utf8');
   }
 
+  const testuale = (x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '');
+  const oggetti = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === 'object') : []);
+  const unoDi = (tabella, x) => (typeof x === 'string' && Object.keys(tabella).includes(x) ? x : null);
+  const daUnoADieci = (n) => (typeof n === 'number' && n >= 1 && n <= 10 ? n : null);
+
+  /** Un'analisi letta da un PDF, con ogni campo del tipo giusto: uno sbagliato non deve fermare tutta la pagina. */
+  function aPosto(a) {
+    const momenti = (x) => oggetti(x).filter((m) => Number.isFinite(m.t) && m.t >= 0)
+      .map((m) => ({ ...m, testo: testuale(m.testo), video: Number.isInteger(m.video) && m.video > 0 ? m.video : 0 }));
+    const r = a.risultato;
+    const parole = {};
+    for (const k of ['avversario', 'competizione', 'modulo', 'tattica', 'sintesi', 'limiti', 'creata']) parole[k] = testuale(a[k]);
+    return {
+      ...a, ...parole, id: testuale(a.id) || testuale(a.data), partita: unoDi(TIPI, a.partita), squadra: unoDi(SQUADRE, a.squadra),
+      risultato: r && [r.noi, r.loro].every((n) => Number.isInteger(n) && n >= 0) ? { noi: r.noi, loro: r.loro } : null,
+      video: oggetti(a.video).filter((v) => testuale(v.file)).map((v) => ({ file: testuale(v.file) })),
+      schemi: oggetti(a.schemi).filter((s) => testuale(s.nome) && unoDi(ESITI, s.esito))
+        .map((s) => ({ nome: testuale(s.nome), esito: s.esito, nota: testuale(s.nota), momenti: momenti(s.momenti) })),
+      voti: oggetti(a.voti).filter((v) => testuale(v.nome)).map((v) => ({
+        giocatore: testuale(v.giocatore), nome: testuale(v.nome), ruolo: testuale(v.ruolo), voto: daUnoADieci(v.voto), compito: unoDi(ESITI, v.compito),
+        certezza: testuale(v.certezza), motivo: testuale(v.motivo), momenti: momenti(v.momenti),
+        regole: (Array.isArray(v.regole) ? v.regole : [v.regole]).map(testuale).filter(Boolean), gioco: daUnoADieci(v.gioco),
+      })),
+    };
+  }
+
   /** Le righe di dati (base64 di un JSON) → le analisi leggibili; quelle rovinate si saltano. */
   function leggiAnalisi(righe) {
     const buone = [];
@@ -230,7 +256,7 @@
       try {
         const a = JSON.parse(daBase64(typeof r === 'string' ? r : r.dati));
         if (a && a.tipo === 'milanac-analisi' && leggiData(a.data)) {
-          buone.push({ ...a, voti: Array.isArray(a.voti) ? a.voti : [], pdf: typeof r === 'string' ? null : r.pdf });
+          buone.push({ ...aPosto(a), pdf: typeof r === 'string' ? null : r.pdf });
         }
       } catch (e) { /* un PDF non nostro, o tagliato a metà */ }
     }
@@ -296,7 +322,13 @@
       serve(v.motivo && v.motivo.trim().length >= 40, `${chi}: manca il perché`);
       serve(!v.motivo || (v.motivo.length <= CARATTERI_MASSIMI && !/\n/.test(v.motivo)),
         `${chi}: il perché è lungo ${(v.motivo || '').length} caratteri, il massimo è ${CARATTERI_MASSIMI} (${RIGHE_MASSIME} righe)`);
+      serve(v.regole == null || (Array.isArray(v.regole) && v.regole.every((r) => /^\d+$/.test(r))), `${chi}: "regole" è un elenco di numeri di articoli, come ["3"]`);
       momenti(chi, v.momenti);
+      // Un voto senza un minuto che lo prova non si può controllare: quelli molto alti o molto bassi ne chiedono tre.
+      const prove = Array.isArray(v.momenti) ? v.momenti.length : 0;
+      const servono = v.voto === null ? 0 : v.voto > 7.5 || v.voto < 5 ? 3 : 1;
+      serve(prove >= servono, `${chi}: per questo voto ${servono > 1 ? 'servono almeno tre momenti' : 'serve almeno un momento'} del filmato`);
+      serve(v.voto === null || v.voto < 7 || v.compito === 'si', `${chi}: da 7 in su il compito deve essere rispettato ("si")`);
     }
     for (const s of a.schemi || []) {
       serve(s.nome && ESITI[s.esito], `schema "${s.nome || '?'}": servono nome ed esito (si, parte, no)`);
@@ -340,7 +372,7 @@
         const chiave = nomeFile(r.file).toLowerCase();
         const f = perNome.get(chiave);
         if (f) usati.add(chiave);
-        return { nome: nomeFile(r.file), percorso: f ? f.percorso : null, byte: f ? f.byte : 0, inizio: r.inizio || 0, maniglia: f && f.maniglia };
+        return { nome: nomeFile(r.file), percorso: f ? f.percorso : null, byte: f ? f.byte : 0, maniglia: f && f.maniglia };
       });
       voci.push({
         id: `a-${a.id}`, analisi: a, data: leggiData(a.data), tipo: a.partita, squadra: a.squadra,
@@ -356,7 +388,7 @@
       voci.push({
         id: `v-${chiave}`, analisi: null, data, tipo: TIPI[m.tipo] ? m.tipo : null,
         squadra: SQUADRE[m.squadra] ? m.squadra : null, avversario: m.avversario || '', risultato: m.risultato || null,
-        competizione: m.competizione || '', video: [{ nome: v.nome, percorso: v.percorso, byte: v.byte, inizio: 0, maniglia: v.maniglia }],
+        competizione: m.competizione || '', video: [{ nome: v.nome, percorso: v.percorso, byte: v.byte, maniglia: v.maniglia }],
         pdf: null, esempio: !!v.esempio,
       });
     }
@@ -380,23 +412,30 @@
   function giocatori(rosa, elencoPartite) {
     const tutti = (rosa || []).map((g) => ({ ...g, squadre: g.squadre || [], voti: [] }));
     const perId = new Map(tutti.map((g) => [g.id, g]));
+    // Il nome conta solo se il voto non dice di chi è: prima il nome sulla carta, poi quello in gioco, e mai
+    // tra due che si chiamano uguale. Un voto alla persona sbagliata è peggio di un voto in più tra i fuori rosa.
     const perNome = new Map();
-    for (const g of tutti) {
-      for (const n of [g.gamertag, g.nome]) if (n) perNome.set(semplice(n), g);
+    for (const campo of ['nome', 'gamertag']) {
+      const questi = new Map();
+      for (const g of tutti) {
+        const n = semplice(g[campo]);
+        if (n) questi.set(n, questi.has(n) ? null : g);
+      }
+      for (const [n, g] of questi) if (!perNome.has(n)) perNome.set(n, g);
     }
     for (const p of elencoPartite) {
       if (!p.analisi) continue;
       for (const v of p.analisi.voti) {
         const chiave = semplice(v.nome);
-        let g = perId.get(v.giocatore) || perNome.get(chiave);
+        let g = v.giocatore ? perId.get(v.giocatore) : perNome.get(chiave);
         if (!g) {
           g = { id: v.giocatore || `n-${chiave}`, nome: v.nome, ruolo: v.ruolo, squadre: [], voti: [], fuoriRosa: true };
           tutti.push(g);
           perId.set(g.id, g);
-          perNome.set(chiave, g);
+          if (!perNome.get(chiave)) perNome.set(chiave, g);
         }
         if (g.fuoriRosa && !g.squadre.includes(p.squadra)) g.squadre = [...g.squadre, p.squadra];
-        g.voti.push({ ...v, partita: p });
+        g.voti.push({ ...v, partita: p, origine: v });
       }
     }
     for (const g of tutti) {

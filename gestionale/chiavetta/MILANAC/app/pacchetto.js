@@ -146,13 +146,25 @@
       const parti = [new Zip()];
       const inizio = performance.now();
       let byte = 0;
+      let immagine;
+      const scatta = async () => {
+        penna.drawImage(video, 0, 0, largo, alto);
+        immagine = await new Promise((ok) => { tela.toBlob(ok, 'image/webp', QUALITA); });
+        if (!immagine) throw new Error('illeggibile');
+        return new Uint8Array(await immagine.arrayBuffer());
+      };
+      let prima = new Uint8Array();
       for (let i = 0; i < elenco.length; i += 1) {
         if (fermo && fermo()) return null;
         await vaiA(video, elenco[i]);
-        penna.drawImage(video, 0, 0, largo, alto);
-        const immagine = await new Promise((ok) => { tela.toBlob(ok, 'image/webp', QUALITA); });
-        if (!immagine) throw new Error('illeggibile');
-        const dati = new Uint8Array(await immagine.arrayBuffer());
+        let dati = await scatta();
+        // Ogni tanto il browser dà ancora il fotogramma di prima: se è identico si torna sul punto e si riscatta.
+        if (dati.length === prima.length && dati.every((n, k) => n === prima[k])) {
+          await vaiA(video, Math.max(0, elenco[i] - 0.02));
+          await vaiA(video, elenco[i]);
+          dati = await scatta();
+        }
+        prima = dati;
         let zip = parti[parti.length - 1];
         if (zip.quanti && zip.byte + dati.length > (limite || LIMITE)) { zip = new Zip(); parti.push(zip); }
         zip.aggiungi(`${nomeFotogramma(elenco[i])}.${immagine.type === 'image/webp' ? 'webp' : 'png'}`, dati);
