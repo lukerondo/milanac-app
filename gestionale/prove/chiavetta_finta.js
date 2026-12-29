@@ -46,10 +46,11 @@ function laRosa() {
 }
 
 /** Quello che "Apri MILANAC" scrive su Windows, rifatto qui per provare la pagina anche altrove. */
-function comeAvvio(dove) {
+function comeAvvio(dove, { nuovi = [] } = {}) {
   const m = path.join(dove, 'MILANAC');
   const righe = [];
   const giro = (dir, tipo, poi) => {
+    if (!fs.existsSync(dir)) return;
     for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, f.name);
       if (f.isDirectory()) giro(p, tipo, poi);
@@ -68,7 +69,7 @@ function comeAvvio(dove) {
   giro(path.join(m, 'Resoconti'), /\.pdf$/i, (p) => righe.push(...fs.readFileSync(p, 'latin1').split('\n').filter((r) => r.startsWith(Dati.SEGNO))));
   righe.push('@tattiche');
   giro(path.join(m, 'Tattiche'), /\.pdf$/i);
-  righe.push('@nuovi');
+  righe.push('@nuovi', ...nuovi);
   const impacca = (nome, testo) => `window.${nome}=function(){/*\r\n${testo}\r\n*/};\r\n`;
   fs.writeFileSync(path.join(m, 'Dati/elenco.js'), impacca('MILANAC_CARTELLA', righe.join('\r\n')));
   const altri = [['rosa.js', 'MILANAC_ROSA', path.join(m, 'Rosa', 'Rosa MILANAC 2026-12-29.json')], ['modifiche.js', 'MILANAC_MODIFICHE', path.join(m, 'Dati/modifiche.json')],

@@ -128,9 +128,10 @@
 
   const nomeFotogramma = (t) => `f_${t.toFixed(2).padStart(8, '0')}`;
 
-  /** Prepara gli zip. [avanza] riceve {fatti, totale, byte, mancano}; [fermo] dice se smettere.
+  /** Prepara gli zip. [nome] è quello del filmato sulla chiavetta, anche se il file scelto ne ha un altro: è
+      quello che lega il resoconto alla partita. [avanza] riceve {fatti, totale, byte, mancano}; [fermo] dice se smettere.
       Restituisce i Blob, già divisi in parti sotto il limite di peso. */
-  async function prepara({ file, da, a, passo, larghezza, scheda, avanza, fermo, limite }) {
+  async function prepara({ file, nome, da, a, passo, larghezza, scheda, avanza, fermo, limite }) {
     const aperto = await apri(file);
     try {
       const { video } = aperto;
@@ -164,7 +165,7 @@
       return parti.map((zip, i) => {
         zip.aggiungi('partita.json', JSON.stringify({
           tipo: 'milanac-pacchetto', versione: 1, ...scheda,
-          video: file.name, durata: Math.round(aperto.durata * 100) / 100, da: da || 0, a: fine, passo,
+          video: nome || file.name, durata: Math.round(aperto.durata * 100) / 100, da: da || 0, a: fine, passo,
           larghezza: largo, altezza: alto, originale: `${aperto.larghezza}x${aperto.altezza}`,
           fotogrammi: elenco.length, parte: i + 1, parti: parti.length,
         }, null, 1));

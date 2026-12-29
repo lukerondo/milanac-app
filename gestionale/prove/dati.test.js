@@ -18,6 +18,10 @@ test('la data si legge dal nome del filmato', () => {
   assert.equal(iso(D.dataDaNome('EA SPORTS FC™ 27_20261229214530_1.webm')), '2026-12-29T21:45');
   assert.equal(iso(D.dataDaNome('Resoconto MILANAC 2026-12-28 21.45 Dinamo Pixel.pdf')), '2026-12-28T21:45');
   assert.equal(iso(D.dataDaNome('allenamento 2026-11-03.mp4')), '2026-11-03T00:00');
+  // I filmati registrati sul PC: OBS, il ripetitore di OBS, lo strumento di cattura di Windows.
+  assert.equal(iso(D.dataDaNome('2026-12-29 21-48-12.mp4')), '2026-12-29T21:48');
+  assert.equal(iso(D.dataDaNome('Replay 2026-12-29 21-48-12.mkv')), '2026-12-29T21:48');
+  assert.equal(iso(D.dataDaNome('Registrazione schermo 2026-12-29 214812.mp4')), '2026-12-29T21:48');
   assert.equal(D.dataDaNome('EA SPORTS FC 27_20261399994530.mp4'), null);
   assert.equal(D.dataDaNome('finale.mp4'), null);
 });
@@ -127,6 +131,10 @@ test('partite, voti e giocatori si uniscono', () => {
   assert.equal(moretti.partite, 5);
   assert.equal(D.numero(moretti.media, 1), '7,2');
   assert.deepEqual(moretti.voti.map((v) => v.voto), [8, 6, 7.5, 7.5, 7]);
+  // La media è arrotondata una volta sola: 6,95 si legge 7,0 e ha il colore di un 7.
+  assert.equal(D.media([7, 7, 7, 7, 7, 7, 7, 7, 7, 6.5]), 7);
+  assert.equal(D.fascia(D.media([7, 7, 7, 7, 7, 7, 7, 7, 7, 6.5])), 'buono');
+  assert.equal(D.media([]), null);
   // Chi non è più in rosa resta con i suoi voti; chi cambia id si ritrova per nome.
   const senza = D.giocatori(esempio.rosa.filter((x) => x.nome !== 'Rossi').map((x) => ({ ...x, id: `nuovo-${x.id}` })), p);
   assert.equal(senza.find((x) => x.nome === 'Rossi').fuoriRosa, true);

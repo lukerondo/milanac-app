@@ -92,7 +92,8 @@
   const numero = (n, decimali) => n.toFixed(decimali).replace('.', ',');
   /** 7 → "7", 7.5 → "7,5", null → "s.v." (senza voto). */
   const voto = (n) => (n == null ? 's.v.' : numero(n, Number.isInteger(n) ? 0 : 1));
-  const media = (voti) => (voti.length ? voti.reduce((a, b) => a + b, 0) / voti.length : null);
+  /** Arrotondata a un decimale una volta sola, qui: così numero, colore e ordine vanno sempre d'accordo. */
+  const media = (voti) => (voti.length ? Math.round((voti.reduce((a, b) => a + b, 0) * 10) / voti.length) / 10 : null);
   function fascia(n) {
     if (n == null) return 'sv';
     if (n < 5.5) return 'basso';

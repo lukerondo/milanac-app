@@ -5,18 +5,31 @@ Doppio clic su "Apri MILANAC". Serve Windows 10 o 11 con Chrome o Edge.
 Se Windows chiede conferma: "Ulteriori informazioni", poi "Esegui comunque".
 
 COME SI METTE SULLA CHIAVETTA
-1. Formatta la chiavetta in exFAT (cancella quello che contiene).
+1. Guarda il formato: tasto destro sulla chiavetta, Proprieta', File system.
+   Deve essere exFAT. Se e' un altro: copia sul PC quello che c'e' dentro,
+   poi tasto destro, Formatta, exFAT, Avvia (cancella tutto).
 2. Tasto destro sullo zip, "Estrai tutto", e scegli la chiavetta.
 3. Nella chiavetta devono comparire "Apri MILANAC" e la cartella MILANAC.
 I filmati copiati dalla PS5 finiscono da soli nella cartella PS5, li' accanto.
+
+OPPURE SUL PC
+1. Tasto destro sullo zip, Proprieta', spunta "Annulla blocco" se c'e', OK.
+2. Tasto destro sullo zip, "Estrai tutto", e scegli una cartella tua, per
+   esempio C:\MILANAC. Non il Desktop, se OneDrive lo copia su internet.
+I filmati li trova nella cartella MILANAC, dentro Video, e su una chiavetta
+della PS5 inserita quando apri il gestionale.
 
 LE CARTELLE DENTRO A MILANAC
 Resoconti     i PDF con i voti. Quelli nei Download li prende da solo.
 Tattiche      i PDF del capitano.
 Rosa          il file scaricato dall'app. Anche questo lo prende dai Download.
 Regolamento   se ci metti un file regolamento.txt, a destra compare il tuo.
-Video         per filmati che non arrivano dalla PS5.
+Video         i filmati gia' sul PC, per esempio registrati con OBS.
 Dati, app     del programma: non toccarle.
+
+COME SI TOGLIE UN RESOCONTO
+Cancellalo dalla cartella Resoconti e anche dai Download: se resta li',
+alla prossima apertura torna.
 
 IL REGOLAMENTO TUO
 Scrivilo con Blocco note e salvalo come regolamento.txt.
@@ -27,5 +40,5 @@ COME SI AGGIORNA
 Estrai lo zip nuovo sopra al vecchio e conferma "Sostituisci".
 Filmati, resoconti, tattiche e rosa restano dove sono.
 
-Tutto resta sulla chiavetta: il gestionale non manda niente su internet.
-Fanne ogni tanto una copia sul PC: le chiavette si perdono e si rompono.
+Tutto resta dove lo metti: il gestionale non manda niente su internet.
+Fanne ogni tanto una copia: le chiavette si perdono e si rompono.

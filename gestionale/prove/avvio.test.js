@@ -119,6 +119,74 @@ prova('in una sottocartella con nomi difficili trova lo stesso i filmati della P
   fs.rmSync(sotto, { recursive: true });
 });
 
+prova('sul PC, in una cartella qualunque, trova i filmati della chiavetta inserita e quelli registrati lì', () => {
+  const pc = 'C:\\MILANAC sul PC';
+  copia(finta.RADICE, pc);
+  fs.mkdirSync(path.join(pc, 'MILANAC/Video'), { recursive: true });
+  fs.copyFileSync(path.join(finta.ESEMPIO, 'partita.mp4'), path.join(pc, 'MILANAC/Video/2026-12-29 21-48-12.mp4'));
+  const r = avvia(pc);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  console.log(`avvio dal PC in ${r.durata} ms`);
+  const c = finta.leggiDati(pc).cartella;
+  assert.equal(c.radice, 'C:\\MILANAC sul PC\\');
+  assert.deepEqual(c.video.map((v) => v.percorso).sort(), [
+    '../MILANAC/Video/2026-12-29 21-48-12.mp4',
+    'X:\\PS5\\CREATE\\Video Clips\\EA SPORTS FC 27\\EA SPORTS FC 27_20261130221030.mp4',
+    'X:\\PS5\\CREATE\\Video Clips\\EA SPORTS FC 27\\EA SPORTS FC 27_20261229214812.mp4',
+  ]);
+  // Una lettera che Windows ha per una cartella di rete si salta: con il PC che la offre spento ferma tutto.
+  execFileSync('reg', ['add', 'HKCU\\Network\\X', '/f'], { stdio: 'ignore' });
+  try {
+    assert.equal(avvia(pc).status, 0);
+    assert.deepEqual(finta.leggiDati(pc).cartella.video.map((v) => v.percorso), ['../MILANAC/Video/2026-12-29 21-48-12.mp4']);
+  } finally { execFileSync('reg', ['delete', 'HKCU\\Network\\X', '/f'], { stdio: 'ignore' }); }
+  fs.rmSync(pc, { recursive: true });
+});
+
+prova('se un\'altra finestra sta già leggendo lo dice, senza falsi allarmi', () => {
+  const f = fs.openSync(path.join(base, 'MILANAC/Dati/elenco.tmp'), 'w');
+  try {
+    const r = avvia(`${LETTERA}\\`);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /Sto gia' leggendo i video in un'altra finestra/);
+    assert.doesNotMatch(r.stdout, /Non riesco a scrivere/);
+  } finally { fs.closeSync(f); }
+  fs.unlinkSync(path.join(base, 'MILANAC/Dati/elenco.tmp'));
+});
+
+prova('su un disco exFAT vero, anche quando è pieno fino all\'ultimo', () => {
+  const disco = path.join(os.tmpdir(), 'chiavetta.vhdx');
+  const diskpart = (...righe) => {
+    const f = path.join(os.tmpdir(), 'diskpart.txt');
+    fs.writeFileSync(f, righe.join('\r\n'));
+    return execFileSync('diskpart', ['/s', f]).toString();
+  };
+  diskpart(`create vdisk file="${disco}" maximum=64 type=expandable`, 'attach vdisk', 'create partition primary', 'format fs=exfat quick label=MILANAC', 'assign letter=V');
+  try {
+    copia(base, 'V:\\');
+    let r = avvia('V:\\');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    console.log(`avvio da exFAT in ${r.durata} ms`);
+    const { cartella } = finta.leggiDati('V:\\');
+    assert.equal(cartella.radice, 'V:\\');
+    assert.equal(cartella.video.length, 3);
+    assert.equal(cartella.analisi.length, cartella.resoconti.length);
+    assert.ok(cartella.libero > 1e6 && cartella.libero < 64 * 1024 * 1024, `spazio libero: ${cartella.libero}`);
+    const prima = fs.readFileSync('V:\\MILANAC\\Dati\\elenco.js', 'utf8');
+    // Si riempie davvero, un pezzo sempre più piccolo alla volta.
+    const f = fs.openSync('V:\\tappo.bin', 'w');
+    for (let n = 4 * 1024 * 1024; n >= 512;) { try { fs.writeSync(f, Buffer.alloc(n)); } catch (e) { n /= 2; } }
+    fs.closeSync(f);
+    r = avvia('V:\\');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /Non riesco a scrivere nella cartella MILANAC/);
+    assert.equal(fs.readFileSync('V:\\MILANAC\\Dati\\elenco.js', 'utf8'), prima, 'resta l\'ultimo elenco buono');
+  } finally {
+    diskpart(`select vdisk file="${disco}"`, 'detach vdisk');
+    fs.rmSync(disco, { force: true });
+  }
+});
+
 prova('una chiavetta che non si può scrivere si apre con l\'ultimo elenco', () => {
   const dati = path.join(base, 'MILANAC', 'Dati');
   const prima = fs.readFileSync(path.join(dati, 'elenco.js'), 'utf8');
@@ -126,7 +194,7 @@ prova('una chiavetta che non si può scrivere si apre con l\'ultimo elenco', () 
   try {
     const r = avvia(`${LETTERA}\\`);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /Non riesco a scrivere sulla chiavetta/);
+    assert.match(r.stdout, /Non riesco a scrivere nella cartella MILANAC/);
     assert.equal(fs.readFileSync(path.join(dati, 'elenco.js'), 'utf8'), prima);
   } finally {
     execFileSync('icacls', [dati, '/remove:d', '*S-1-1-0'], { stdio: 'ignore' });

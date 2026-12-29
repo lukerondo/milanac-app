@@ -91,7 +91,7 @@
       throw e;
     }
     const dir = await dentroMilanac(scelta);
-    if (!dir) throw new Error('Questa non è la cartella MILANAC della chiavetta: dentro non c\'è il gestionale.');
+    if (!dir) throw new Error('In quella cartella non c\'è il gestionale. Scegli la cartella MILANAC, quella accanto ad Apri MILANAC.');
     aperta = dir;
     await cassetto((c) => c.put(dir, 'cartella'));
     return dir;
@@ -105,8 +105,14 @@
     await penna.close();
   }
 
-  /** Porta sulla chiavetta le modifiche fatte su questo PC. Falso se l'utente non ha dato il permesso. */
-  async function salva(chiedi) {
+  /** Porta nella cartella le modifiche fatte su questo PC, una scrittura alla volta. Falso se l'utente non
+      ha dato il permesso. */
+  let ultima = Promise.resolve();
+  function salva(chiedi) {
+    ultima = ultima.catch(() => {}).then(() => scriviModifiche(chiedi));
+    return ultima;
+  }
+  async function scriviModifiche(chiedi) {
     const dir = await cartella(chiedi);
     if (!dir) return false;
     const tutte = modifiche();
@@ -129,7 +135,8 @@
       if (!testo.startsWith('%PDF')) return null;
       const dati = Dati.datiNelPdf(testo);
       const analisi = dati ? Dati.leggiAnalisi([dati])[0] : null;
-      return analisi ? { cosa: 'resoconto', cartella: 'Resoconti', analisi } : { cosa: 'tattica', cartella: 'Tattiche' };
+      // Un resoconto senza i voti dentro (ristampato, o fatto altrove) resta un resoconto: lo dice il nome.
+      return analisi || /resoconto/i.test(file.name) ? { cosa: 'resoconto', cartella: 'Resoconti', analisi } : { cosa: 'tattica', cartella: 'Tattiche' };
     }
     if (tipo === 'json') {
       const rosa = leggiRosa(await file.text());
