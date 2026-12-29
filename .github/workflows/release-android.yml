@@ -45,23 +45,18 @@ jobs:
       # striscioni dei ragazzi (vedi tools/video/negozi/monta.py). Dopo le prove, prima di compilare.
       - name: Intro per i negozi
         run: cp tools/video/negozi/intro.mp4 assets/video/intro.mp4
-      # Due numeri. Quello dell'app, da data e ora, è lo stesso di APK e iPhone: si legge nelle
-      # Impostazioni e serve alla versione minima (docs/SETUP_SUPABASE.md, punto 8c). Quello per
-      # Google Play conta le esecuzioni di questo workflow, 9, 10, 11…: Play rifiuta un codice molto
-      # più alto del precedente (il primo caricato era 3).
+      # Lo stesso numero da data e ora degli APK di prova (ci.yml): chi ha un APK può passare
+      # alla versione del Play Store senza disinstallare.
       - name: App Bundle
         run: |
           BUILD=$(tools/numero_build.sh)
-          CODICE=${{ github.run_number }}
-          echo "CODICE=$CODICE" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           flutter build appbundle --release \
             --dart-define-from-file=env/prod.json \
-            --build-number="$BUILD" --android-project-arg milanac.codicePlay="$CODICE"
-          AAB=build/app/outputs/bundle/release/app-release.aab
-          unzip -p "$AAB" base/assets/flutter_assets/assets/video/intro.mp4 | cmp - tools/video/negozi/intro.mp4
-          python3 tools/android/codice_aab.py "$AAB" "$CODICE"
-          echo "Google Play: codice $CODICE. Nelle Impostazioni dell'app: $BUILD." | tee -a "$GITHUB_STEP_SUMMARY"
+            --build-number="$BUILD"
+          unzip -p build/app/outputs/bundle/release/app-release.aab \
+            base/assets/flutter_assets/assets/video/intro.mp4 | cmp - tools/video/negozi/intro.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: milanac-android-${{ env.CODICE }}
+          name: milanac-android-${{ env.BUILD }}
           path: build/app/outputs/bundle/release/app-release.aab
