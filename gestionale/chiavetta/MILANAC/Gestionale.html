@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Tutto resta sulla chiavetta: la pagina non può parlare con nessun sito. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file: 'self'; style-src file: 'self' 'unsafe-inline'; img-src file: 'self' data: blob:; media-src file: 'self' blob:; font-src file: 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>MILANAC, gestionale delle partite</title>
+<link rel="icon" href="app/immagini/stemma.png">
+<link rel="stylesheet" href="app/stile.css">
+</head>
+<body>
+<svg class="nascosto" aria-hidden="true" width="0" height="0">
+  <clipPath id="forma-carta" clipPathUnits="objectBoundingBox">
+    <path d="M.16,0 L.84,0 Q.85,.09 1,.1 L1,.89 Q1,.94 .9,.955 L.56,.99 Q.5,1 .44,.99 L.1,.955 Q0,.94 0,.89 L0,.1 Q.15,.09 .16,0 Z"/>
+  </clipPath>
+</svg>
+
+<header class="testata">
+  <a class="marchio" href="#rosa">
+    <img src="app/immagini/stemma.png" alt="" width="40" height="40">
+    <span><b>MILANAC</b><small>Gestionale delle partite</small></span>
+  </a>
+  <div class="squadre" id="squadre" role="group" aria-label="Squadra"></div>
+  <p class="chiavetta" id="chiavetta"></p>
+  <div class="comandi">
+    <button type="button" class="tasto" id="salva" hidden></button>
+    <button type="button" class="tasto" id="importa">Aggiungi file</button>
+    <button type="button" class="tasto" id="apri-guida">Come si usa</button>
+    <button type="button" class="tasto" id="mostra-regole" aria-pressed="true">Regolamento</button>
+  </div>
+  <input type="file" id="scegli-file" accept=".pdf,.json,.txt" multiple hidden>
+</header>
+
+<nav class="schede" aria-label="Parti del gestionale">
+  <button type="button" data-parte="sinistra">Partite</button>
+  <button type="button" data-parte="centro" aria-current="true">Giocatori</button>
+  <button type="button" data-parte="destra">Regolamento</button>
+</nav>
+
+<main class="colonne" id="colonne" data-parte="centro">
+  <section class="colonna sinistra" id="sinistra" aria-label="Partite, resoconti e tattiche"></section>
+  <section class="colonna centro" id="centro" aria-label="Giocatori e partite" tabindex="-1"></section>
+  <aside class="colonna destra" id="destra" aria-label="Regolamento"></aside>
+</main>
+
+<div class="avvisi" id="avvisi" role="status" aria-live="polite"></div>
+<div class="lascia" id="lascia" hidden><p>Lascia qui il resoconto in PDF o la rosa</p></div>
+
+<noscript>Per vedere le partite serve JavaScript, che in Edge e in Chrome è acceso di serie.</noscript>
+
+<!-- Li scrive "Apri MILANAC"; al primo giro non ci sono ancora. -->
+<script src="Dati/elenco.js"></script>
+<script src="Dati/rosa.js"></script>
+<script src="Dati/modifiche.js"></script>
+<script src="Dati/regolamento.js"></script>
+<script src="app/regolamento.js"></script>
+<script src="app/guida.js"></script>
+<script src="app/esempio.js"></script>
+<script src="app/dati.js"></script>
+<script src="app/pacchetto.js"></script>
+<script src="app/chiavetta.js"></script>
+<script src="app/pagina.js"></script>
+</body>
+</html>

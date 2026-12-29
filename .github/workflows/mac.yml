@@ -20,7 +20,7 @@ on:
       - main
       - "claude/**"
     # Il sito (sito/) e la documentazione non toccano l'app: niente ricompilazione.
-    paths-ignore: [sito/**, docs/**]
+    paths-ignore: [sito/**, docs/**, gestionale/**, .claude/**]
 
 # Una build alla volta per ramo: due pubblicazioni insieme si sovrapporrebbero.
 concurrency: mac-${{ github.ref }}

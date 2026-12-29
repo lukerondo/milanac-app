@@ -1,0 +1,31 @@
+MILANAC, gestionale delle partite
+
+COME SI APRE
+Doppio clic su "Apri MILANAC". Serve Windows 10 o 11 con Chrome o Edge.
+Se Windows chiede conferma: "Ulteriori informazioni", poi "Esegui comunque".
+
+COME SI METTE SULLA CHIAVETTA
+1. Formatta la chiavetta in exFAT (cancella quello che contiene).
+2. Tasto destro sullo zip, "Estrai tutto", e scegli la chiavetta.
+3. Nella chiavetta devono comparire "Apri MILANAC" e la cartella MILANAC.
+I filmati copiati dalla PS5 finiscono da soli nella cartella PS5, li' accanto.
+
+LE CARTELLE DENTRO A MILANAC
+Resoconti     i PDF con i voti. Quelli nei Download li prende da solo.
+Tattiche      i PDF del capitano.
+Rosa          il file scaricato dall'app. Anche questo lo prende dai Download.
+Regolamento   se ci metti un file regolamento.txt, a destra compare il tuo.
+Video         per filmati che non arrivano dalla PS5.
+Dati, app     del programma: non toccarle.
+
+IL REGOLAMENTO TUO
+Scrivilo con Blocco note e salvalo come regolamento.txt.
+Una riga che comincia con # e' il titolo di un articolo.
+Una riga vuota separa i paragrafi. **Tra due asterischi** e' grassetto.
+
+COME SI AGGIORNA
+Estrai lo zip nuovo sopra al vecchio e conferma "Sostituisci".
+Filmati, resoconti, tattiche e rosa restano dove sono.
+
+Tutto resta sulla chiavetta: il gestionale non manda niente su internet.
+Fanne ogni tanto una copia sul PC: le chiavette si perdono e si rompono.

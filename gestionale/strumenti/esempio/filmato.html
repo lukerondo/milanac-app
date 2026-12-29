@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"><style>@font-face{font-family:Oswald;font-weight:600;src:url(../../chiavetta/MILANAC/app/caratteri/Oswald-600.ttf)}@font-face{font-family:Barlow;font-weight:600;src:url(../../chiavetta/MILANAC/app/caratteri/Barlow-600.ttf)}body{margin:0;background:#000}</style>
+<canvas id="c" width="1280" height="720"></canvas><b style="font-family:Oswald;font-weight:600">.</b><b style="font-family:Barlow">.</b>
+<script>
+/* Il filmato dell'esempio: una lavagna animata con le stesse azioni citate nei voti. pronto(t) disegna il
+   secondo t; crea.js ne fa un mp4. */
+const g = document.getElementById('c').getContext('2d');
+const W = 1280, H = 720, SX = 90, SY = 92, LX = 1100, LY = 560;
+const x = (u) => SX + u * LX, y = (v) => SY + v * LY;
+// Posizioni di partenza (0-1): noi attacchiamo verso destra.
+const NOI = { POR: [.05, .5], TD: [.24, .84], DC: [.19, .62], DC2: [.19, .38], TS: [.24, .16], CDC: [.34, .42], CDC2: [.36, .62], COC: [.52, .5], AD: [.6, .84], AS: [.6, .16], ATT: [.7, .5] };
+const LORO = { P: [.95, .5], a: [.76, .84], b: [.81, .62], c: [.81, .38], d: [.76, .16], e: [.64, .34], f: [.62, .56], g: [.6, .72], h: [.44, .82], i: [.42, .5], l: [.44, .2] };
+// Le scene: [inizio, titolo, tappe]. Ogni tappa: secondo, spostamenti (chiave: [u,v]), palla, scritta.
+const SCENE = [
+  [0, 'Costruzione dal basso', [[0, {}, 'POR'], [3.5, { CDC: [.17, .5], DC: [.17, .72], DC2: [.17, .28], TS: [.36, .12], TD: [.3, .86] }, 'POR'], [6, {}, 'DC'], [8.5, {}, 'CDC'], [10.5, { TS: [.45, .1] }, 'DC2'], [13, {}, 'TS']]],
+  [14, 'Pressing dopo la palla persa', [[14, { ATT: [.72, .48], AD: [.63, .74], AS: [.64, .28], COC: [.58, .5], CDC: [.45, .42], CDC2: [.46, .6] }, 'b'], [16.5, { AD: [.77, .7], COC: [.7, .56], ATT: [.79, .54] }, 'b'], [18.5, { CDC2: [.6, .6] }, 'f'], [20.5, { CDC: [.6, .52] }, 'CDC'], [22, { ATT: [.87, .47] }, 'ATT'], [23.5, {}, [.995, .46]]]],
+  [28, 'Due terzini alti: campo aperto', [[28, { TS: [.6, .12], TD: [.6, .88], DC: [.3, .6], DC2: [.3, .4], CDC: [.46, .45] }, 'TD'], [31, { h: [.4, .8] }, 'h'], [34, { h: [.2, .72], i: [.22, .5], l: [.24, .3], DC: [.2, .62], DC2: [.2, .44] }, 'h'], [37, { i: [.1, .5] }, 'i'], [38.6, {}, [.005, .54]]]],
+  [42, 'Esterni larghi, trequartista tra le linee', [[42, { AS: [.7, .07], AD: [.68, .93], COC: [.68, .46], ATT: [.79, .5], TS: [.55, .16] }, 'AS'], [45, { AS: [.84, .1], TS: [.7, .16] }, 'AS'], [47, { COC: [.74, .4] }, 'COC'], [49.5, { ATT: [.89, .52] }, 'ATT'], [51, {}, [.995, .53]]]],
+  [56, 'Angolo: primo palo Fontana', [[56, { DC2: [.86, .36], ATT: [.88, .64], DC: [.84, .52], COC: [.8, .44], TD: [.7, .5], CDC2: [.72, .62], AS: [.985, .02], b: [.93, .55], c: [.93, .44], d: [.9, .38], a: [.9, .62], e: [.88, .5] }, 'AS'], [59.4, { DC2: [.945, .4], ATT: [.94, .6] }, 'DC2'], [60.6, {}, [.995, .48]]]],
+];
+const DURATA = 70;
+const morbido = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
+function stato(t) {
+  let s = SCENE[0]; for (const q of SCENE) if (t >= q[0]) s = q;
+  const posto = {}; for (const [k, p] of Object.entries({ ...NOI, ...LORO })) posto[k] = [...p];
+  // L'ultima posizione della scena resta fino alla fine; il passaggio alla scena dopo sfuma.
+  const tappe = s[2]; let palla = tappe[0][2], prima = palla, k = 1;
+  const accumula = { ...posto };
+  for (let i = 0; i < tappe.length; i++) {
+    const [quando, muovi, con] = tappe[i]; const dopo = tappe[i + 1] ? tappe[i + 1][0] : quando + 2;
+    if (i === 0) { for (const [q, p] of Object.entries(muovi)) accumula[q] = [...p]; palla = con; prima = con; k = 1; continue; }
+    const inizio = tappe[i - 1][0]; const f = morbido((t - inizio) / (quando - inizio));
+    if (t <= inizio) break;
+    for (const [q, p] of Object.entries(muovi)) { const a = accumula[q]; accumula[q] = [a[0] + (p[0] - a[0]) * f, a[1] + (p[1] - a[1]) * f]; }
+    prima = tappe[i - 1][2]; palla = con; k = morbido((t - quando + .9) / .9);
+  }
+  // Un respiro leggero, perché nessuno resti immobile.
+  Object.entries(accumula).forEach(([q, p], i) => { accumula[q] = [p[0] + Math.sin(t * .9 + i * 1.7) * .004, p[1] + Math.cos(t * .8 + i * 2.1) * .007]; });
+  const dove = (c) => (Array.isArray(c) ? c : [accumula[c][0] + .013, accumula[c][1] + .018]);
+  const a = dove(prima), b = dove(palla);
+  return { titolo: s[1], inizio: s[0], posto: accumula, palla: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] };
+}
+function campo() {
+  g.fillStyle = '#0c1c13'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#12301f' : '#0f2819'; g.fillRect(SX + i * LX / 12, SY, LX / 12 + 1, LY); }
+  g.strokeStyle = 'rgba(232,201,106,.5)'; g.lineWidth = 2.5; g.strokeRect(SX, SY, LX, LY);
+  g.beginPath(); g.moveTo(x(.5), SY); g.lineTo(x(.5), SY + LY); g.stroke();
+  g.beginPath(); g.arc(x(.5), y(.5), 76, 0, 7); g.stroke();
+  for (const d of [0, 1]) { const q = (u) => x(d ? 1 - u : u); g.strokeRect(Math.min(q(0), q(.157)), y(.2), .157 * LX, .6 * LY); g.strokeRect(Math.min(q(0), q(.052)), y(.365), .052 * LX, .27 * LY); g.strokeRect(d ? x(1) : x(0) - 14, y(.44), 14, .12 * LY); }
+}
+function uomo([u, v], colore, testo, scritta) {
+  g.beginPath(); g.ellipse(x(u) + 2, y(v) + 12, 17, 7, 0, 0, 7); g.fillStyle = 'rgba(0,0,0,.35)'; g.fill();
+  g.beginPath(); g.arc(x(u), y(v), 17, 0, 7); g.fillStyle = colore; g.fill(); g.lineWidth = 2.5; g.strokeStyle = scritta; g.stroke();
+  if (testo) { g.fillStyle = scritta; g.font = '600 13px Oswald'; g.textAlign = 'center'; g.fillText(testo, x(u), y(v) + 5); }
+}
+function pronto(t) {
+  const s = stato(t); campo();
+  for (const k of Object.keys(LORO)) uomo(s.posto[k], '#2b4f9e', '', '#c9d8ff');
+  for (const k of Object.keys(NOI)) uomo(s.posto[k], '#a3131c', k.replace('2', ''), '#f5f1e6');
+  g.beginPath(); g.arc(x(s.palla[0]), y(s.palla[1]), 8, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#111'; g.stroke();
+  g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, W, 66); g.fillRect(0, 678, W, 42);
+  g.textAlign = 'left'; g.fillStyle = '#e8c96a'; g.font = '600 30px Oswald'; g.fillText(s.titolo, 28, 44);
+  g.textAlign = 'right'; g.fillStyle = '#f5f1e6'; g.fillText(`0:${String(Math.floor(t)).padStart(2, '0')}`.replace(/^0:(6\d)$/, (_, n) => `1:0${n - 60}`).replace(/^0:70$/, '1:10'), W - 28, 44);
+  g.textAlign = 'center'; g.fillStyle = '#c9c3b8'; g.font = '600 19px Barlow'; g.fillText('Filmato di esempio: le azioni sono inventate', W / 2, 706);
+  const nero = Math.max(0, .5 - (t - s.inizio)) * 1.4; if (nero > 0 && s.inizio > 0) { g.fillStyle = `rgba(11,11,12,${nero})`; g.fillRect(0, 66, W, 612); }
+  return true;
+}
+document.fonts.ready.then(() => { window.carico = true; });
+</script>
