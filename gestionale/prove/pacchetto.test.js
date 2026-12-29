@@ -162,7 +162,8 @@ test('il pacchetto a metà non si perde senza chiedere', async () => {
   await p.click('.marchio');
   await p.waitForFunction(() => location.hash.startsWith('#partita'));
   assert.match(chieste[1], /pronto ma non l'hai ancora salvato/);
-  await apriPacchetto(p, link);
+  const [, scheda] = await apriPacchetto(p, link);
+  assert.equal(scheda.partita.avversario, 'Atletico Prova', 'scritto mentre si preparava');
   await p.click('.marchio');
   await titolo(p, 'La rosa');
   assert.equal(chieste.length, 2, 'una volta salvato si esce senza domande');
@@ -174,5 +175,39 @@ test('il pacchetto a metà non si perde senza chiedere', async () => {
   risposta = true;
   await p.click('.marchio');
   await titolo(p, 'La rosa');
+  await p.fine();
+});
+
+test('i dati corretti a pacchetto pronto finiscono nel pacchetto', async () => {
+  const p = await apri(piena, { prima: mai });
+  await p.locator('#elenco .riga', { hasText: 'Video delle 21:48' }).click();
+  await p.locator('.pacchetto [aria-label="Al minuto"]').fill('0:12');
+  await scegli(p, 'Prepara il pacchetto', filmato('EA SPORTS FC 27_20261229214812.mp4'));
+  const link = p.locator('.pacchetto-esito a[download]');
+  const frase = p.locator('.pacchetto-esito blockquote');
+  const cambiati = p.locator('.pacchetto-esito .cambiati');
+  await link.waitFor({ timeout: 40000 });
+  assert.match(await frase.textContent(), /pacchetto di una nostra partita di martedì/);
+  // Chi riapre la finestra del filmato e poi ci ripensa ritrova il pacchetto dov'era.
+  const scelta = p.waitForEvent('filechooser');
+  await p.getByRole('button', { name: 'Prepara il pacchetto' }).click();
+  await scelta;
+  assert.ok(await link.isVisible());
+  // Scritto e subito salvato: conta l'ultima versione.
+  await p.locator('.modulo [name=squadra]').selectOption('futuro');
+  await p.locator('.modulo [name=avversario]').fill('Virtus Prova');
+  let [, scheda] = await apriPacchetto(p, link);
+  assert.deepEqual([scheda.partita.squadra, scheda.partita.avversario, scheda.rosa.length], ['futuro', 'Virtus Prova', 15]);
+  assert.match(await frase.textContent(), /pacchetto di MILANAC FUTURO - Virtus Prova di martedì/);
+  assert.equal(await cambiati.isVisible(), false, 'non era ancora stato salvato');
+  // Corretto dopo averlo salvato: lo dice, e il file nuovo ha un altro nome.
+  await p.locator('.modulo [name=noi]').fill('4');
+  await p.locator('.modulo [name=loro]').fill('0');
+  await cambiati.waitFor();
+  assert.equal(await link.getAttribute('download'), 'MILANAC analisi 2026-12-29 21.48 corretto.zip');
+  assert.equal(await p.locator('.pacchetto-esito .salvato').count(), 0);
+  [, scheda] = await apriPacchetto(p, link);
+  assert.deepEqual(scheda.partita.risultato, { noi: 4, loro: 0 });
+  assert.equal(await cambiati.isVisible(), false);
   await p.fine();
 });

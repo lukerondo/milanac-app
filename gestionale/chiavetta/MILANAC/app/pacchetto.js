@@ -61,15 +61,21 @@
       this.quanti += 1;
     }
 
-    chiudi() {
-      const indice = new Blob(this.indice);
+    /** Quello che c'è passa dalla memoria della pagina a quella del browser, che può metterlo su disco. */
+    riponi() { this.pezzi = [new Blob(this.pezzi)]; }
+
+    /** Il file finito, con in fondo gli [altri], coppie nome e testo. Si può rifare con altri diversi. */
+    chiudi(altri = []) {
+      const z = Object.assign(new Zip(), this, { pezzi: [...this.pezzi], indice: [...this.indice] });
+      for (const [nome, testo] of altri) z.aggiungi(nome, testo);
+      const indice = new Blob(z.indice);
       const fine = new DataView(new ArrayBuffer(22));
       fine.setUint32(0, 0x06054b50, true);
-      fine.setUint16(8, this.quanti, true);
-      fine.setUint16(10, this.quanti, true);
+      fine.setUint16(8, z.quanti, true);
+      fine.setUint16(10, z.quanti, true);
       fine.setUint32(12, indice.size, true);
-      fine.setUint32(16, this.byte, true);
-      return new Blob([...this.pezzi, indice, fine.buffer], { type: 'application/zip' });
+      fine.setUint32(16, z.byte, true);
+      return new Blob([...z.pezzi, indice, fine.buffer], { type: 'application/zip' });
     }
   }
 
@@ -130,8 +136,9 @@
 
   /** Prepara gli zip. [nome] è quello del filmato sulla chiavetta, anche se il file scelto ne ha un altro: è
       quello che lega il resoconto alla partita. [avanza] riceve {fatti, totale, byte, mancano}; [fermo] dice se smettere.
-      Restituisce i Blob, già divisi in parti sotto il limite di peso. */
-  async function prepara({ file, nome, da, a, passo, larghezza, scheda, avanza, fermo, limite }) {
+      Restituisce quante parti sono, ognuna sotto il limite di peso, e chiudi(scheda) che ne dà i Blob: la scheda
+      della partita arriva alla fine perché chi aspetta intanto la compila, e può correggerla anche dopo. */
+  async function prepara({ file, nome, da, a, passo, larghezza, avanza, fermo, limite }) {
     const aperto = await apri(file);
     try {
       const { video } = aperto;
@@ -166,7 +173,7 @@
         }
         prima = dati;
         let zip = parti[parti.length - 1];
-        if (zip.quanti && zip.byte + dati.length > (limite || LIMITE)) { zip = new Zip(); parti.push(zip); }
+        if (zip.quanti && zip.byte + dati.length > (limite || LIMITE)) { zip.riponi(); zip = new Zip(); parti.push(zip); }
         zip.aggiungi(`${nomeFotogramma(elenco[i])}.${immagine.type === 'image/webp' ? 'webp' : 'png'}`, dati);
         byte += dati.length;
         if (avanza) {
@@ -174,18 +181,19 @@
           avanza({ fatti: i + 1, totale: elenco.length, byte, mancano: (passati / (i + 1)) * (elenco.length - i - 1) });
         }
       }
-      return parti.map((zip, i) => {
-        zip.aggiungi('partita.json', JSON.stringify({
+      parti[parti.length - 1].riponi();
+      const chiudi = (scheda) => parti.map((zip, i) => zip.chiudi([
+        ['partita.json', JSON.stringify({
           tipo: 'milanac-pacchetto', versione: 1, ...scheda,
           video: nome || file.name, durata: Math.round(aperto.durata * 100) / 100, da: da || 0, a: fine, passo,
           larghezza: largo, altezza: alto, originale: `${aperto.larghezza}x${aperto.altezza}`,
           fotogrammi: elenco.length, parte: i + 1, parti: parti.length,
-        }, null, 1));
-        zip.aggiungi('LEGGIMI.txt', 'Pacchetto del gestionale MILANAC: i fotogrammi di una partita.\r\n'
+        }, null, 1)],
+        ['LEGGIMI.txt', 'Pacchetto del gestionale MILANAC: i fotogrammi di una partita.\r\n'
           + 'Il nome di ogni immagine è il secondo del video (f_00754.00 = 12:34).\r\n'
-          + 'Per analizzarla: skill "analisi-partita" del repository lukerondo/milanac-app.\r\n');
-        return zip.chiudi();
-      });
+          + 'Per analizzarla: skill "analisi-partita" del repository lukerondo/milanac-app.\r\n'],
+      ]));
+      return { quante: parti.length, chiudi };
     } finally {
       aperto.chiudi();
     }
