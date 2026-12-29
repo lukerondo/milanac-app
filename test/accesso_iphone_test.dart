@@ -5,17 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:milanac/core/auth/auth_repository.dart';
 import 'package:milanac/core/auth/providers.dart';
 import 'package:milanac/core/theme.dart';
 import 'package:milanac/features/auth/apple_button.dart';
 import 'package:milanac/features/auth/login_page.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show Session, User;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, Session, User;
 
 /// La pagina di accesso come la vede chi revisiona l'app per l'App Store.
 void main() {
   Future<StreamController<Session?>> open(
     WidgetTester tester, {
     Brightness theme = Brightness.dark,
+    Future<Set<LoginMethod>> Function()? methods,
   }) async {
     // iPhone SE: lo schermo più basso ancora in vendita.
     tester.view.physicalSize = const Size(375, 667);
@@ -25,7 +28,11 @@ void main() {
     addTearDown(sessions.close);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sessionProvider.overrideWith((ref) => sessions.stream)],
+        overrides: [
+          sessionProvider.overrideWith((ref) => sessions.stream),
+          if (methods != null)
+            loginMethodsProvider.overrideWith((ref) => methods()),
+        ],
         child: MaterialApp(theme: buildTheme(theme), home: const LoginPage()),
       ),
     );
@@ -71,6 +78,72 @@ void main() {
       expect(button.color, back);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   }
+
+  testWidgets(
+    'solo gli accessi accesi sul server: gli altri porterebbero a un errore',
+    (tester) async {
+      await open(tester, methods: () async => {LoginMethod.google});
+      expect(outlined('Continua con Google'), findsOneWidget);
+      expect(find.byType(AppleButton), findsNothing);
+      expect(outlined('Microsoft'), findsNothing);
+      expect(outlined('Yahoo'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets('un solo accesso in più prende tutta la riga', (tester) async {
+    await open(
+      tester,
+      methods: () async => {LoginMethod.google, LoginMethod.microsoft},
+    );
+    expect(
+      tester.getSize(outlined('Microsoft')).width,
+      tester.getSize(outlined('Continua con Google')).width,
+    );
+  });
+
+  testWidgets('nessun accesso social: restano email e password', (
+    tester,
+  ) async {
+    await open(tester, methods: () async => {});
+    expect(find.text('oppure'), findsNothing);
+    expect(find.text('Accedi'), findsOneWidget);
+  });
+
+  testWidgets('il server non risponde ancora: c\'è Google', (tester) async {
+    await open(tester, methods: () => Completer<Set<LoginMethod>>().future);
+    expect(outlined('Continua con Google'), findsOneWidget);
+    expect(find.byType(AppleButton), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  test('gli accessi accesi, dalla risposta di Supabase', () {
+    expect(
+      loginMethodsOf({
+        'external': {'google': true, 'apple': false, 'azure': false},
+      }),
+      {LoginMethod.google},
+    );
+    expect(
+      loginMethodsOf({
+        'external': {'google': true, 'apple': true, 'azure': true},
+      }, yahoo: true),
+      LoginMethod.values.toSet(),
+    );
+    expect(loginMethodsOf(null), isEmpty);
+    expect(loginMethodsOf({'external': 'no'}), isEmpty);
+  });
+
+  test('email non partita: si dice che cosa fare', () {
+    for (final message in [
+      'Email address "a@b.it" cannot be used as it is not authorized',
+      'Error sending confirmation email',
+    ]) {
+      expect(
+        friendlyAuthError(AuthException(message)),
+        contains('avvisa il Direttivo'),
+      );
+    }
+  });
 
   testWidgets('Android: niente pulsante di Apple', (tester) async {
     await open(tester);

@@ -38,6 +38,9 @@ Per la web app (`docs/SITO.md`) servono anche `https://milanacproclub.vercel.app
 (`tools/db/auth_urls.py`, con il secret `SUPABASE_ACCESS_TOKEN`). Senza quel secret vanno
 aggiunti a mano qui.
 
+L'app chiede al server quali accessi sono attivi (`/auth/v1/settings`) e mostra solo quei
+pulsanti: appena ne attivi uno compare da solo, senza una versione nuova. Fa eccezione Yahoo (punto 5).
+
 ## 3. Google
 1. https://console.cloud.google.com → nuovo progetto "MILANAC"
 2. *API e servizi → Schermata consenso OAuth* → Esterno, nome app "MILANAC Pro Club", la tua email
@@ -63,6 +66,8 @@ aggiunti a mano qui.
    - Issuer URL: `https://api.login.yahoo.com`
    - Client ID e Client Secret dell'app Yahoo
    - Scopes: `openid email profile`
+3. I provider personalizzati non sono in quell'elenco: aggiungi `"YAHOO_LOGIN": "true"` a
+   `env/prod.json`. Il pulsante arriva con la versione successiva.
 
 ## 6. Apple (obbligatorio per l'App Store)
 1. https://developer.apple.com/account → *Certificates, IDs & Profiles*

@@ -1,12 +1,29 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import '../errors.dart';
 import 'terms.dart';
 
-/// Metodi di accesso social offerti nella schermata di login.
+/// Metodi di accesso social che la schermata di login può offrire.
 enum LoginMethod { google, microsoft, yahoo, apple }
+
+/// Quelli accesi su Supabase, dalla risposta di `/auth/v1/settings`: un pulsante che porta a
+/// "provider is not enabled" è peggio di nessun pulsante, e i negozi rifiutano l'app. Yahoo è
+/// un provider personalizzato e lì non compare: lo dice [yahoo].
+Set<LoginMethod> loginMethodsOf(Object? settings, {bool yahoo = false}) {
+  final external = settings is Map ? settings['external'] : null;
+  bool on(String provider) => external is Map && external[provider] == true;
+  return {
+    if (on('google')) LoginMethod.google,
+    if (on('azure')) LoginMethod.microsoft,
+    if (yahoo) LoginMethod.yahoo,
+    if (on('apple')) LoginMethod.apple,
+  };
+}
 
 /// Esito della registrazione con email: con la conferma dell'email attiva,
 /// la sessione parte solo dopo aver aperto il link ricevuto.
@@ -36,6 +53,8 @@ String webAppUrl(Uri base) => Uri(
 ).toString();
 
 abstract class AuthRepository {
+  /// Gli accessi social che funzionano adesso.
+  Future<Set<LoginMethod>> loginMethods();
   Future<void> signIn(LoginMethod method);
   Future<void> signInWithEmail(String email, String password);
   Future<EmailSignUpResult> signUpWithEmail(String email, String password);
@@ -61,6 +80,20 @@ class SupabaseAuthRepository implements AuthRepository {
   /// social: sul telefono all'app, nel browser alla pagina da cui la web app è aperta.
   String? get _redirect =>
       kIsWeb ? webAppUrl(Uri.base) : AppConfig.authRedirect;
+
+  @override
+  Future<Set<LoginMethod>> loginMethods() async {
+    final res = await http
+        .get(
+          Uri.parse('${AppConfig.supabaseUrl}/auth/v1/settings'),
+          headers: {'apikey': AppConfig.supabaseAnonKey},
+        )
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) {
+      throw http.ClientException('Accessi: ${res.statusCode}');
+    }
+    return loginMethodsOf(jsonDecode(res.body), yahoo: AppConfig.yahooLogin);
+  }
 
   @override
   Future<void> signIn(LoginMethod method) async {
@@ -152,6 +185,8 @@ class SupabaseAuthRepository implements AuthRepository {
 /// In demo (e nei test) non c'è nessun server: ogni azione è un finto successo.
 class DemoAuthRepository implements AuthRepository {
   @override
+  Future<Set<LoginMethod>> loginMethods() async => LoginMethod.values.toSet();
+  @override
   Future<void> signIn(LoginMethod method) async {}
   @override
   Future<void> signInWithEmail(String email, String password) async {}
@@ -192,6 +227,11 @@ String friendlyAuthError(Object e) {
   // password del club (scaduto dopo 30 minuti, o app non aggiornata).
   if (m.contains('database error saving new user')) {
     return 'Per creare un account serve la password del club: riscrivila e riprova.';
+  }
+  // Il server di posta di prova di Supabase scrive solo a chi fa parte del progetto, e poche
+  // volte l'ora (docs/SETUP_SUPABASE.md, punto 7).
+  if (m.contains('not authorized') || m.contains('error sending')) {
+    return 'L\'email non è partita: entra con Google o avvisa il Direttivo.';
   }
   if (m.contains('password should be')) {
     return 'La password è troppo corta.';
