@@ -32,11 +32,13 @@ on:
         default: ""
         type: string
       runner:
+        # Se GitHub non ha Mac Apple Silicon liberi (dopo un quarto d'ora di coda il lavoro finisce
+        # con "not acquired by Runner"), si rilancia su un Mac Intel: l'app esce uguale.
         description: "Nuova build: Mac di GitHub (serve Xcode 26 o più recente)"
         required: false
         default: macos-26
         type: choice
-        options: [macos-26, macos-15]
+        options: [macos-26, macos-26-intel, macos-15]
 
 # "stato" non cambia niente: non aspetta una build in corso.
 concurrency: testflight${{ inputs.lavoro == 'stato' && '-stato' || '' }}
