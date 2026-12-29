@@ -36,6 +36,7 @@ import '../risultati/matches_repository.dart' show matchesProvider;
 import '../rosa/member.dart';
 import '../rosa/member_editor.dart';
 import '../rosa/rosa_repository.dart';
+import '../rosa/squad_export.dart';
 import '../regolamento/rules_repository.dart';
 import '../voce/voice_repository.dart';
 import 'control_room.dart';
@@ -642,9 +643,10 @@ class _BackToDirettivo extends StatelessWidget {
 
 /// Barra in alto delle pagine a schermo intero della Sala Direttivo: indietro,
 /// titolo e il filo d'oro.
-AppBar _fullScreenBar(String title) => AppBar(
+AppBar _fullScreenBar(String title, {List<Widget>? actions}) => AppBar(
   leading: const _BackToDirettivo(),
   title: Text(title),
+  actions: actions,
   flexibleSpace: const Align(alignment: Alignment.topCenter, child: GoldRule()),
 );
 
@@ -698,7 +700,10 @@ class _RosaManagementPageState extends ConsumerState<RosaManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _fullScreenBar('ROSA E SQUADRE'),
+      appBar: _fullScreenBar(
+        'ROSA E SQUADRE',
+        actions: const [SquadExportMenu(), SizedBox(width: 4)],
+      ),
       body: ContentWidth(
         child: AsyncView(
           value: ref.watch(rosaProvider),
