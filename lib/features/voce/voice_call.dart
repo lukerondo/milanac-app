@@ -497,7 +497,8 @@ class VoiceCall extends Notifier<VoiceCallState> {
 
   void _clearLeaving() {
     // Niente da togliere (il caso di quasi tutti i segni di vita).
-    if (state.leavingAt == null && _warnBar == null && _deadline == null) return;
+    if (state.leavingAt == null && _warnBar == null && _deadline == null)
+      return;
     _deadline?.cancel();
     _deadline = null;
     try {
