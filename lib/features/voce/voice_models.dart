@@ -96,8 +96,76 @@ class VoiceException implements Exception {
   String toString() => message;
 }
 
-/// Il server ci ha fatto uscire dalla stanza (3 minuti senza segni di vita): lo dicono
-/// il segno di vita (false) e la funzione `voice-token` (409).
+/// Che cosa risponde il server al segno di vita (`voice_beat`, migrazione 0055).
+class VoiceBeat {
+  const VoiceBeat({
+    required this.state,
+    this.idleIn,
+    this.aloneIn,
+    this.warn = const Duration(minutes: 2),
+    this.idleMinutes = 20,
+    this.aloneMinutes = 10,
+  });
+
+  /// Ancora dentro, senza scadenze in vista.
+  static const ok = VoiceBeat(state: 'ok');
+
+  /// `ok` (dentro), `lost` (il server non ci sentiva più: se l'audio va si rientra da
+  /// soli), oppure il motivo per cui la sessione è finita: `idle` (silenzio), `alone`
+  /// (rimasti soli), `closed` (chiusa dal Direttivo), `removed` (canale non più
+  /// visibile), `left`, `gone`.
+  final String state;
+
+  /// Fra quanto si esce per silenzio o perché soli (null: la regola non vale adesso).
+  final Duration? idleIn;
+  final Duration? aloneIn;
+
+  /// Da quanto prima si avvisa.
+  final Duration warn;
+  final int idleMinutes;
+  final int aloneMinutes;
+
+  bool get alive => state == 'ok';
+
+  /// La scadenza più vicina e il suo motivo (`idle` o `alone`), se c'è.
+  (Duration, String)? get nearest {
+    final idle = idleIn, alone = aloneIn;
+    if (idle == null && alone == null) return null;
+    if (alone == null || (idle != null && idle <= alone)) {
+      return (idle!, 'idle');
+    }
+    return (alone, 'alone');
+  }
+
+  factory VoiceBeat.fromMap(Map<String, dynamic> m) {
+    Duration? seconds(String key) =>
+        m[key] == null ? null : Duration(seconds: (m[key] as num).toInt());
+    return VoiceBeat(
+      state: m['state'] as String? ?? 'ok',
+      idleIn: seconds('idle_in'),
+      aloneIn: seconds('alone_in'),
+      warn: seconds('warn') ?? const Duration(minutes: 2),
+      idleMinutes: (m['idle_minutes'] as num?)?.toInt() ?? 20,
+      aloneMinutes: (m['alone_minutes'] as num?)?.toInt() ?? 10,
+    );
+  }
+}
+
+/// Perché la chiamata è finita, dal motivo del server: pronto per l'utente.
+String voiceEndedMessage(VoiceBeat beat) => switch (beat.state) {
+  'idle' =>
+    'Sei uscito dalla stanza: nessuno ti ha sentito per ${beat.idleMinutes} '
+        'minuti. Rientra quando vuoi.',
+  'alone' =>
+    'Sei uscito dalla stanza: eri da solo da ${beat.aloneMinutes} minuti. '
+        'Rientra quando vuoi.',
+  'closed' => voiceClosedMessage,
+  'removed' => 'Non hai più accesso a questa stanza.',
+  _ => voiceLeftMessage,
+};
+
+/// Il server ci ha fatto uscire dalla stanza (nessun segno di vita): lo dicono il
+/// segno di vita e la funzione `voice-token` (409).
 /// La stanza è stata chiusa mentre si era dentro (di solito dal Direttivo, per tutti).
 const voiceClosedMessage = 'La stanza è stata chiusa.';
 

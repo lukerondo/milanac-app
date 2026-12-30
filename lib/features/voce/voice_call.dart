@@ -15,6 +15,7 @@ import '../chat/chat_repository.dart';
 import 'voice_engine.dart';
 import 'voice_foreground.dart';
 import 'voice_models.dart';
+import 'voice_nudge.dart';
 import 'voice_repository.dart';
 
 enum VoicePhase { idle, connecting, inRoom, error }
@@ -32,6 +33,8 @@ class VoiceCallState {
     this.speaking = const {},
     this.error,
     this.since,
+    this.leavingAt,
+    this.leavingWhy,
   });
 
   final VoicePhase phase;
@@ -48,6 +51,11 @@ class VoiceCallState {
   final Set<int> speaking;
   final String? error;
   final DateTime? since;
+
+  /// Quando il server ci farà uscire se non si parla e non si tocca "Sono qui"
+  /// (null: nessuna scadenza vicina), e perché: `idle` (silenzio) o `alone` (soli).
+  final DateTime? leavingAt;
+  final String? leavingWhy;
 
   bool get isActive =>
       phase == VoicePhase.connecting || phase == VoicePhase.inRoom;
@@ -72,6 +80,23 @@ class VoiceCallState {
     speaking: speaking ?? this.speaking,
     error: error,
     since: since ?? this.since,
+    leavingAt: leavingAt,
+    leavingWhy: leavingWhy,
+  );
+
+  /// Lo stesso stato con l'avviso di uscita messo o tolto ([at] null).
+  VoiceCallState withLeaving(DateTime? at, [String? why]) => VoiceCallState(
+    phase: phase,
+    channel: channel,
+    roomId: roomId,
+    sessionId: sessionId,
+    muted: muted,
+    speakerphone: speakerphone,
+    speaking: speaking,
+    error: error,
+    since: since,
+    leavingAt: at,
+    leavingWhy: at == null ? null : why,
   );
 }
 
@@ -103,12 +128,27 @@ class VoiceCall extends Notifier<VoiceCallState> {
   /// Segni di vita periodici falliti di fila (rete assente).
   var _missedBeats = 0;
 
+  /// Dopo quanti segni di vita falliti di fila si esce: tre minuti senza server.
+  static const _maxMissedBeats = 9;
+
+  /// Si è toccato "Sono qui" e il server non lo sa ancora.
+  var _confirm = false;
+
+  /// Si è parlato e il server non lo sa ancora (un segno di vita non è arrivato).
+  var _spoke = false;
+
+  /// Alla scadenza dell'avviso si chiede subito al server com'è finita.
+  Timer? _deadline;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _warnBar;
+  late VoiceNudge _nudge;
+
   /// Si sta registrando un vocale o un replay: il motore è in muto.
   var _recording = false;
 
   @override
   VoiceCallState build() {
     _foreground = ref.read(voiceForegroundProvider);
+    _nudge = ref.read(voiceNudgeProvider);
     _recording = _isRecording(ref.read(audioFocusProvider));
     ref.listen(audioFocusProvider, (_, uses) {
       final recording = _isRecording(uses);
@@ -213,10 +253,14 @@ class VoiceCall extends Notifier<VoiceCallState> {
       // Muto e vivavoce toccati durante la connessione arrivano ora al motore.
       unawaited(_applyMute());
       unawaited(_applySpeaker());
-      if (state.muted) unawaited(_beat(attempt));
+      // Subito il primo segno di vita: il server sa che è un'app aggiornata (segni di
+      // vita fitti, regola del silenzio) e gli altri vedono già il microfono giusto.
       _missedBeats = 0;
+      _confirm = false;
+      _spoke = true;
+      unawaited(_beat(attempt));
       _heartbeat = Timer.periodic(
-        const Duration(minutes: 1),
+        voiceBeatEvery,
         (_) => _beat(attempt, periodic: true),
       );
       _onResume = _OnResume(() => _resumed(attempt));
@@ -244,11 +288,7 @@ class VoiceCall extends Notifier<VoiceCallState> {
           await engine.dispose();
         } catch (_) {}
       }
-      if (sessionId != null) {
-        try {
-          await repo.leave(sessionId);
-        } catch (_) {}
-      }
+      if (sessionId != null) await _leaveOnServer(repo, sessionId);
     }
   }
 
@@ -286,12 +326,37 @@ class VoiceCall extends Notifier<VoiceCallState> {
     return () async {
       await teardown;
       await previous;
-      if (sessionId != null) {
+      if (sessionId != null) await _leaveOnServer(repo, sessionId);
+    }();
+  }
+
+  /// Dice al server che si è usciti. Se non risponde, chi viene dopo non aspetta: si
+  /// riprova in sottofondo (altrimenti si resterebbe in elenco fino alla scadenza dei
+  /// segni di vita). Se intanto si è rientrati con la stessa sessione, non la si chiude.
+  Future<void> _leaveOnServer(VoiceRepository repo, String sessionId) async {
+    try {
+      await repo.leave(sessionId);
+      return;
+    } catch (_) {}
+    unawaited(() async {
+      for (final wait in const [3, 10, 30]) {
+        await Future<void>.delayed(Duration(seconds: wait));
+        if (!ref.mounted || state.sessionId == sessionId) return;
         try {
           await repo.leave(sessionId);
+          return;
         } catch (_) {}
       }
-    }();
+    }());
+  }
+
+  /// "Sono qui": azzera il conto del silenzio (o di chi è rimasto solo) e toglie
+  /// l'avviso; il server lo sa con il segno di vita che parte subito.
+  Future<void> stay() async {
+    if (state.phase != VoicePhase.inRoom) return;
+    _confirm = true;
+    _clearLeaving();
+    await _beat(_attempt);
   }
 
   /// La chiamata è caduta (sessione chiusa dal server, rete assente, connessione
@@ -308,24 +373,44 @@ class VoiceCall extends Notifier<VoiceCallState> {
     );
     ref.read(audioFocusProvider.notifier).release(AudioUse.chiamata);
     messengerKey.currentState?.showSnackBar(SnackBar(content: Text(message)));
+    // Schermo spento o altra app: lo si viene a sapere dal telefono.
+    if (voiceAppAway && channel != null) {
+      unawaited(
+        _nudge.show('Stanza vocale', message, route: _routeOf(channel)),
+      );
+    }
   }
 
-  /// Segno di vita: se il server ha già chiuso la sessione, o la rete manca da
-  /// 3 minuti (il server l'avrà chiusa), la chiamata finisce con il motivo.
+  static String _routeOf(Channel channel) => '/chat/${channel.slug}?stanza=1';
+
+  /// Segno di vita: dice al server che si è dentro, se si è parlato e se si è toccato
+  /// "Sono qui". Dalla risposta: l'avviso se manca poco all'uscita per silenzio; il
+  /// rientro, se il server ci aveva perso ma l'audio va ancora; l'uscita con il suo
+  /// motivo, se la sessione è finita. Tre minuti senza risposte e la chiamata finisce.
   Future<void> _beat(
     int attempt, {
     bool periodic = false,
     String endedMessage = voiceLeftMessage,
+    bool rejoined = false,
   }) async {
     if (attempt != _attempt) return;
     final sessionId = state.sessionId;
     if (sessionId == null) return;
     final repo = ref.read(voiceRepositoryProvider);
-    final bool alive;
+    final spoke = _spoke = _spoke || (_engine?.takeVoice() ?? false);
+    final confirm = _confirm;
+    final VoiceBeat beat;
     try {
-      alive = await repo.heartbeat(sessionId, muted: state.muted);
+      beat = await repo.beat(
+        sessionId,
+        muted: state.muted,
+        spoke: spoke,
+        confirm: confirm,
+      );
     } catch (_) {
-      if (periodic && attempt == _attempt && ++_missedBeats >= 3) {
+      if (periodic &&
+          attempt == _attempt &&
+          ++_missedBeats >= _maxMissedBeats) {
         _drop(
           attempt,
           'Connessione persa: sei uscito dalla stanza. Rientra quando torna '
@@ -336,15 +421,104 @@ class VoiceCall extends Notifier<VoiceCallState> {
     }
     if (attempt != _attempt) return;
     _missedBeats = 0;
-    if (!alive) _drop(attempt, endedMessage);
+    if (spoke) _spoke = false;
+    if (confirm) _confirm = false;
+    switch (beat.state) {
+      case 'ok':
+        _showLeaving(attempt, beat);
+      case 'lost' when !rejoined:
+        await _rejoin(attempt);
+      case 'left' || 'gone' || 'lost':
+        _drop(attempt, endedMessage);
+      default:
+        _drop(attempt, voiceEndedMessage(beat));
+    }
+  }
+
+  /// Il server ci aveva perso (rete assente per più di un minuto) ma la chiamata è
+  /// ancora in piedi: si rientra in elenco senza toccare l'audio. Se la stanza nel
+  /// frattempo non c'è più, la chiamata finisce.
+  Future<void> _rejoin(int attempt) async {
+    final roomId = state.roomId;
+    final userId = ref.read(currentUserIdProvider);
+    final repo = ref.read(voiceRepositoryProvider);
+    if (roomId == null || userId == null) {
+      return _drop(attempt, voiceLeftMessage);
+    }
+    final String sessionId;
+    try {
+      sessionId = await repo.join(roomId, agoraUidFor(userId));
+    } catch (_) {
+      return _drop(attempt, voiceLeftMessage);
+    }
+    if (attempt != _attempt) {
+      // Usciti nel frattempo: la sessione appena riaperta si richiude.
+      unawaited(_leaveOnServer(repo, sessionId));
+      return;
+    }
+    state = state.copyWith(sessionId: sessionId);
+    _spoke = true;
+    await _beat(attempt, rejoined: true);
+  }
+
+  /// Mette, aggiorna o toglie l'avviso "stai per uscire" secondo la risposta del server.
+  void _showLeaving(int attempt, VoiceBeat beat) {
+    final nearest = beat.nearest;
+    if (nearest == null || nearest.$1 > beat.warn) return _clearLeaving();
+    final (left, why) = nearest;
+    final first = state.leavingAt == null;
+    state = state.withLeaving(ref.read(clockProvider)().add(left), why);
+    _deadline?.cancel();
+    _deadline = Timer(left + const Duration(seconds: 1), () => _beat(attempt));
+    if (!first) return;
+    final minutes = (left.inSeconds / 60).ceil();
+    final soon = minutes <= 1 ? 'tra un minuto' : 'tra $minutes minuti';
+    final text = why == 'alone'
+        ? 'Sei rimasto solo nella stanza: $soon esci.'
+        : 'Sei ancora nella stanza? Nessuno ti sente da un po\': $soon esci.';
+    _warnBar = messengerKey.currentState?.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: left,
+        action: SnackBarAction(label: 'Sono qui', onPressed: stay),
+      ),
+    );
+    final channel = state.channel;
+    if (voiceAppAway && channel != null) {
+      unawaited(
+        _nudge.show(
+          'Sei ancora nella stanza vocale?',
+          '$text Apri l\'app per restare.',
+          route: _routeOf(channel),
+        ),
+      );
+    }
+  }
+
+  void _clearLeaving() {
+    // Niente da togliere (il caso di quasi tutti i segni di vita).
+    if (state.leavingAt == null && _warnBar == null && _deadline == null) return;
+    _deadline?.cancel();
+    _deadline = null;
+    try {
+      _warnBar?.close();
+    } catch (_) {}
+    _warnBar = null;
+    unawaited(_nudge.clear());
+    if (state.leavingAt != null) state = state.withLeaving(null);
   }
 
   // Ritorno nell'app: subito un segno di vita (se il server ci ha fatto uscire
   // mentre eravamo via, lo si dice adesso) e l'avviso fisso, se non è attivo.
+  // Se c'era l'avviso "stai per uscire", tornare nell'app vale come "Sono qui".
   void _resumed(int attempt) {
     if (attempt != _attempt) return;
     unawaited(_checkForeground(attempt));
-    unawaited(_beat(attempt));
+    if (state.leavingAt != null) {
+      unawaited(stay());
+    } else {
+      unawaited(_beat(attempt));
+    }
   }
 
   /// L'avviso fisso può non essere attivo anche dopo un avvio accettato: Android lo
@@ -405,6 +579,13 @@ class VoiceCall extends Notifier<VoiceCallState> {
   Future<void> _teardown() async {
     _heartbeat?.cancel();
     _heartbeat = null;
+    _deadline?.cancel();
+    _deadline = null;
+    try {
+      _warnBar?.close();
+    } catch (_) {}
+    _warnBar = null;
+    unawaited(_nudge.clear());
     _onResume?.dispose();
     _onResume = null;
     // Senza await: il future di cancel() vive nella zona radice e nei test con
@@ -422,8 +603,9 @@ class VoiceCall extends Notifier<VoiceCallState> {
     final engine = _engine;
     _engine = null;
     if (engine != null) {
+      // Con un tempo massimo: un motore che non risponde non blocca chi viene dopo.
       try {
-        await engine.dispose();
+        await engine.dispose().timeout(const Duration(seconds: 12));
       } catch (_) {}
     }
   }

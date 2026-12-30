@@ -30,6 +30,11 @@ abstract class VoiceEngine {
     Future<String> Function()? refreshToken,
   });
 
+  /// true se da quando lo si è chiesto l'ultima volta si è sentita la propria voce
+  /// (non un rumore qualsiasi, dove il motore sa distinguerli): serve alla regola del
+  /// silenzio. Con il microfono spento è sempre false.
+  bool takeVoice();
+
   /// Solo dopo [join].
   Future<void> setMuted(bool muted);
 
@@ -139,6 +144,7 @@ class AgoraVoiceEngine implements VoiceEngine {
   var _renewing = false;
   var _local = const <int>{};
   var _remote = const <int>{};
+  var _voiced = false;
   int _uid = 0;
 
   @override
@@ -296,6 +302,9 @@ class AgoraVoiceEngine implements VoiceEngine {
     };
     if (isLocal) {
       _local = loud;
+      // Per la regola del silenzio conta la voce riconosciuta, non il volume: una
+      // televisione accesa vicino al telefono fa volume ma di rado sembra una voce.
+      if (speakers.any((s) => s.uid == 0 && s.vad == 1)) _voiced = true;
     } else {
       _remote = loud;
     }
@@ -303,8 +312,17 @@ class AgoraVoiceEngine implements VoiceEngine {
   }
 
   @override
-  Future<void> setMuted(bool muted) async =>
-      _engine?.muteLocalAudioStream(muted);
+  bool takeVoice() {
+    final voiced = _voiced;
+    _voiced = false;
+    return voiced;
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    if (muted) _voiced = false;
+    await _engine?.muteLocalAudioStream(muted);
+  }
 
   @override
   Future<void> setSpeakerphone(bool on) async {
@@ -328,11 +346,13 @@ class AgoraVoiceEngine implements VoiceEngine {
     final engine = _engine;
     _engine = null;
     if (engine == null) return;
+    // Con un tempo massimo: un motore che non risponde non deve tenere ferme le
+    // uscite e gli ingressi che vengono dopo.
     try {
-      await engine.leaveChannel();
+      await engine.leaveChannel().timeout(const Duration(seconds: 4));
     } catch (_) {}
     try {
-      await engine.release();
+      await engine.release().timeout(const Duration(seconds: 4));
     } catch (_) {}
   }
 }
@@ -354,6 +374,16 @@ class DemoVoiceEngine implements VoiceEngine {
   bool muted = false;
   bool speakerphone = false;
   bool get disposed => _released.isCompleted;
+
+  /// Nei test: la propria voce si è sentita (lo consuma [takeVoice]).
+  bool voiced = false;
+
+  @override
+  bool takeVoice() {
+    final v = voiced && !muted;
+    voiced = false;
+    return v;
+  }
 
   @override
   Stream<Set<int>> get speaking => _speaking.stream;

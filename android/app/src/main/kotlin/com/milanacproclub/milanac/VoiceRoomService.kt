@@ -34,8 +34,8 @@ class VoiceRoomService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Sei nella stanza vocale"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
-        // startForeground va chiamato sempre, anche se intanto è arrivato lo stop:
-        // Android lo pretende entro pochi secondi da startForegroundService.
+        // startForeground si chiama comunque, anche se intanto è arrivato lo stop: poi il
+        // servizio si ferma da sé qui sotto.
         try {
             val notification = buildNotification(title, text)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -149,21 +149,26 @@ class VoiceRoomService : Service() {
             return true
         }
 
-        /** Avvia (o aggiorna) il servizio; false se adesso Android non lo permette. */
+        /**
+         * Avvia (o aggiorna) il servizio; false se adesso Android non lo permette.
+         *
+         * Con startService, non startForegroundService: quest'ultimo è una promessa ("entro
+         * pochi secondi chiamo startForeground") e, se startForeground poi viene rifiutato
+         * (Android 14+: app già passata in background, permesso del microfono tolto), Android
+         * chiude l'app. L'avvio lo chiede sempre l'app mentre è in primo piano (ingresso nella
+         * stanza, ritorno nell'app), dove startService è permesso: se startForeground non
+         * riesce il servizio si ferma e basta, e si riprova al ritorno nell'app.
+         */
         fun start(context: Context, title: String, text: String): Boolean {
             val intent = Intent(context, VoiceRoomService::class.java)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_TEXT, text)
             wanted = true
             return try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startService(intent)
                 true
             } catch (e: Exception) {
-                // Android 12+: con l'app in background non si può (si riprova al ritorno).
+                // Con l'app in background non si può (si riprova al ritorno).
                 Log.w(TAG, "Avviso della stanza vocale non avviato", e)
                 wanted = false
                 false
@@ -172,8 +177,7 @@ class VoiceRoomService : Service() {
 
         fun stop(context: Context) {
             wanted = false
-            // Se sta ancora partendo si ferma da sé, subito dopo startForeground:
-            // fermarlo prima farebbe chiudere l'app ("did not then call startForeground").
+            // Se sta ancora partendo si ferma da sé, subito dopo startForeground.
             if (running) context.stopService(Intent(context, VoiceRoomService::class.java))
         }
     }
