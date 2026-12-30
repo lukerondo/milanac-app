@@ -3767,3 +3767,4 @@ select set_config('milanac.now', '', false);
 \ir checks/0051.sql
 \ir checks/0052.sql
 \ir checks/0053.sql
+\ir checks/0055.sql

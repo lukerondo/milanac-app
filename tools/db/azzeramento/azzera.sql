@@ -73,7 +73,8 @@ insert into _azz_svuotate values
   ('public.direttivo_password_attempts', true),
   ('public.messages', true), ('public.poll_votes', true), ('public.attendance', true),
   ('public.special_cards', true), ('public.formations', true), ('public.formation_slots', true),
-  ('public.voice_rooms', true), ('public.voice_sessions', true), ('public.event_reminders', true),
+  ('public.voice_rooms', true), ('public.voice_sessions', true), ('public.voice_presence', true),
+  ('public.event_reminders', true),
   ('public.signup_password_attempts', true), ('public.signup_approvals', true),
   ('public.cutout_failures', true),
   ('public.shared_links', false), ('public.storage_cleanup', false)
