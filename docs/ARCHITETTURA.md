@@ -441,8 +441,10 @@ al posto della bozza, pubblicati come nuova versione da riaccettare (notifica `r
     chat con la stanza già aperta); sotto la barra la card "Stanza vocale aperta · canale —
     Marco e Luca sono dentro — Entra" e, durante la chiamata, la striscia con cronometro,
     microfono ed esci sempre a portata di dito (un tocco riapre la stanza; si può cambiare
-    pagina senza uscire). La stanza si chiude quando esce l'ultimo o dopo 3 minuti
-    senza segni di vita dell'app. Sul web la stanza non è disponibile.
+    pagina senza uscire). La stanza si chiude quando esce l'ultimo. Chi sparisce (app
+    chiusa, telefono spento) esce dall'elenco in poco più di un minuto; chi non parla per
+    20 minuti, o resta solo per 10, riceve l'avviso "Sono qui" e due minuti dopo esce (deve
+    rientrare). La stanza funziona anche dall'app sul sito.
 16. **Tornei** – foto o logo (caricati dal Direttivo), link al sito, squadra, stato,
     classifica facoltativa compilata dal Direttivo (sui telefoni nome intero, sotto vinte,
     pari e perse, a destra i punti), partite collegate.
@@ -769,8 +771,25 @@ stanza, avvisa i membri del canale con l'evento `voice_room`), `join_voice_room`
 `voice_heartbeat` (ogni minuto dall'app; a chi non vede più il canale, per esempio sospeso o tolto
 dal Direttivo, risponde di no e l'app chiude la chiamata), `leave_voice_room` (chiude la stanza se è vuota) e
 `voice_minutes(mese)` (minuti-partecipante, per la Sala Direttivo). `voice_tick()` gira ogni
-minuto con pg_cron (`stanze-vocali`): segna uscito chi non dà segni di vita da 3 minuti e chiude
-le stanze rimaste vuote. L'audio non passa da Supabase: va su Agora (`agora_rtc_engine`, profilo
+minuto con pg_cron (`stanze-vocali`): segna uscito chi non dà segni di vita e chiude le stanze
+rimaste vuote.
+
+Dalla migrazione `0055` i segni di vita stanno in `voice_presence`, fuori dal tempo reale (un
+segno di vita non sveglia più i telefoni di tutti). L'app aggiornata chiama `voice_beat` ogni 20
+secondi (75 secondi di tolleranza) e dice se si è parlato o se si è toccato "Sono qui"; la
+risposta dice se si è ancora dentro, fra quanto si esce per silenzio, oppure perché la sessione
+è finita (`left_reason`: uscito, segnale perso, silenzio, rimasto solo, chiusa dal Direttivo,
+canale non più visibile). Se il server aveva perso l'app per un buco di rete ma l'audio va
+ancora, l'app rientra in elenco da sola. Le app non aggiornate continuano con `voice_heartbeat`
+ogni minuto e tre minuti di tolleranza, senza regola del silenzio.
+
+Regola del silenzio: i numeri stanno in `app_config` e si cambiano senza aggiornare l'app
+(`voice_idle_minutes`, 20: minuti senza parlare; `voice_alone_minutes`, 10: minuti da soli nella
+stanza; `voice_warn_seconds`, 120: da quanto prima l'app avvisa; 0 spegne una regola). Per
+cambiarli, dall'editor SQL di Supabase:
+`update app_config set value = '30' where key = 'voice_idle_minutes';`
+
+L'audio non passa da Supabase: va su Agora (`agora_rtc_engine`, profilo
 comunicazione, solo audio); il biglietto d'ingresso lo firma la funzione Edge `voice-token`
 (token di un'ora, rinnovato dall'app senza uscire; App Certificate solo nei segreti) solo per
 chi ha una sessione aperta nella stanza. Il numero utente Agora è ricavato dall'id del profilo

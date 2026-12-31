@@ -210,6 +210,13 @@ class _VoiceRoomView extends ConsumerWidget {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
                         children: [
+                          if (inThis && call.leavingAt != null) ...[
+                            _LeavingBox(
+                              alone: call.leavingWhy == 'alone',
+                              onStay: notifier.stay,
+                            ),
+                            const SizedBox(height: 24),
+                          ],
                           if (room == null)
                             _Empty(channel: channel)
                           else ...[
@@ -598,6 +605,42 @@ class _RoundAction extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Stai per uscire": il server farà uscire chi non parla da troppo (o è rimasto solo)
+/// se non tocca "Sono qui".
+class _LeavingBox extends StatelessWidget {
+  const _LeavingBox({required this.alone, required this.onStay});
+  final bool alone;
+  final VoidCallback onStay;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: p.dangerBg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, color: p.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              alone
+                  ? 'Sei rimasto solo: tra poco esci dalla stanza.'
+                  : 'Nessuno ti sente da un po\': tra poco esci dalla stanza.',
+              style: TextStyle(fontSize: 15, height: 1.3, color: p.text),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: onStay, child: const Text('Sono qui')),
+        ],
       ),
     );
   }

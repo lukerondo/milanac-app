@@ -5,6 +5,10 @@
 // Variabili (impostate dal workflow "Funzioni"):
 //   AGORA_APP_ID, AGORA_APP_CERTIFICATE (senza: 503 "voce non configurata")
 //   SUPABASE_URL, SUPABASE_ANON_KEY (fornite da Supabase)
+//
+// Dal browser (l'app sul sito) la richiesta parte da un altro indirizzo: prima arriva una
+// richiesta di prova (OPTIONS) e ogni risposta deve dire che quell'origine è ammessa,
+// altrimenti il browser la blocca e la stanza non si apre. L'accesso resta legato al JWT.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { RtcRole, RtcTokenBuilder } from "npm:agora-token@2.0.5";
@@ -23,11 +27,23 @@ function agoraUidFor(userId: string): number {
   return h === 0 ? 1 : h;
 }
 
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Max-Age": "86400",
+};
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status, headers: CORS });
+}
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const appId = Deno.env.get("AGORA_APP_ID");
   const certificate = Deno.env.get("AGORA_APP_CERTIFICATE");
   if (!appId || !certificate) {
-    return Response.json({ error: "voce non configurata" }, { status: 503 });
+    return json({ error: "voce non configurata" }, 503);
   }
   const authorization = req.headers.get("Authorization") ?? "";
   const db = createClient(
@@ -36,7 +52,7 @@ Deno.serve(async (req) => {
     { global: { headers: { Authorization: authorization } } },
   );
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return Response.json({ error: "non autenticato" }, { status: 401 });
+  if (!user) return json({ error: "non autenticato" }, 401);
 
   let room = "";
   try {
@@ -45,13 +61,13 @@ Deno.serve(async (req) => {
     room = "";
   }
   if (!/^[0-9a-f-]{36}$/.test(room)) {
-    return Response.json({ error: "stanza non valida" }, { status: 400 });
+    return json({ error: "stanza non valida" }, 400);
   }
   // La stanza deve esistere, essere aperta e visibile all'utente (RLS con il suo JWT).
   const { data: r } = await db
     .from("voice_rooms").select("id, closed_at").eq("id", room).maybeSingle();
   if (!r || r.closed_at) {
-    return Response.json({ error: "stanza chiusa" }, { status: 404 });
+    return json({ error: "stanza chiusa" }, 404);
   }
   // Solo chi è entrato (sessione aperta) riceve il biglietto: niente ascolti invisibili,
   // e chi è stato fatto uscire per assenza di segnale non rinnova più.
@@ -59,7 +75,7 @@ Deno.serve(async (req) => {
     .from("voice_sessions").select("id")
     .eq("room_id", room).eq("user_id", user.id).is("left_at", null).maybeSingle();
   if (!s) {
-    return Response.json({ error: "non sei nella stanza" }, { status: 409 });
+    return json({ error: "non sei nella stanza" }, 409);
   }
   // Il biglietto vale solo per il numero utente di chi lo chiede: nessuno può
   // entrare con il nome di un altro.
@@ -68,5 +84,5 @@ Deno.serve(async (req) => {
     appId, certificate, room, uid, RtcRole.PUBLISHER, TOKEN_SECONDS, TOKEN_SECONDS,
   );
   const expiresAt = Math.floor(Date.now() / 1000) + TOKEN_SECONDS;
-  return Response.json({ appId, token, channel: room, uid, expiresAt });
+  return json({ appId, token, channel: room, uid, expiresAt });
 });

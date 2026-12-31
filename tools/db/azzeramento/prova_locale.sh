@@ -170,6 +170,7 @@ insert into prova.categorie values
   ('public.attendance', 'MEMBER_CONTENT'), ('public.special_cards', 'MEMBER_CONTENT'),
   ('public.formations', 'MEMBER_CONTENT'), ('public.formation_slots', 'MEMBER_CONTENT'),
   ('public.voice_rooms', 'MEMBER_CONTENT'), ('public.voice_sessions', 'MEMBER_CONTENT'),
+  ('public.voice_presence', 'MEMBER_CONTENT'),
   ('public.event_reminders', 'MEMBER_CONTENT'), ('public.storage_cleanup', 'MEMBER_CONTENT'),
   ('public.matches', 'DECIDE'), ('public.match_media', 'DECIDE'), ('public.events', 'DECIDE'),
   ('public.club_breaks', 'DECIDE'),

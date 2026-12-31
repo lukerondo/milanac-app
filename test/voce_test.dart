@@ -64,14 +64,38 @@ class _TestRepo extends DemoVoiceRepository {
   Future<void> leave(String sessionId) async {
     final wait = slowLeave?.future;
     if (wait != null) await wait;
+    if (leaveFailures > 0) {
+      leaveFailures--;
+      throw TimeoutException('il server non risponde');
+    }
     return super.leave(sessionId);
   }
 
+  /// L'uscita sul server fallisce per le prossime [leaveFailures] volte.
+  var leaveFailures = 0;
+
+  /// Che cosa hanno detto i segni di vita: ha parlato, ha toccato "Sono qui".
+  final spokes = <bool>[];
+  final confirms = <bool>[];
+
   @override
-  Future<bool> heartbeat(String sessionId, {required bool muted}) async {
+  Future<VoiceBeat> beat(
+    String sessionId, {
+    required bool muted,
+    bool spoke = false,
+    bool confirm = false,
+  }) async {
     beats++;
     if (offline) throw TimeoutException('rete assente');
-    return super.heartbeat(sessionId, muted: muted);
+    spokes.add(spoke);
+    confirms.add(confirm);
+    return super.beat(sessionId, muted: muted, spoke: spoke, confirm: confirm);
+  }
+
+  /// Il server chiude la sessione con [reason] (come il controllo di ogni minuto).
+  void end(String sessionId, String reason) {
+    ended[sessionId] = reason;
+    super.leave(sessionId);
   }
 }
 
@@ -446,9 +470,9 @@ void main() {
     expect(c.state.channel?.id, _tattiche.id);
     expect(c.repo.mine, hasLength(1));
 
-    // Un solo segno di vita al minuto: quello di Tattiche.
+    // Solo i segni di vita di Tattiche: uno entrando e uno ogni 20 secondi.
     await tester.pump(const Duration(minutes: 1));
-    expect(c.repo.beats, 1);
+    expect(c.repo.beats, 4);
 
     await c.notifier.leave();
     expect(second.disposed, isTrue);
@@ -467,17 +491,18 @@ void main() {
     expect(c.foreground.running, isTrue);
     expect(c.focus, {AudioUse.chiamata});
 
-    // Il server chiude la sessione (3 minuti senza segnale).
+    // Il server chiude la sessione (uscita registrata da un altro telefono).
     await c.repo.leave(c.state.sessionId!);
-    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(voiceBeatEvery);
     expect(c.state.phase, VoicePhase.error);
     expect(c.state.error, voiceLeftMessage);
     expect(c.state.channel?.id, _milanac.id, reason: 'il foglio dà Riprova');
     expect(engine.disposed, isTrue);
     expect(c.foreground.running, isFalse);
     expect(c.focus, isEmpty);
+    final beats = c.repo.beats;
     await tester.pump(const Duration(minutes: 3));
-    expect(c.repo.beats, 1, reason: 'nessun altro segno di vita');
+    expect(c.repo.beats, beats, reason: 'nessun altro segno di vita');
     c.container.dispose();
   });
 
@@ -507,11 +532,12 @@ void main() {
       'chiuso la sessione la chiamata finisce', (tester) async {
     final c = _Call();
     await c.notifier.enter(_milanac);
+    final beats = c.repo.beats;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await c.repo.leave(c.state.sessionId!);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(c.repo.beats, 1);
+    expect(c.repo.beats, beats + 1);
     expect(c.state.phase, VoicePhase.error);
     expect(c.state.error, voiceLeftMessage);
     expect(c.engines.single.disposed, isTrue);
@@ -530,6 +556,154 @@ void main() {
     expect(c.engines.single.disposed, isTrue);
     c.container.dispose();
   });
+
+  testWidgets(
+    'Il server ci aveva perso (rete assente per un minuto) ma l\'audio '
+    'va ancora: si rientra in elenco da soli',
+    (tester) async {
+      final c = _Call();
+      // In MILANAC ci sono già altri due: la stanza resta aperta anche senza di noi.
+      await c.notifier.enter(_milanac);
+      final engine = c.engines.single;
+      final before = c.state.sessionId!;
+      c.repo.end(before, 'lost');
+      expect(c.repo.mine, isEmpty, reason: 'per gli altri è uscito');
+
+      await tester.pump(voiceBeatEvery);
+      expect(c.state.phase, VoicePhase.inRoom, reason: 'la chiamata non cade');
+      expect(engine.disposed, isFalse);
+      expect(c.state.sessionId, isNot(before), reason: 'sessione nuova');
+      expect(c.repo.mine.map((s) => s.id), [c.state.sessionId]);
+      await c.notifier.leave();
+      c.container.dispose();
+    },
+  );
+
+  testWidgets('Regola del silenzio: chi parla lo dice al server, a due minuti '
+      'dall\'uscita arriva l\'avviso e "Sono qui" azzera il conto', (
+    tester,
+  ) async {
+    final c = _Call();
+    await c.notifier.enter(_generale);
+    final engine = c.engines.single;
+    expect(c.repo.spokes, [true], reason: 'entrando il conto parte da zero');
+
+    engine.voiced = true;
+    await tester.pump(voiceBeatEvery);
+    expect(c.repo.spokes.last, isTrue, reason: 'ha parlato');
+    await tester.pump(voiceBeatEvery);
+    expect(c.repo.spokes.last, isFalse, reason: 'in silenzio');
+    expect(c.state.leavingAt, isNull);
+
+    // Il server: mancano 90 secondi all'uscita per silenzio.
+    c.repo.alive = const VoiceBeat(state: 'ok', idleIn: Duration(seconds: 90));
+    await tester.pump(voiceBeatEvery);
+    expect(c.state.leavingAt, isNotNull);
+    expect(c.state.leavingWhy, 'idle');
+
+    c.repo.alive = const VoiceBeat(state: 'ok', idleIn: Duration(minutes: 20));
+    await c.notifier.stay();
+    expect(c.repo.confirms.last, isTrue, reason: 'il server sa del "Sono qui"');
+    expect(c.state.leavingAt, isNull, reason: 'avviso tolto');
+    expect(c.state.phase, VoicePhase.inRoom);
+    await tester.pump(voiceBeatEvery);
+    expect(c.repo.confirms.last, isFalse, reason: 'detto una volta sola');
+    await c.notifier.leave();
+    c.container.dispose();
+  });
+
+  testWidgets('Regola del silenzio: tornare nell\'app durante l\'avviso vale '
+      'come "Sono qui"', (tester) async {
+    final c = _Call();
+    await c.notifier.enter(_generale);
+    c.repo.alive = const VoiceBeat(
+      state: 'ok',
+      aloneIn: Duration(seconds: 100),
+    );
+    await tester.pump(voiceBeatEvery);
+    expect(c.state.leavingWhy, 'alone');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    c.repo.alive = VoiceBeat.ok;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(c.repo.confirms.last, isTrue);
+    expect(c.state.leavingAt, isNull);
+    await c.notifier.leave();
+    c.container.dispose();
+  });
+
+  testWidgets('Regola del silenzio: alla scadenza si esce con il motivo, e si '
+      'può rientrare', (tester) async {
+    final c = _Call();
+    await c.notifier.enter(_generale);
+    final engine = c.engines.single;
+    c.repo.alive = const VoiceBeat(state: 'ok', idleIn: Duration(seconds: 30));
+    await tester.pump(voiceBeatEvery);
+    expect(c.state.leavingAt, isNotNull);
+    // Il server lo fa uscire: lo si viene a sapere alla scadenza, senza aspettare
+    // il segno di vita successivo.
+    c.repo.end(c.state.sessionId!, 'idle');
+    await tester.pump(const Duration(seconds: 12));
+    expect(c.state.phase, VoicePhase.error);
+    expect(c.state.error, contains('20 minuti'));
+    expect(c.state.leavingAt, isNull);
+    expect(engine.disposed, isTrue);
+    expect(c.foreground.running, isFalse);
+
+    c.repo.alive = VoiceBeat.ok;
+    await c.notifier.enter(_generale);
+    expect(c.state.phase, VoicePhase.inRoom);
+    await c.notifier.leave();
+    c.container.dispose();
+  });
+
+  testWidgets(
+    'Uscita che il server non riceve: si riprova in sottofondo, senza '
+    'far aspettare chi esce',
+    (tester) async {
+      final c = _Call();
+      await c.notifier.enter(_generale);
+      c.repo.leaveFailures = 2;
+      await c.notifier.leave();
+      expect(c.state.phase, VoicePhase.idle);
+      expect(c.repo.mine, hasLength(1), reason: 'il server non lo sa ancora');
+      await tester.pump(const Duration(seconds: 3));
+      expect(c.repo.mine, hasLength(1), reason: 'secondo tentativo fallito');
+      await tester.pump(const Duration(seconds: 10));
+      expect(c.repo.mine, isEmpty, reason: 'al terzo l\'uscita è registrata');
+      c.container.dispose();
+    },
+  );
+
+  testWidgets(
+    'Elenchi: oltre al tempo reale si rileggono dal server ogni mezzo '
+    'minuto, e un errore non li chiude',
+    (tester) async {
+      final live = StreamController<List<int>>();
+      var reads = 0;
+      final seen = <List<int>>[];
+      final sub = refreshedList<int>(live.stream, () async {
+        if (++reads == 2) throw TimeoutException('rete assente');
+        return [reads * 10];
+      }).listen(seen.add);
+      live.add([1]);
+      await tester.pump();
+      expect(seen, [
+        [1],
+      ]);
+      live.addError(Exception('tempo reale caduto'));
+      await tester.pump(voiceListRefresh);
+      expect(seen.last, [10], reason: 'riletto dal server');
+      await tester.pump(voiceListRefresh);
+      expect(seen.last, [10], reason: 'rilettura fallita: resta l\'ultimo');
+      await tester.pump(voiceListRefresh);
+      expect(seen.last, [30]);
+      unawaited(sub.cancel());
+      await tester.pump(voiceListRefresh * 3);
+      expect(reads, 3, reason: 'senza ascoltatori non si rilegge');
+      unawaited(live.close());
+    },
+  );
 
   testWidgets('Connessione persa dopo l\'ingresso: errore, sessione chiusa e '
       'motore liberato', (tester) async {

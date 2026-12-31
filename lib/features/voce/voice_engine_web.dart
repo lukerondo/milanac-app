@@ -43,9 +43,21 @@ class WebVoiceEngine implements VoiceEngine {
   Future<void>? _disposed;
   Future<String> Function()? _refreshToken;
   var _renewing = false;
+  var _voiced = false;
+  var _muted = false;
+  int _uid = 0;
 
   @override
   Stream<Set<int>> get speaking => _speaking.stream;
+
+  // Nel browser Agora dà solo il volume: sopra la soglia di "sta parlando" vale come
+  // voce (a microfono acceso).
+  @override
+  bool takeVoice() {
+    final voiced = _voiced;
+    _voiced = false;
+    return voiced;
+  }
 
   @override
   Stream<VoiceException> get failures => _failures.stream;
@@ -63,6 +75,7 @@ class WebVoiceEngine implements VoiceEngine {
       );
     }
     _refreshToken = refreshToken;
+    _uid = uid;
     final session = _session = voce.entra(
       _Opzioni(
         appId: ticket.appId,
@@ -71,7 +84,9 @@ class WebVoiceEngine implements VoiceEngine {
         uid: uid,
         parla: ((JSArray<JSNumber> uids) {
           if (!_speaking.isClosed) {
-            _speaking.add({for (final u in uids.toDart) u.toDartInt});
+            final talking = {for (final u in uids.toDart) u.toDartInt};
+            if (!_muted && talking.contains(_uid)) _voiced = true;
+            _speaking.add(talking);
           }
         }).toJS,
         caduta: ((JSString reason) {
@@ -127,6 +142,8 @@ class WebVoiceEngine implements VoiceEngine {
 
   @override
   Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    if (muted) _voiced = false;
     await _session?.muto(muted).toDart;
   }
 

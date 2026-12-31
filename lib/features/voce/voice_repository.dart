@@ -21,9 +21,15 @@ abstract class VoiceRepository {
   /// Registra il proprio ingresso con il numero utente Agora; restituisce la sessione.
   Future<String> join(String roomId, int agoraUid);
 
-  /// Segno di vita (ogni minuto) con lo stato del microfono; false se il server
-  /// ha già chiuso la sessione (per esempio dopo 3 minuti senza segnale).
-  Future<bool> heartbeat(String sessionId, {required bool muted});
+  /// Segno di vita (ogni [voiceBeatEvery]) con lo stato del microfono: [spoke] se
+  /// dall'ultimo si è parlato, [confirm] se si è toccato "Sono qui". La risposta dice
+  /// se si è ancora dentro, perché no, e fra quanto si esce per silenzio.
+  Future<VoiceBeat> beat(
+    String sessionId, {
+    required bool muted,
+    bool spoke = false,
+    bool confirm = false,
+  });
 
   Future<void> leave(String sessionId);
 
@@ -81,54 +87,146 @@ final voiceMinutesProvider = FutureProvider.autoDispose<int>((ref) {
 /// Quanti minuti-partecipante dà il piano gratuito di Agora ogni mese.
 const voiceMinutesPerMonth = 10000;
 
+/// Ogni quanto l'app dà il segno di vita (il server aspetta 75 secondi prima di
+/// considerarci usciti: tre segni di vita persi di fila).
+const voiceBeatEvery = Duration(seconds: 20);
+
+/// Quanto si aspetta una risposta del server prima di considerarla persa: senza, una
+/// chiamata rimasta appesa (rete che cade a metà) terrebbe ferma la stanza per sempre.
+const voiceServerTimeout = Duration(seconds: 10);
+
+/// Ogni quanto gli elenchi (stanze aperte, chi è dentro) si rileggono dal server anche
+/// senza novità dal tempo reale: se un avviso si perde, l'elenco si corregge da sé.
+const voiceListRefresh = Duration(seconds: 30);
+
+/// Lo stream [live] più una rilettura con [fetch] ogni [every], finché qualcuno ascolta.
+/// Un errore del tempo reale o di una rilettura non chiude l'elenco: resta l'ultimo buono.
+Stream<List<T>> refreshedList<T>(
+  Stream<List<T>> live,
+  Future<List<T>> Function() fetch, {
+  Duration every = voiceListRefresh,
+}) {
+  late final StreamController<List<T>> controller;
+  StreamSubscription<List<T>>? sub;
+  Timer? timer;
+  Future<void> reload() async {
+    try {
+      final rows = await fetch().timeout(voiceServerTimeout);
+      if (!controller.isClosed) controller.add(rows);
+    } catch (_) {}
+  }
+
+  controller = StreamController<List<T>>(
+    onListen: () {
+      sub = live.listen(controller.add, onError: (Object _) {});
+      timer = Timer.periodic(every, (_) => reload());
+    },
+    onCancel: () {
+      timer?.cancel();
+      return sub?.cancel();
+    },
+  );
+  return controller.stream;
+}
+
 class _SupabaseVoiceRepository implements VoiceRepository {
   _SupabaseVoiceRepository(this._ref);
   final Ref _ref;
 
   SupabaseClient get _client => _ref.read(supabaseProvider);
 
-  @override
-  Stream<List<VoiceRoom>> watchOpenRooms() => _client
-      .from('voice_rooms')
-      .stream(primaryKey: ['id'])
-      .order('opened_at', ascending: false)
-      .limit(30)
-      .map(
-        (rows) => rows.map(VoiceRoom.fromMap).where((r) => r.isOpen).toList(),
-      );
+  static List<VoiceRoom> _openRooms(List<Map<String, dynamic>> rows) =>
+      rows.map(VoiceRoom.fromMap).where((r) => r.isOpen).toList();
 
   @override
-  Stream<List<VoiceSession>> watchSessions(String roomId) => _client
-      .from('voice_sessions')
-      .stream(primaryKey: ['id'])
-      .eq('room_id', roomId)
-      .map((rows) => rows.map(VoiceSession.fromMap).toList());
+  Stream<List<VoiceRoom>> watchOpenRooms() => refreshedList(
+    _client
+        .from('voice_rooms')
+        .stream(primaryKey: ['id'])
+        .order('opened_at', ascending: false)
+        .limit(30)
+        .map(_openRooms),
+    () async => _openRooms(
+      await _client
+          .from('voice_rooms')
+          .select()
+          .order('opened_at', ascending: false)
+          .limit(30),
+    ),
+  );
+
+  @override
+  Stream<List<VoiceSession>> watchSessions(String roomId) => refreshedList(
+    _client
+        .from('voice_sessions')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .map((rows) => rows.map(VoiceSession.fromMap).toList()),
+    () async =>
+        (await _client.from('voice_sessions').select().eq('room_id', roomId))
+            .map(VoiceSession.fromMap)
+            .toList(),
+  );
 
   @override
   Future<String> open(String channelId) async =>
-      await _client.rpc('open_voice_room', params: {'p_channel': channelId})
+      await _client
+              .rpc('open_voice_room', params: {'p_channel': channelId})
+              .timeout(voiceServerTimeout)
           as String;
 
   @override
-  Future<String> join(String roomId, int agoraUid) async => await _client.rpc(
-    'join_voice_room',
-    params: {'p_room': roomId, 'p_agora_uid': agoraUid},
-  ) as String;
+  Future<String> join(String roomId, int agoraUid) async =>
+      await _client
+              .rpc(
+                'join_voice_room',
+                params: {'p_room': roomId, 'p_agora_uid': agoraUid},
+              )
+              .timeout(voiceServerTimeout)
+          as String;
 
   @override
-  Future<bool> heartbeat(String sessionId, {required bool muted}) async {
-    final alive = await _client.rpc(
-      'voice_heartbeat',
-      params: {'p_session': sessionId, 'p_muted': muted},
-    );
-    // Prima della migrazione 0023 la funzione non restituiva niente: ancora dentro.
-    return alive != false;
+  Future<VoiceBeat> beat(
+    String sessionId, {
+    required bool muted,
+    bool spoke = false,
+    bool confirm = false,
+  }) async {
+    try {
+      final reply = await _client
+          .rpc(
+            'voice_beat',
+            params: {
+              'p_session': sessionId,
+              'p_muted': muted,
+              'p_spoke': spoke,
+              'p_confirm': confirm,
+            },
+          )
+          .timeout(voiceServerTimeout);
+      return reply is Map
+          ? VoiceBeat.fromMap(Map<String, dynamic>.from(reply))
+          : VoiceBeat.ok;
+    } catch (e) {
+      if (!isMissingFunction(e)) rethrow;
+      // Server non ancora aggiornato (prima della 0055): il segno di vita di prima,
+      // che dice solo se si è ancora dentro.
+      final alive = await _client
+          .rpc(
+            'voice_heartbeat',
+            params: {'p_session': sessionId, 'p_muted': muted},
+          )
+          .timeout(voiceServerTimeout);
+      return alive == false ? const VoiceBeat(state: 'left') : VoiceBeat.ok;
+    }
   }
 
   @override
   Future<void> closeRoom(String roomId) async {
     try {
-      await _client.rpc('close_voice_room', params: {'p_room': roomId});
+      await _client
+          .rpc('close_voice_room', params: {'p_room': roomId})
+          .timeout(voiceServerTimeout);
     } catch (e) {
       if (isMissingFunction(e)) {
         throw const AppError(
@@ -141,17 +239,18 @@ class _SupabaseVoiceRepository implements VoiceRepository {
 
   @override
   Future<void> leave(String sessionId) async {
-    await _client.rpc('leave_voice_room', params: {'p_session': sessionId});
+    await _client
+        .rpc('leave_voice_room', params: {'p_session': sessionId})
+        .timeout(voiceServerTimeout);
   }
 
   @override
   Future<VoiceTicket> ticket(String roomId) async {
     final FunctionResponse res;
     try {
-      res = await _client.functions.invoke(
-        'voice-token',
-        body: {'room': roomId},
-      );
+      res = await _client.functions
+          .invoke('voice-token', body: {'room': roomId})
+          .timeout(voiceServerTimeout);
     } on FunctionsFetchException {
       // Rete assente: niente risposta dal server (lo dice chi chiama).
       rethrow;
@@ -300,13 +399,25 @@ class DemoVoiceRepository implements VoiceRepository {
     return id;
   }
 
+  /// Nei test: che cosa risponde il segno di vita a chi è ancora dentro (le scadenze
+  /// della regola del silenzio) e perché è stata chiusa una sessione.
+  VoiceBeat alive = VoiceBeat.ok;
+  final ended = <String, String>{};
+
   @override
-  Future<bool> heartbeat(String sessionId, {required bool muted}) async {
+  Future<VoiceBeat> beat(
+    String sessionId, {
+    required bool muted,
+    bool spoke = false,
+    bool confirm = false,
+  }) async {
     final i = _sessions.indexWhere((s) => s.id == sessionId && s.isActive);
-    if (i < 0) return false;
-    _sessions[i] = _sessions[i].copyWith(muted: muted);
-    _emit();
-    return true;
+    if (i < 0) return VoiceBeat(state: ended[sessionId] ?? 'left');
+    if (_sessions[i].muted != muted) {
+      _sessions[i] = _sessions[i].copyWith(muted: muted);
+      _emit();
+    }
+    return alive;
   }
 
   @override
@@ -319,7 +430,10 @@ class DemoVoiceRepository implements VoiceRepository {
   @override
   Future<void> closeRoom(String roomId) async {
     for (final s in _sessions.toList()) {
-      if (s.roomId == roomId && s.isActive) _close(s.id);
+      if (s.roomId == roomId && s.isActive) {
+        ended[s.id] = 'closed';
+        _close(s.id);
+      }
     }
     _emit();
   }
